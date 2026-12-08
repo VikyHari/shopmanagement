@@ -51,7 +51,7 @@ function Tbl({ head, rows, num = [] }: { head: string[]; rows: ReactNode[][]; nu
     </table></div>
   );
 }
-const Card = ({ title, children }: { title: string; children: ReactNode }) => <div className="card" style={{ marginTop: 14 }}><h2>{title}</h2>{children}</div>;
+const Card = ({ title, children }: { title: string; children: ReactNode }) => <div className="card sec"><h2>{title}</h2>{children}</div>;
 const List = ({ items, empty }: { items: string[]; empty: string }) => (items.length === 0 ? <p className="sub">{empty}</p> : <p>{items.join(" · ")}</p>);
 
 export default function Analysis() {
@@ -70,19 +70,21 @@ export default function Analysis() {
       <PageHeader title="Analysis" sub="Sales, POS, inventory, purchasing, money and controls, all from the same ledgers">
         <button type="button" onClick={() => window.print()} disabled={!d}>Print / Save as PDF</button>
       </PageHeader>
-      <div className="card">
-        <div className="row">
+      <div className="card toolbar">
+        <div className="presets" aria-label="Period">
           <button type="button" onClick={() => preset(0)}>Today</button>
           <button type="button" onClick={() => preset(1, 1)}>Yesterday</button>
           <button type="button" onClick={() => preset(6)}>Last 7 days</button>
           <button type="button" onClick={() => preset(29)}>Last 30 days</button>
           <button type="button" onClick={() => { setFrom(monthStart); setTo(today); }}>This month</button>
+        </div>
+        <div className="dates">
           <Field label="From"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="To"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         </div>
         {from > to && <p className="chip bad" role="alert"><span aria-hidden="true">⚠</span> “From” must not be after “To”</p>}
-        {d && <p className="sub">{d.period.from} to {d.period.to} ({d.period.days} day{d.period.days === 1 ? "" : "s"}), compared with {d.period.previousFrom} to {d.period.previousTo}. Generated {d.period.generatedAt.replace("T", " ").slice(0, 16)} UTC.</p>}
-        <div className="row" role="tablist" aria-label="Analysis sections">
+        {d && <p className="sub">{d.period.from} to {d.period.to} ({d.period.days} day{d.period.days === 1 ? "" : "s"}), compared with {d.period.previousFrom} to {d.period.previousTo}.</p>}
+        <div className="tabs" role="tablist" aria-label="Analysis sections">
           {TABS.map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "btn-p" : undefined} onClick={() => setTab(t)}>
               {t}{t === "Checks" && d ? ` (${bad ? `${bad} problem${bad > 1 ? "s" : ""}` : warn ? `${warn} to check` : "all clear"})` : ""}
