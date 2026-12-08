@@ -33,3 +33,6 @@ Roles are *capabilities*; one person may hold several (e.g., a partner may hold 
 Default approval matrix (from SRC-B §9, ratify in D-006): new supplier — 2 partners; equipment > ₹5,000 — all 3; reserve use, borrowing, profit distribution, partner compensation, rent/location/model change — all 3 in writing. Numeric limits for discount, refund, adjustment and daily free-issue caps are **proposed in OPEN_QUESTIONS Q-12** and require owner decision.
 
 Account rules: individual accounts, activate/deactivate (no deletion), lockout after repeated failures, optional/required TOTP (FR-AUTH-08), login history visible to Owner and Auditor.
+
+## Deployment decision (D-012)
+The outlet runs with exactly three logins, one for each owner. The Owner role therefore also carries the operating permissions (sell, count, receive goods, record expenses, close and verify the till). Separation of duties is kept per transaction: an owner cannot approve their own request, verify a shift they closed, or approve their own free issue; another owner must. The other roles remain defined for future staff but no accounts are created for them. The "Activity by person" report (Reports screen) shows what each owner did and lists every action they recorded.

@@ -112,3 +112,56 @@ export function stockValuation(ctx: Ctx) {
     expiredPaise: batches.filter((b) => b.expired).reduce((a, b) => a + b.valuePaise, 0),
   };
 }
+
+export interface UserActivity {
+  userId: string; username: string; fullName: string; roles: string[]; active: boolean;
+  bills: number; netSalesPaise: number; discountsGivenPaise: number; billsCancelled: number;
+  freeIssueDocs: number; writeOffDocs: number; stockOutCostPaise: number; countsRecorded: number;
+  expensesRecorded: number; expensesPaise: number; deliveriesReceived: number; ordersCreated: number;
+  approvalsRequested: number; approvalsGiven: number; approvalsRejected: number; shiftsOpened: number; shiftsClosed: number;
+  logins: number; failedLogins: number; auditActions: number;
+}
+
+/**
+ * What each person did in a date range, taken from the same records as every other report. Because every owner has a
+ * personal login, each row is one human being (FR-AUD-01).
+ */
+export function userActivity(ctx: Ctx, from: string, to: string): { from: string; to: string; users: UserActivity[] } {
+  const { start, end } = range(from, to);
+  const one = (sql: string, ...args: unknown[]) => (ctx.db.prepare(sql).get(...args) as Record<string, number>);
+  const users = ctx.db.prepare("SELECT id, username, full_name, active FROM user ORDER BY full_name").all() as { id: string; username: string; full_name: string; active: number }[];
+  const out = users.map((u): UserActivity => {
+    const sales = one("SELECT COUNT(*) n, COALESCE(SUM(total_paise),0) t, COALESCE(SUM(discount_paise),0) d FROM v_sale_status WHERE sold_by = ? AND status = 'completed' AND sold_at >= ? AND sold_at < ?", u.id, start, end);
+    const voided = one("SELECT COUNT(*) n FROM sale_void WHERE voided_by = ? AND voided_at >= ? AND voided_at < ?", u.id, start, end);
+    const docs = (types: string) => one(`SELECT COUNT(*) n FROM outward_doc WHERE requested_by = ? AND doc_type IN (${types}) AND requested_at >= ? AND requested_at < ?`, u.id, start, end).n!;
+    const outCost = one("SELECT COALESCE(SUM(-cost_delta_paise),0) c FROM stock_ledger WHERE user_id = ? AND ts >= ? AND ts < ? AND movement_type NOT IN ('grn_in','production_in','adjustment_in','sale_out','recipe_consumption')", u.id, start, end);
+    const exp = one("SELECT COUNT(*) n, COALESCE(SUM(amount_paise),0) t FROM expense WHERE created_by = ? AND created_at >= ? AND created_at < ?", u.id, start, end);
+    const dec = (d: string) => one("SELECT COUNT(*) n FROM approval_decision WHERE decided_by = ? AND decision = ? AND decided_at >= ? AND decided_at < ?", u.id, d, start, end).n!;
+    return {
+      userId: u.id, username: u.username, fullName: u.full_name, roles: (ctx.db.prepare("SELECT role_code AS code FROM user_role WHERE user_id = ?").all(u.id) as { code: string }[]).map((r) => r.code), active: u.active === 1,
+      bills: sales.n!, netSalesPaise: sales.t!, discountsGivenPaise: sales.d!, billsCancelled: voided.n!,
+      freeIssueDocs: docs("'staff_meal','complimentary','sample'"), writeOffDocs: docs("'wastage','damage','expiry','supplier_return'"), stockOutCostPaise: outCost.c!,
+      countsRecorded: one("SELECT COUNT(*) n FROM count_line WHERE counted_by = ? AND counted_at >= ? AND counted_at < ?", u.id, start, end).n!,
+      expensesRecorded: exp.n!, expensesPaise: exp.t!,
+      deliveriesReceived: one("SELECT COUNT(*) n FROM grn WHERE received_by = ? AND received_at >= ? AND received_at < ?", u.id, start, end).n!,
+      ordersCreated: one("SELECT COUNT(*) n FROM purchase_order WHERE created_by = ? AND created_at >= ? AND created_at < ?", u.id, start, end).n!,
+      approvalsRequested: one("SELECT COUNT(*) n FROM approval_request WHERE requested_by = ? AND requested_at >= ? AND requested_at < ?", u.id, start, end).n!,
+      approvalsGiven: dec("approved"), approvalsRejected: dec("rejected"),
+      shiftsOpened: one("SELECT COUNT(*) n FROM shift WHERE opened_by = ? AND opened_at >= ? AND opened_at < ?", u.id, start, end).n!,
+      shiftsClosed: one("SELECT COUNT(*) n FROM shift_close WHERE closed_by = ? AND closed_at >= ? AND closed_at < ?", u.id, start, end).n!,
+      logins: one("SELECT COUNT(*) n FROM login_attempt WHERE user_id = ? AND success = 1 AND ts >= ? AND ts < ?", u.id, start, end).n!,
+      failedLogins: one("SELECT COUNT(*) n FROM login_attempt WHERE user_id = ? AND success = 0 AND ts >= ? AND ts < ?", u.id, start, end).n!,
+      auditActions: one("SELECT COUNT(*) n FROM audit_log WHERE user_id = ? AND ts >= ? AND ts < ?", u.id, start, end).n!,
+    };
+  });
+  return { from, to, users: out };
+}
+
+/** The full trail of one person's recorded actions in a date range, newest first. */
+export function userAuditTrail(ctx: Ctx, userId: string, from: string, to: string, limit = 500) {
+  const { start, end } = range(from, to);
+  if (!ctx.db.prepare("SELECT 1 x FROM user WHERE id = ?").get(userId)) throw new AppError("not_found", 404, "User not found");
+  return ctx.db
+    .prepare("SELECT seq, ts, action, entity_type AS entityType, entity_id AS entityId, reason, approval_id AS approvalId FROM audit_log WHERE user_id = ? AND ts >= ? AND ts < ? ORDER BY seq DESC LIMIT ?")
+    .all(userId, start, end, limit);
+}

@@ -44,4 +44,6 @@ Visual check in the browser pane (dev server, both themes): renders as designed,
 
 **Update (Purchasing and Reports):** API 101/101 (`reports.test.ts`: PO lists, item sales, purchase register, stock valuation, permissions). Web 15/15 (PO creation sends exact paise and base-unit quantities, approve button only for approvers, report display, CSV format). Purchasing and Reports pages loaded in the browser against the demo database; receiving goods and invoice entry were not clicked through by eye.
 
+**Update (three owners):** API 105/105 (`owners.test.ts`: owner can run the outlet alone, self-approval and self-verification still blocked between owners, activity report attributes each action to the right person, permissions on the report). Web 15/15, build clean.
+
 **Not yet covered:** (TC-SAL), cash tests, concurrency under load, UI. Costs in tests are invented fixtures, not real supplier rates.

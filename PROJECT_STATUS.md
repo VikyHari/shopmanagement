@@ -20,3 +20,5 @@ Catalog, purchasing and stock ledger built: 53/53 API tests pass. No recipes or 
 
 ## Next
 Backend through T-015 is done and the first screens are live (API 101/101, web 15/15, build clean): sign-in, partner dashboard from real ledgers, POS, inventory with outward documents and counts, finance (shifts, expenses, UPI reconciliation), approvals inbox, audit. The owner approved the dashboard design (D-011). Purchasing and Reports screens (8 reports, CSV download, print) are now built too. Not built: AI assistant, PDF/Excel export, the other mandatory reports, offline POS, tax (Q-06). Limits are placeholders until Q-12. Demo data (invented) can be loaded locally with `npm run dev:demo -w @cipl/api`.
+
+Logins: three owner accounts only (D-012). Create them once with `apps/api/src/create-owners.ts` (each owner sets their own password through an environment variable). Owner names and usernames are still needed from the owners; nothing real has been created. The demo accounts exist only in the local demo database.

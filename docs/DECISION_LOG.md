@@ -15,3 +15,4 @@ Status: **Proposed** (needs owner approval) · **Accepted** · **Superseded**. O
 | D-009 | 2026-12-08 | AI features: deterministic alerts first; LLM Q&A optional/paid, read-only over views | Cost & safety | Proposed | Pending |
 | D-010 | 2026-12-08 | No git remote pushes and no commits to a remote until owner confirms Q-18 | Outward-facing action | Accepted | AI PM |
 | D-011 | 2026-12-08 | Dashboard prototype must be approved before building other UI | MP §27 | Accepted: owner approved the dashboard design in chat ("dashboard design is ok continue as well as UI design"), so other screens may now be built | Owner |
+| D-012 | 2026-12-08 | Only three logins: the three owners, one personal login each, no shared or role-only accounts. Owners hold every operating permission; every action is tied to the person and reported per person. Approvals, shift verification and cash close still need a different owner than the one who did the work | Owner (chat) | Accepted | Owner |

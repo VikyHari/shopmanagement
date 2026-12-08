@@ -80,11 +80,43 @@ const REPORTS: Def[] = [
       summary: [`Received ${rupees(d.receivedPaise)}`, `Not invoiced ${d.notInvoiced}`, `Invoice differences ${d.differences}`],
     }),
   },
+  {
+    id: "user-activity", label: "Activity by person", perms: ["reports.business", "audit.view"], params: "range", url: ({ from, to }) => `/reports/user-activity?from=${from}&to=${to}`,
+    table: (d) => ({
+      columns: ["Person", "Login", "Bills", "Net sales", "Discounts given", "Bills cancelled", "Free-issue docs", "Write-off docs", "Stock out cost", "Counts", "Expenses", "Expense total", "Deliveries", "Orders", "Approvals asked", "Approved", "Rejected", "Shifts opened", "Shifts closed", "Sign-ins", "Failed sign-ins", "Recorded actions"],
+      rows: d.users.map((u: Record<string, number | string>) => [u.fullName as string, u.username as string, u.bills as number, P(u.netSalesPaise as number), P(u.discountsGivenPaise as number), u.billsCancelled as number, u.freeIssueDocs as number, u.writeOffDocs as number, P(u.stockOutCostPaise as number), u.countsRecorded as number, u.expensesRecorded as number, P(u.expensesPaise as number), u.deliveriesReceived as number, u.ordersCreated as number, u.approvalsRequested as number, u.approvalsGiven as number, u.approvalsRejected as number, u.shiftsOpened as number, u.shiftsClosed as number, u.logins as number, u.failedLogins as number, u.auditActions as number]),
+      summary: ["One row per personal login. Pick a person below to see every action they recorded."],
+    }),
+  },
 ];
 
 const show = (c: Cell) => (typeof c === "object" ? rupees(c.paise) : String(c));
 const csvCell = (c: Cell) => `"${(typeof c === "object" ? (c.paise / 100).toFixed(2) : String(c)).replaceAll('"', '""')}"`;
 export const toCsv = (t: Table) => [t.columns, ...t.rows].map((r) => r.map((c) => csvCell(c)).join(",")).join("\r\n");
+
+interface Trail { seq: number; ts: string; action: string; entityType: string; entityId: string; reason: string | null }
+interface PersonRow { userId: string; fullName: string }
+
+function PersonTrail({ from, to }: { from: string; to: string }) {
+  const people = useFetch<{ users: PersonRow[] }>(`/reports/user-activity?from=${from}&to=${to}`);
+  const [uid, setUid] = useState("");
+  const trail = useFetch<Trail[]>(uid ? `/reports/user-activity/${uid}?from=${from}&to=${to}` : null);
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h2>Everything one person recorded</h2>
+      <Field label="Person">
+        <select value={uid} onChange={(e) => setUid(e.target.value)}><option value="">Choose…</option>{people.data?.users.map((u) => <option key={u.userId} value={u.userId}>{u.fullName}</option>)}</select>
+      </Field>
+      <Loading error={trail.error} loading={false} />
+      {trail.data && (trail.data.length === 0 ? <p className="sub">No recorded actions in this period.</p> : (
+        <div className="scroll"><table>
+          <thead><tr><th>#</th><th>When</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead>
+          <tbody>{trail.data.map((t) => <tr key={t.seq}><td>{t.seq}</td><td>{when(t.ts)}</td><td>{t.action}</td><td className="sub">{t.entityType} {t.entityId.slice(0, 8)}</td><td>{t.reason ?? ""}</td></tr>)}</tbody>
+        </table></div>
+      ))}
+    </div>
+  );
+}
 
 export default function Reports() {
   const { can } = useAuth();
@@ -146,7 +178,8 @@ export default function Reports() {
           </>
         )}
       </div>
-      <p className="sub" style={{ marginTop: 12 }}>Eight reports are available here. The remaining mandatory reports (supplier outstanding, expenses by category over time, wastage trends, PDF and Excel export) are not built yet.</p>
+      {def?.id === "user-activity" && from <= to && <PersonTrail from={from} to={to} />}
+      <p className="sub" style={{ marginTop: 12 }}>Nine reports are available here. The remaining mandatory reports (supplier outstanding, expenses by category over time, wastage trends, PDF and Excel export) are not built yet.</p>
     </>
   );
 }
