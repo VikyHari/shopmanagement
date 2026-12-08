@@ -61,3 +61,5 @@ Visual check in the browser pane (dev server, both themes): renders as designed,
 **Update (reports):** API 111/111 (expense and wastage reports added), web 15/15. Stock ledger and discounts/cancellations reports tested for content and permissions.
 
 **Not yet covered:** (TC-SAL), cash tests, concurrency under load, UI. Costs in tests are invented fixtures, not real supplier rates.
+## 2026-12-08 Analysis page and storage types
+API 130 tests passed (14 files); web 23 tests passed; tsc clean; vite build OK.

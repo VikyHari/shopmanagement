@@ -11,6 +11,7 @@ import { withIdempotency } from "./idempotency.js";
 import { stockAlerts } from "./inventory.js";
 import { createOutwardDoc, getOutwardDoc, issueOutwardDoc, outwardWithoutSale } from "./outward.js";
 import { billingHistory, getBillingConfig, setBillingConfig } from "./billing.js";
+import { analysis } from "./analysis.js";
 import { moveReserve, partnerStatement, recordCapitalEntry } from "./partnercapital.js";
 import { paySupplier, supplierBalances, listSupplierPayments } from "./supplierpay.js";
 import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement, recordExpense, shiftSummary, verifyShift } from "./cash.js";
@@ -148,10 +149,11 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     purchaseUom: z.string().optional(), mrpPaise: z.number().int().positive().optional(), taxRateBp: z.number().int().min(0).max(10000).optional(),
     minStockMilli: z.number().int().min(0).optional(), maxStockMilli: z.number().int().min(0).optional(), perishable: z.boolean().optional(),
     saleUnitMilli: z.number().int().positive().optional(), saleUnitLabel: z.string().optional(), packSizeMilli: z.number().int().positive().optional(), packLabel: z.string().optional(),
+    storageType: z.enum(["dry", "chiller", "freezer"]).optional(),
   });
   app.post("/products", async (req, reply) => reply.status(201).send({ id: createProduct(ctx, me(req), productBody.parse(req.body)) }));
   app.get("/products", { preHandler: need("catalog.view") }, async () =>
-    db.prepare(`SELECT p.id, p.sku, p.name, p.category_code, p.product_line, p.base_uom, p.purchase_uom, p.mrp_paise, p.perishable, p.active, p.sale_unit_milli, p.sale_unit_label, p.pack_size_milli, p.pack_label,
+    db.prepare(`SELECT p.id, p.sku, p.name, p.category_code, p.product_line, p.base_uom, p.purchase_uom, p.mrp_paise, p.perishable, p.active, p.sale_unit_milli, p.sale_unit_label, p.pack_size_milli, p.pack_label, p.storage_type,
       p.min_stock_milli, (SELECT price_paise FROM product_price x WHERE x.product_id = p.id AND x.effective_from <= ? ORDER BY x.effective_from DESC, x.rowid DESC LIMIT 1) AS price_paise,
       EXISTS (SELECT 1 FROM recipe r WHERE r.product_id = p.id) AS has_recipe FROM product p ORDER BY p.name`).all(ctx.now()));
   app.patch("/products/:id", async (req) => {
@@ -160,7 +162,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
       name: z.string().optional(), categoryCode: z.string().optional(), barcode: z.string().nullable().optional(), mrpPaise: z.number().int().positive().nullable().optional(),
       minStockMilli: z.number().int().min(0).optional(), maxStockMilli: z.number().int().min(0).nullable().optional(), perishable: z.boolean().optional(),
       saleUnitMilli: z.number().int().positive().optional(), saleUnitLabel: z.string().nullable().optional(), packSizeMilli: z.number().int().positive().nullable().optional(), packLabel: z.string().nullable().optional(),
-      active: z.boolean().optional(),
+      active: z.boolean().optional(), storageType: z.enum(["dry", "chiller", "freezer"]).nullable().optional(),
     }).parse(req.body);
     return updateProduct(ctx, me(req), id, b);
   });
@@ -237,7 +239,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
 
   // ---- inventory (read) ----
   app.get("/stock", { preHandler: need("stock.view") }, async () =>
-    db.prepare("SELECT product_id, sku, name, product_line, base_uom, balance_milli, min_stock_milli FROM v_stock_balance ORDER BY name").all());
+    db.prepare("SELECT b.product_id, b.sku, b.name, b.product_line, b.base_uom, b.balance_milli, b.min_stock_milli, p.storage_type, p.active FROM v_stock_balance b JOIN product p ON p.id = b.product_id ORDER BY b.name").all());
   app.get("/stock/ledger/:productId", { preHandler: need("stock.view") }, async (req) => {
     const { productId } = z.object({ productId: z.string() }).parse(req.params);
     return db.prepare("SELECT seq, ts, batch_id, qty_delta_milli, movement_type, ref_type, ref_id, cost_delta_paise, balance_before_milli, balance_after_milli, user_id, reason FROM stock_ledger WHERE product_id = ? ORDER BY seq").all(productId);
@@ -376,6 +378,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const out = withIdempotency(ctx, `reserve.move:${user.id}`, idemKey(req), b, () => ({ status: 201, body: moveReserve(ctx, user, b) }));
     return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
   });
+  app.get("/analysis", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "audit.view"]); const q = range.parse(req.query); return analysis(ctx, q.from, q.to); });
   app.get("/reports/partner-accounts", async (req) => { canAny(me(req), ["capital.record", "capital.approve", "reports.finance", "audit.view"]); return partnerStatement(ctx); });
   app.get("/reports/cash-close", async (req) => {
     anyOf(me(req), ["cash.verify", "reports.business", "reports.finance"]);

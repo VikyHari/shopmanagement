@@ -97,3 +97,9 @@ All non-GET calls need the `X-Requested-With: cipl` header; POSTs that create re
 - `POST /capital-entries` (capital.record, `idempotency-key`) `{ partnerId, kind: capital_in|loan_in|loan_repayment|drawing|profit_distribution, amountPaise, method: cash|gpay|bank, reference?, note?, approvalId }`. The approval must be a `capital` request for that owner and amount, approved. `profit_distribution` needs an approval raised with `requiredApprovals: 2` (all three owners). Cash needs today's register and moves the drawer. Errors: `approval_required`, `approval_mismatch`, `all_owners_required`, `exceeds_loan`, `insufficient_cash`, `shift_required`, `not_an_owner`, `approval_used`.
 - `POST /reserve-movements` `{ direction: to_reserve|from_reserve, amountPaise, reason, approvalId }`: approval raised for subject `reserve` with `requiredApprovals: 2`.
 - `GET /reports/partner-accounts` - each owner's capital, loans, withdrawals, profit received; reserve held; recent entries.
+
+## GET /analysis?from=YYYY-MM-DD&to=YYYY-MM-DD
+Read-only. Returns period, sales, pos, inventory (byStorage dry/chiller/freezer/unset), purchasing, money, people, flags (ok/warn/bad checks) and integrity. Range up to 366 days; 400 on a bad range; 403 without reports.business, reports.finance or audit.view.
+
+## Product storageType
+POST /products accepts `storageType` ("dry" | "chiller" | "freezer"); PATCH accepts it too (null clears). GET /products and /stock return `storage_type` (null = not set).

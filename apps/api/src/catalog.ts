@@ -4,6 +4,7 @@ import type { AuthUser } from "./auth.js";
 import { AppError, type Ctx, newId } from "./core.js";
 import { prorate } from "./inventory.js";
 
+export const STORAGE = ["dry", "chiller", "freezer"] as const;
 export type ProductLine = "prepared" | "packaged" | "input";
 
 export interface NewProduct {
@@ -25,6 +26,8 @@ export interface NewProduct {
   /** Pieces normally in one purchase packet (delivery lines must then state packets and pieces per packet). */
   packSizeMilli?: number;
   packLabel?: string;
+  /** dry stock, chiller or freezer. Left unset when unknown; never guessed. */
+  storageType?: "dry" | "chiller" | "freezer";
 }
 
 function checkUnits(baseUom: string, line: ProductLine, saleUnitMilli: number, packSizeMilli: number | null) {
@@ -47,6 +50,7 @@ export function createProduct(ctx: Ctx, actor: AuthUser, p: NewProduct): string 
   need(actor, "product.write");
   if (!p.name.trim() || !p.sku.trim()) throw new AppError("bad_product", 400, "SKU and name are required");
   checkUnits(p.baseUom, p.productLine, p.saleUnitMilli ?? 1000, p.packSizeMilli ?? null);
+  if (p.storageType !== undefined && !STORAGE.includes(p.storageType)) throw new AppError("bad_storage", 400, "Storage must be dry, chiller or freezer");
   if (p.productLine === "input" && p.mrpPaise !== undefined) throw new AppError("bad_product", 400, "Inputs are not sold and have no MRP");
   const purchaseUom = p.purchaseUom ?? p.baseUom;
   const dim = (code: string) => (ctx.db.prepare("SELECT dimension d FROM uom WHERE code = ?").get(code) as { d: string } | undefined)?.d;
@@ -60,11 +64,11 @@ export function createProduct(ctx: Ctx, actor: AuthUser, p: NewProduct): string 
       ctx.db
         .prepare(
           `INSERT INTO product (id, sku, barcode, name, category_code, product_line, base_uom, purchase_uom, mrp_paise, tax_rate_bp,
-             min_stock_milli, max_stock_milli, perishable, created_at, created_by, sale_unit_milli, sale_unit_label, pack_size_milli, pack_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+             min_stock_milli, max_stock_milli, perishable, created_at, created_by, sale_unit_milli, sale_unit_label, pack_size_milli, pack_label, storage_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         )
         .run(id, p.sku.trim(), p.barcode ?? null, p.name.trim(), p.categoryCode, p.productLine, p.baseUom, purchaseUom, p.mrpPaise ?? null,
           p.taxRateBp ?? 0, p.minStockMilli ?? 0, p.maxStockMilli ?? null, p.perishable ? 1 : 0, ctx.now(), actor.id,
-          p.saleUnitMilli ?? 1000, p.saleUnitLabel?.trim() || null, p.packSizeMilli ?? null, p.packLabel?.trim() || null);
+          p.saleUnitMilli ?? 1000, p.saleUnitLabel?.trim() || null, p.packSizeMilli ?? null, p.packLabel?.trim() || null, p.storageType ?? null);
       audit(ctx, { userId: actor.id, action: "product.create", entityType: "product", entityId: id, newValue: { ...p } });
     })();
   } catch (e) {
@@ -76,7 +80,7 @@ export function createProduct(ctx: Ctx, actor: AuthUser, p: NewProduct): string 
 }
 
 export interface ProductRow {
-  sale_unit_milli: number; sale_unit_label: string | null; pack_size_milli: number | null; pack_label: string | null;
+  storage_type: string | null; sale_unit_milli: number; sale_unit_label: string | null; pack_size_milli: number | null; pack_label: string | null;
   id: string; sku: string; name: string; category_code: string; product_line: ProductLine; base_uom: string;
   purchase_uom: string; mrp_paise: number | null; perishable: number; active: number; min_stock_milli: number;
 }
@@ -224,6 +228,7 @@ export interface ProductPatch {
   perishable?: boolean; saleUnitMilli?: number; saleUnitLabel?: string | null; packSizeMilli?: number | null; packLabel?: string | null;
   /** false = take it off the menu / stop buying it. Products are never deleted, so history stays complete. */
   active?: boolean;
+  storageType?: "dry" | "chiller" | "freezer" | null;
 }
 
 /** Edit a product. SKU, type and base unit never change (stock history depends on them); the sale unit is locked once it has been sold. */
@@ -246,6 +251,10 @@ export function updateProduct(ctx: Ctx, actor: AuthUser, id: string, patch: Prod
   if (patch.maxStockMilli !== undefined) set("max_stock_milli", patch.maxStockMilli);
   if (patch.perishable !== undefined) set("perishable", patch.perishable ? 1 : 0);
   if (patch.active !== undefined) set("active", patch.active ? 1 : 0);
+  if (patch.storageType !== undefined) {
+    if (patch.storageType !== null && !STORAGE.includes(patch.storageType)) throw new AppError("bad_storage", 400, "Storage must be dry, chiller or freezer");
+    set("storage_type", patch.storageType);
+  }
   const unit = patch.saleUnitMilli ?? before.sale_unit_milli;
   const pack = patch.packSizeMilli !== undefined ? patch.packSizeMilli : before.pack_size_milli;
   if (patch.saleUnitMilli !== undefined && patch.saleUnitMilli !== before.sale_unit_milli) {

@@ -33,6 +33,7 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
     const key = `${method} ${path.split("?")[0]}`;
     if (key in overrides) return reply(200, overrides[key]);
     if (key === "GET /me") return user ? reply(200, { id: "u1", username: "x", fullName: "Test User", roles: ["managing_partner"], permissions: user.permissions }) : reply(401, { code: "unauthenticated", message: "Sign in required" });
+    if (key === "GET /analysis") return reply(200, ANALYSIS);
     if (key === "GET /dashboard") return reply(200, DASH);
     if (key === "GET /pos/catalog") return reply(200, CATALOG);
     if (key === "GET /shifts/current") return reply(200, { open: false });
@@ -64,6 +65,31 @@ describe("sign in and access", () => {
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = [...nav.querySelectorAll("a")].map((a) => a.textContent?.replace(/[^\p{L} ]/gu, "").trim());
     expect(names).toEqual(["POS", "Inventory", "Finance", "Approvals"]);
+  });
+});
+
+const TOT = { bills: 0, grossPaise: 0, discountPaise: 0, netPaise: 0, taxPaise: 0, cogsPaise: 0, marginPaise: 0, avgBillPaise: 0, itemsPerBill: 0 };
+const ANALYSIS = {
+  period: { from: "2026-12-01", to: "2026-12-07", days: 7, previousFrom: "2026-11-24", previousTo: "2026-11-30", generatedAt: "2026-12-08T00:00:00Z" },
+  sales: { totals: TOT, previous: TOT, byDay: [], byHour: [], byWeekday: [], byPayment: [], bySeller: [], byCategory: [], topItems: [], slowItems: [], cancelled: { count: 0, paise: 0 }, discounted: { count: 0, paise: 0 } },
+  pos: { itemsOnCounter: 0, notOffered: [], outOfStock: [], noSalesInPeriod: [], upi: { matchedPaise: 0, unsettledPaise: 0, mismatches: 0 } },
+  inventory: { byStorage: ["dry", "chiller", "freezer", "unset"].map((storage) => ({ storage, items: 0, itemsWithStock: 0, valuePaise: 0, expiredPaise: 0, lowStock: 0, outOfStock: [] })), unassigned: [], totalValuePaise: 0, expiredPaise: 0, alerts: { low: 0, expired: 0, expiring: 0 }, movement: [], wastage: { totalCostPaise: 0, byType: {}, byStorage: [] }, openVariances: [], deadStock: [] },
+  purchasing: { receivedPaise: 0, notInvoiced: 0, invoiceDifferences: 0, bySupplier: [], payments: [], openOrders: 0, ordersAwaitingApproval: 0, totalOutstandingPaise: 0 },
+  money: { cashDays: [], totalCashVariancePaise: 0, expenses: { totalPaise: 0, byCategory: {}, byPaidVia: {} }, supplierPaymentsPaise: 0, owners: { capitalInPaise: 0, loansInPaise: 0, loansRepaidPaise: 0, withdrawalsPaise: 0, distributionsPaise: 0, reserveHeldPaise: 0 } },
+  people: [], flags: [{ key: "a", label: "Everything balanced", severity: "ok", count: 0, detail: "none" }], integrity: { auditChainOk: true, auditEntries: 3, unbalancedSales: 0, ledgerMismatches: 0 },
+};
+
+describe("analysis", () => {
+  it("shows tabs, the three storage types and a clear checks result", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: PARTNER });
+    renderAt("/analysis");
+    expect(await screen.findByRole("heading", { name: "Analysis" })).toBeInTheDocument();
+    expect(await screen.findByText(/All 1 checks are clear/)).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Inventory" }));
+    expect(await screen.findAllByText("Dry stock")).not.toHaveLength(0);
+    expect(screen.getAllByText("Chiller").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Freezer").length).toBeGreaterThan(0);
   });
 });
 
@@ -160,9 +186,11 @@ describe("menu and billing", () => {
     await user.type(screen.getByLabelText("Item name"), "Frozen Nuggets");
     await user.selectOptions(screen.getByLabelText("Type"), "input");
     await user.type(screen.getByLabelText(/Pieces in one purchase packet/), "50");
+    expect(screen.getAllByRole("button", { name: "Add item" }).at(-1)).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Stored in"), "freezer");
     await user.click(screen.getAllByRole("button", { name: "Add item" }).at(-1)!);
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/products")).toBe(true));
-    expect(calls.find((c) => c.method === "POST" && c.path === "/products")!.body).toMatchObject({ name: "Frozen Nuggets", productLine: "input", baseUom: "pcs", packSizeMilli: 50000 });
+    expect(calls.find((c) => c.method === "POST" && c.path === "/products")!.body).toMatchObject({ name: "Frozen Nuggets", productLine: "input", baseUom: "pcs", packSizeMilli: 50000, storageType: "freezer" });
   });
 
   it("saves GST as a rate with a reason", async () => {

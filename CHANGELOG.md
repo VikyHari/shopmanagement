@@ -23,3 +23,8 @@
 - Supplier payments by cash or GPay (migration 0006, D-014): append-only, cash leaves the day's drawer, GPay needs the reference, cannot overpay, large payments need another owner's approval; Supplier outstanding report (14 reports); Purchasing screen payment panel. 4 API tests and 1 web test.
 - Menu and billing editor (D-015 to D-017, migration 0007): add/edit/remove items, prices (changes via approval), recipes, order counts (4 nuggets for Rs 50), packet sizes with packets x pieces on delivery, bill-level GST with history; POS shows GST and charges the payable total. 5 API and 4 web tests.
 - Owners' money (D-018, migration 0008): capital, loans, repayments, withdrawals, profit distribution and reserve, each approved by another owner (all three for distribution and reserve); cash entries move the drawer; Owners' money panel on Finance and Owners' accounts report (15 reports). 5 API and 1 web test.
+
+## 2026-12-08 - Analysis page and storage types (D-019)
+- New Analysis page (/analysis): period presets, tabs Overview, Sales, POS, Inventory, Purchasing, Money, People, Checks; every control check shows OK / Check / Problem with icon and text; print to PDF.
+- Inventory is now split into Dry stock, Chiller and Freezer (migration 0009); set in Menu and billing, filter and column on Inventory, storage column in the stock valuation report.
+- API: GET /analysis?from&to (up to 366 days; needs reports.business, reports.finance or audit.view); products accept/return storageType.

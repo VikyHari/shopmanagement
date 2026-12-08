@@ -3,10 +3,11 @@ import { UNITS, type BaseUom, api, fmtQty, newKey, useFetch } from "../api";
 import { useAuth } from "../auth";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 
-interface StockRow { product_id: string; sku: string; name: string; product_line: string; base_uom: string; balance_milli: number; min_stock_milli: number }
+interface StockRow { product_id: string; sku: string; name: string; product_line: string; base_uom: string; balance_milli: number; min_stock_milli: number; storage_type: "dry" | "chiller" | "freezer" | null }
 interface Alert { type: string; productId: string; name: string; detail: string }
 interface Prod { id: string; name: string; base_uom: string; product_line: string; active: number }
 interface Variance { variance_id: string; product_name: string; variance_milli: number; system_qty_milli: number; counted_qty_milli: number; status: string; session_no: string; product_id: string }
+const STORE_TAB = { all: "All", dry: "Dry stock", chiller: "Chiller", freezer: "Freezer", unset: "Not set" } as const;
 type Flash = { kind: "ok" | "bad" | "warn"; text: string } | null;
 
 const TYPES: [string, string][] = [
@@ -27,6 +28,7 @@ export default function Inventory() {
   const prods = useFetch<Prod[]>(can("catalog.view") ? "/products" : null);
   const vars = useFetch<Variance[]>(can("stock.view") ? "/variances" : null, 20000);
   const [flash, setFlash] = useState<Flash>(null);
+  const [store, setStore] = useState<"all" | "dry" | "chiller" | "freezer" | "unset">("all");
   const refresh = () => Promise.all([stock.reload(), alerts.reload(), vars.reload()]);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); setFlash({ kind: "ok", text: ok }); await refresh(); } catch (e) { setFlash({ kind: "bad", text: errText(e) }); }
@@ -41,14 +43,19 @@ export default function Inventory() {
           <div className="card">
             <h2>Stock on hand</h2>
             <Loading error={stock.error} loading={stock.loading} />
+            <div className="row" role="tablist" aria-label="Storage type">
+              {(["all", "dry", "chiller", "freezer", "unset"] as const).map((k) => (
+                <button key={k} type="button" role="tab" aria-selected={store === k} className={store === k ? "btn-p" : undefined} onClick={() => setStore(k)}>{STORE_TAB[k]}</button>
+              ))}
+            </div>
             <table>
-              <thead><tr><th>Item</th><th>Type</th><th className="n">On hand</th><th /></tr></thead>
+              <thead><tr><th>Item</th><th>Type</th><th>Stored in</th><th className="n">On hand</th><th /></tr></thead>
               <tbody>
-                {stock.data?.map((r) => {
+                {stock.data?.filter((r) => store === "all" || (store === "unset" ? r.storage_type === null : r.storage_type === store)).map((r) => {
                   const low = r.min_stock_milli > 0 && r.balance_milli < r.min_stock_milli;
                   return (
                     <tr key={r.product_id}>
-                      <td>{r.name}<div className="sub">{r.sku}</div></td><td>{r.product_line}</td>
+                      <td>{r.name}<div className="sub">{r.sku}</div></td><td>{r.product_line}</td><td>{r.storage_type ? STORE_TAB[r.storage_type] : "Not set"}</td>
                       <td className="n">{fmtQty(r.balance_milli, r.base_uom)}</td>
                       <td>{low && <span className="chip bad"><span aria-hidden="true">▼</span> Low</span>}</td>
                     </tr>

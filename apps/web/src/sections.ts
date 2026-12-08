@@ -19,6 +19,7 @@ export const SECTIONS: Section[] = [
   { path: "/finance", label: "Finance", icon: "💰", perms: ["cash.close", "cash.verify", "expense.write", "reports.business", "reports.finance"], phase: "Phase 5", description: "Cash shifts and close, expenses, UPI reconciliation.", backend: "", built: true },
   { path: "/approvals", label: "Approvals", icon: "✔", perms: ["approval.request", "approval.view"], phase: "Phase 4", description: "Requests waiting for you, and the status of your own.", backend: "", built: true },
   { path: "/reports", label: "Reports", icon: "📊", perms: ["reports.business", "reports.finance", "reports.stock", "reports.purchase"], phase: "Phase 6", description: "Nine reports with CSV download and print. The rest of the 18 mandatory reports, and PDF/Excel, come later.", backend: "", built: true },
+  { path: "/analysis", label: "Analysis", icon: "📈", perms: ["reports.business", "reports.finance", "audit.view"], phase: "Phase 6", description: "Sales, POS, inventory by storage type, purchasing, money, people and control checks.", backend: "", built: true },
   { path: "/ai", label: "AI Assistant", icon: "✦", perms: ["reports.business"], phase: "Phase 6", description: "Questions and alerts over verified records, with source transactions shown.", backend: "Not built yet.", built: false },
   { path: "/audit", label: "Audit", icon: "🛡", perms: ["audit.view"], phase: "Phase 4", description: "Audit log and hash-chain verification.", backend: "", built: true },
 ];

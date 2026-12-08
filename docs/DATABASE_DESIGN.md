@@ -43,3 +43,6 @@ product: sale_unit_milli, sale_unit_label, pack_size_milli, pack_label. grn_line
 
 ### Migration 0008
 capital_entry (owner, kind, amount, cash/gpay/bank, reference, register for cash, approval, recorder) and reserve_movement, both append-only. Database triggers require an approved `capital` request, and require two approvals (all three owners) for profit distribution and reserve moves.
+
+## Migration 0009: storage type
+`product.storage_type` TEXT, CHECK in ('dry','chiller','freezer'), NULL = not set.

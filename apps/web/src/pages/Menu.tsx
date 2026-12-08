@@ -6,7 +6,7 @@ import { rupees } from "../format";
 
 interface Prod {
   id: string; sku: string; name: string; category_code: string; product_line: "prepared" | "packaged" | "input"; base_uom: "g" | "ml" | "pcs"; mrp_paise: number | null;
-  perishable: number; active: number; sale_unit_milli: number; sale_unit_label: string | null; pack_size_milli: number | null; pack_label: string | null;
+  perishable: number; active: number; sale_unit_milli: number; sale_unit_label: string | null; pack_size_milli: number | null; pack_label: string | null; storage_type: "dry" | "chiller" | "freezer" | null;
   min_stock_milli: number; price_paise: number | null; has_recipe: number;
 }
 interface Gst { gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; setAt: string | null; setBy: string | null; reason: string | null }
@@ -63,7 +63,7 @@ export default function Menu() {
           {can("product.write") && <button className="btn-p" type="button" onClick={() => setEditing("new")}>Add item</button>}
         </div>
         <div className="scroll"><table>
-          <thead><tr><th>Item</th><th>Type</th><th className="n">Price</th><th>Sold as</th><th>Bought as</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Item</th><th>Type</th><th className="n">Price</th><th>Sold as</th><th>Bought as</th><th>Stored in</th><th>Status</th><th /></tr></thead>
           <tbody>{shown.map((p) => (
             <tr key={p.id}>
               <td>{p.name}<div className="sub">{p.sku}</div></td>
@@ -71,6 +71,7 @@ export default function Menu() {
               <td className="n">{p.product_line === "input" ? "—" : p.price_paise === null ? <span className="chip warn"><span aria-hidden="true">⚠</span> not set</span> : rupees(p.price_paise)}</td>
               <td>{p.product_line === "input" ? "—" : p.sale_unit_label ?? (p.base_uom === "pcs" ? "1 pc" : p.base_uom === "g" ? "1 g" : "1 ml")}</td>
               <td>{p.pack_size_milli ? `${p.pack_label ?? "packet"} of ${p.pack_size_milli / 1000}` : "—"}</td>
+              <td>{p.product_line === "prepared" ? "—" : p.storage_type ? STORE_LABEL[p.storage_type] : <span className="chip warn"><span aria-hidden="true">⚠</span> not set</span>}</td>
               <td>{p.active === 1 ? <span className="chip ok"><span aria-hidden="true">✓</span> On menu</span> : <span className="chip warn"><span aria-hidden="true">–</span> Removed</span>}</td>
               <td>{can("product.write") && <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>Edit</button>}</td>
             </tr>
@@ -109,13 +110,15 @@ function GstCard({ cfg, history, act }: { cfg: Gst; history: (Gst & { id: string
   );
 }
 
+const STORE_LABEL = { dry: "Dry stock", chiller: "Chiller", freezer: "Freezer" } as const;
+
 function ItemForm({ item, all, mine, act, close }: { item: Prod | null; all: Prod[]; mine: MyApproval[]; act: (fn: () => Promise<Flash | void>, ok: string) => Promise<void>; close: () => void }) {
   const isNew = item === null;
   const [f, setF] = useState({
     name: item?.name ?? "", line: item?.product_line ?? "prepared", uom: item?.base_uom ?? "pcs", category: item?.category_code ?? "finished",
     price: item?.price_paise != null ? String(item.price_paise / 100) : "", unit: item ? String(item.sale_unit_milli / 1000) : "1", unitLabel: item?.sale_unit_label ?? "",
     pack: item?.pack_size_milli ? String(item.pack_size_milli / 1000) : "", packLabel: item?.pack_label ?? "", mrp: item?.mrp_paise ? String(item.mrp_paise / 100) : "",
-    perishable: item?.perishable === 1, reason: "",
+    perishable: item?.perishable === 1, reason: "", storage: item?.storage_type ?? "",
   });
   const sellable = f.line !== "input";
   const price = f.price.trim() === "" ? null : parseRupees(f.price);
@@ -123,7 +126,7 @@ function ItemForm({ item, all, mine, act, close }: { item: Prod | null; all: Pro
   const pack = f.pack.trim() === "" ? null : whole(f.pack);
   const mrp = f.mrp.trim() === "" ? null : parseRupees(f.mrp);
   const countBased = f.uom === "pcs";
-  const invalid = !f.name.trim() || (sellable && (price === null && f.price.trim() !== "")) || (sellable && unit === null) || (f.pack.trim() !== "" && pack === null) || (f.mrp.trim() !== "" && mrp === null);
+  const invalid = !f.name.trim() || (sellable && (price === null && f.price.trim() !== "")) || (sellable && unit === null) || (f.pack.trim() !== "" && pack === null) || (f.mrp.trim() !== "" && mrp === null) || (isNew && f.line !== "prepared" && f.storage === "");
   const pending = item && mine.some((a) => a.actionType === "price_change" && a.subjectRef === item.id && a.status === "pending");
 
   async function save() {
@@ -131,6 +134,7 @@ function ItemForm({ item, all, mine, act, close }: { item: Prod | null; all: Pro
       const sku = `ITM-${Date.now().toString(36).toUpperCase()}`;
       const body = {
         sku, name: f.name.trim(), categoryCode: f.category, productLine: f.line, baseUom: f.uom, perishable: f.perishable,
+        ...(f.storage ? { storageType: f.storage } : {}),
         ...(sellable && mrp ? { mrpPaise: mrp } : {}),
         ...(sellable && unit && unit !== 1 ? { saleUnitMilli: unit * 1000, saleUnitLabel: f.unitLabel || `${unit} ${f.uom}` } : {}),
         ...(f.line !== "prepared" && pack ? { packSizeMilli: pack * 1000, packLabel: f.packLabel || undefined } : {}),
@@ -143,6 +147,7 @@ function ItemForm({ item, all, mine, act, close }: { item: Prod | null; all: Pro
     if (sellable && unit !== null && unit * 1000 !== item.sale_unit_milli) patch.saleUnitMilli = unit * 1000;
     if (sellable) patch.saleUnitLabel = f.unitLabel || null;
     if (f.line !== "prepared") { patch.packSizeMilli = pack === null ? null : pack * 1000; patch.packLabel = f.packLabel || null; }
+    if (f.line !== "prepared") patch.storageType = f.storage === "" ? null : f.storage;
     await api("PATCH", `/products/${item.id}`, patch);
     if (sellable && price !== null && price !== item.price_paise) {
       if (item.price_paise === null) { await api("POST", `/products/${item.id}/price`, { pricePaise: price }); return { kind: "ok", text: "Saved." } as Flash; }
@@ -157,6 +162,7 @@ function ItemForm({ item, all, mine, act, close }: { item: Prod | null; all: Pro
       <h2>{isNew ? "Add item" : `Edit ${item.name}`}</h2>
       <div className="row">
         <Field label="Item name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        {f.line !== "prepared" && <Field label="Stored in"><select value={f.storage} onChange={(e) => setF({ ...f, storage: e.target.value as typeof f.storage })}><option value="">{isNew ? "Choose…" : "Not set"}</option><option value="dry">Dry stock</option><option value="chiller">Chiller</option><option value="freezer">Freezer</option></select></Field>}
         {isNew && <Field label="Type"><select value={f.line} onChange={(e) => setF({ ...f, line: e.target.value as Prod["product_line"] })}><option value="prepared">Made here (needs a recipe)</option><option value="packaged">Sold as bought (e.g. bottle)</option><option value="input">Ingredient (not sold)</option></select></Field>}
         {isNew && <Field label="Counted in"><select value={f.uom} onChange={(e) => setF({ ...f, uom: e.target.value as Prod["base_uom"] })}><option value="pcs">Pieces</option><option value="g">Grams</option><option value="ml">Millilitres</option></select></Field>}
         <Field label="Category"><select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{CATEGORIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></Field>

@@ -102,11 +102,11 @@ export function stockValuation(ctx: Ctx) {
   const rows = ctx.db
     .prepare(
       `SELECT b.product_id AS productId, p.name, p.base_uom AS uom, b.batch_no AS batchNo, b.expiry_date AS expiry, b.remaining_milli AS remainingMilli,
-              b.received_qty_milli AS recQty, b.received_cost_paise AS recCost
+              b.received_qty_milli AS recQty, b.received_cost_paise AS recCost, p.storage_type AS storage
        FROM v_batch_balance b JOIN product p ON p.id = b.product_id WHERE b.remaining_milli > 0 ORDER BY p.name, b.expiry_date`,
     )
-    .all() as { productId: string; name: string; uom: string; batchNo: string | null; expiry: string | null; remainingMilli: number; recQty: number; recCost: number }[];
-  const batches = rows.map((r) => ({ productId: r.productId, name: r.name, uom: r.uom, batchNo: r.batchNo, expiry: r.expiry, remainingMilli: r.remainingMilli, valuePaise: prorate(r.recCost, r.remainingMilli, r.recQty), expired: r.expiry !== null && r.expiry < today }));
+    .all() as { productId: string; name: string; uom: string; batchNo: string | null; expiry: string | null; remainingMilli: number; recQty: number; recCost: number; storage: string | null }[];
+  const batches = rows.map((r) => ({ storage: r.storage, productId: r.productId, name: r.name, uom: r.uom, batchNo: r.batchNo, expiry: r.expiry, remainingMilli: r.remainingMilli, valuePaise: prorate(r.recCost, r.remainingMilli, r.recQty), expired: r.expiry !== null && r.expiry < today }));
   return {
     asOf: today, batches, totalPaise: batches.reduce((a, b) => a + b.valuePaise, 0),
     expiredPaise: batches.filter((b) => b.expired).reduce((a, b) => a + b.valuePaise, 0),
