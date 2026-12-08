@@ -28,3 +28,7 @@
 - New Analysis page (/analysis): period presets, tabs Overview, Sales, POS, Inventory, Purchasing, Money, People, Checks; every control check shows OK / Check / Problem with icon and text; print to PDF.
 - Inventory is now split into Dry stock, Chiller and Freezer (migration 0009); set in Menu and billing, filter and column on Inventory, storage column in the stock valuation report.
 - API: GET /analysis?from&to (up to 366 days; needs reports.business, reports.finance or audit.view); products accept/return storageType.
+
+## 2026-12-08 - Printable bill at the POS
+- After each sale the bill is shown on the POS with a Print bill button (80 mm till-roll layout; only the bill prints). Optional "Print automatically after each bill". Reprints are marked DUPLICATE COPY n.
+- Responsive layout pass: phone menu, scrollable filters and tabs, tables scroll inside their card.

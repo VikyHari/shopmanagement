@@ -233,6 +233,32 @@ describe("POS with GST and counted items", () => {
   });
 });
 
+describe("printing the bill", () => {
+  it("shows the bill after a sale, prints it, and marks a reprint as a duplicate", async () => {
+    const user = userEvent.setup();
+    const print = vi.fn();
+    vi.stubGlobal("print", print);
+    mockApi({ permissions: CASHIER }, {
+      "GET /shifts/current": { shiftId: "sh1", shiftNo: "DAY-2026-12-10", status: "open" },
+      "GET /pos/catalog": [{ id: "n1", sku: "N", name: "Chicken Nuggets", category: "chicken", line: "prepared", pricePaise: 5000, availableMilli: 10000, unitMilli: 4000, unitLabel: "4 pcs" }],
+      "GET /billing-config": { current: { gstMode: "none", gstRateBp: 0, setAt: null, setBy: null, reason: null }, history: [] },
+      "POST /sales": { id: "s1", billNo: "B-000007", subtotalPaise: 5000, discountPaise: 0, totalPaise: 5000, taxPaise: 0, payablePaise: 5000, cogsPaise: 0 },
+    });
+    renderAt("/pos");
+    await screen.findByText("4 pcs per order");
+    await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
+    await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
+    await user.click(screen.getByRole("button", { name: /Charge ₹50/ }));
+    const bill = await screen.findByLabelText("Bill B-000007");
+    expect(bill).toHaveTextContent("Chicken Nuggets");
+    expect(bill).toHaveTextContent("TOTAL");
+    expect(bill).not.toHaveTextContent("DUPLICATE");
+    await user.click(screen.getByRole("button", { name: "Print bill" }));
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(await screen.findByLabelText("Bill B-000007")).toHaveTextContent("DUPLICATE COPY 1");
+  });
+});
+
 describe("receiving packet items", () => {
   it("asks for packets and pieces per packet and sends the real count", async () => {
     const user = userEvent.setup();
@@ -271,7 +297,7 @@ describe("POS", () => {
     await user.clear(screen.getByLabelText("Payment 1 amount"));
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
     await user.click(screen.getByRole("button", { name: /Charge ₹80/ }));
-    expect(await screen.findByText(/BILL-000001/)).toBeInTheDocument();
+    expect(await screen.findByText(/BILL-000001 · /)).toBeInTheDocument();
     const sale = calls.find((c) => c.method === "POST" && c.path === "/sales")!;
     expect(sale.body).toEqual({ lines: [{ productId: "cola", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 8000 }] });
     expect(sale.headers["Idempotency-Key"]).toMatch(/.{8,}/);
