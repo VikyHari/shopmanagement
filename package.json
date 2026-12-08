@@ -1,0 +1,5 @@
+{
+  "name": "cipl-outlet",
+  "private": true,
+  "workspaces": ["apps/*"]
+}

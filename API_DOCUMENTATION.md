@@ -1,0 +1,73 @@
+# API Documentation
+
+Conventions: JSON over HTTPS; cookie session (`sid`, httpOnly, SameSite=Strict); every non-GET needs header `X-Requested-With: cipl`; money = integer paise; quantities = integer **milli-units of the base unit** (g, ml, pcs; 2.5 kg = 2,500,000). Errors: `{code, message}`. Routes marked **IK** require an `Idempotency-Key` header (8–128 chars); a replay returns the stored response with `Idempotent-Replayed: true`.
+*A formal OpenAPI spec will be generated in a later phase; this table is maintained by hand until then.*
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| GET `/health` | public | |
+| POST `/auth/login` · `/auth/logout` · GET `/me` | public / any | lockout after 5 failures / 15 min |
+| POST `/users` · `/users/:id/deactivate` | user.manage | |
+| POST `/approvals` **IK** · GET `/approvals/:id` · POST `/approvals/:id/decision` | approval.request / approval.view / action-specific | requester can never decide |
+| GET `/audit` · `/audit/verify` | audit.view | hash-chain verification |
+| POST `/products` · GET `/products` · GET `/products/:id` | product.write / catalog.view | `productLine`: prepared, packaged, input |
+| POST `/products/:id/price` | product.write | later changes need `approvalId` of an approved `price_change` request (amount must match) |
+| POST `/products/:id/recipe` · GET `/products/:id/recipe-cost` | product.write / catalog.view | each POST creates a new version |
+| POST `/suppliers` | supplier.write | |
+| POST `/purchase-orders` **IK** · POST `/purchase-orders/:id/approve` · GET `/purchase-orders/:id` | purchase.request / purchase.approve / stock.view | approver ≠ creator; PO never changes stock |
+| POST `/grns` **IK** | grn.write | approved PO only; stock += accepted (received − rejected); duplicate `deliveryRef` per supplier rejected |
+| POST `/supplier-invoices` | invoice.write | duplicate (supplier, invoice no.) rejected; returns `priceDifferencePaise` vs GRN |
+| GET `/stock` · `/stock/ledger/:productId` · `/stock/alerts` | stock.view | |
+
+## Phase 4b: outward documents, counts, variances
+
+All non-GET calls need the `X-Requested-With: cipl` header; POSTs that create records accept an `Idempotency-Key`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/outward-docs` | Raise a staff meal, complimentary, sample, wastage, damage, expiry or supplier return document. Free issues, supplier returns and write-offs over the threshold return `pending_approval` and move no stock. |
+| POST | `/outward-docs/:id/issue` | Hand over the stock once approved (`approval_required` otherwise, `already_issued` on repeat). |
+| GET | `/outward-docs/:id` | Document with lines and status. |
+| GET | `/reports/outward-without-sale?date=YYYY-MM-DD` | Every non-sale outflow for the business day: who, why, what, value, approver. |
+| POST | `/counts` | Start a count session. |
+| POST | `/counts/:id/lines` | Record a counted quantity (one per product per session). A difference creates a variance. |
+| GET | `/variances?status=` | List variances (auditor, partners, inventory manager). |
+| POST | `/variances/:id/status` | Move to `investigating` or `explained` (explained needs a reason). |
+| POST | `/variances/:id/request-adjustment` | Creates the approval request. |
+| POST | `/variances/:id/apply-adjustment` | Posts the adjustment once approved; `stale_count` if stock moved after the count. |
+
+## Point of sale
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/sales` | Ring up a sale. Body: `lines[{productId, qtyMilli}]`, `payments[{method: cash/upi/card, amountPaise, reference}]`, optional `discountPaise` + `discountApprovalId`. Prices come from the price list. `Idempotency-Key` is required. Errors: `insufficient_stock`, `no_price`, `no_recipe`, `payment_mismatch`, `approval_required`, `approval_used`. |
+| GET | `/sales/:id` | Bill with lines, payments, status (completed/voided) and cost of goods. |
+| POST | `/sales/:id/void` | Cancel with `approvalId` (an approved `sale_cancel` request for this sale) and `reason`. |
+| GET | `/reports/daily-sales?date=` | Net sales, discounts, cost, margin, by payment method and seller, cancelled bills listed apart (partners/auditor). |
+
+## Cash, expenses, UPI
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/shifts` | Open the till with `openingFloatPaise`. One open shift at a time. |
+| GET | `/shifts/current` | Open shift with live drawer figures, or `{open:false}`. |
+| POST | `/shifts/:id/close` | `countedCashPaise` (+ `reason` if it differs from expected). Returns expected and variance. |
+| POST | `/shifts/:id/verify` | A different person (accountant) confirms the close. |
+| GET | `/shifts/:id` | Shift summary. |
+| POST | `/cash-movements` | `bank_deposit` (needs slip reference) or `float_topup`. `Idempotency-Key` required. |
+| POST | `/expenses` | Record an expense; over the threshold needs `approvalId` of an approved `expense` request. |
+| POST | `/upi-settlements` | Import a provider statement (once per statement and per payment reference). |
+| GET | `/reports/cash-close?date=` | Shifts and expenses for the business day. |
+| GET | `/reports/upi-reconciliation?date=` | Matched, mismatched, unsettled and unexplained UPI payments. |
+
+## Purchasing lists and more reports
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/suppliers` | Active suppliers. |
+| GET | `/purchase-orders` | Orders with supplier, expected cost, approval status and delivery progress (none/partial/complete). |
+| GET | `/purchase-orders/:id/detail` | Order lines with item names, units, ordered and accepted quantities. |
+| GET | `/grns?supplierId=` | Deliveries with accepted cost and invoice count. |
+| GET | `/reports/item-sales?from=&to=` | Quantity, sales, cost and margin per item, subtotalled by product line. Cancelled bills excluded. |
+| GET | `/reports/purchases?from=&to=` | Deliveries against invoices: matched, difference, not invoiced. |
+| GET | `/reports/stock-valuation` | Batches valued at received cost; expired stock shown apart. |

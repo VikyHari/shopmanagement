@@ -1,0 +1,114 @@
+import type { AuthUser } from "./auth.js";
+import { AppError, type Ctx, businessDayRange } from "./core.js";
+import { prorate } from "./inventory.js";
+import { poProgress, poStatus } from "./purchasing.js";
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+function range(from: string, to: string) {
+  if (!DATE.test(from) || !DATE.test(to) || from > to) throw new AppError("bad_date", 400, "from and to must be YYYY-MM-DD dates, from <= to");
+  return { start: businessDayRange(from).start, end: businessDayRange(to).end, from, to };
+}
+export const canAny = (u: AuthUser, perms: string[]) => {
+  if (!perms.some((p) => u.permissions.has(p))) throw new AppError("forbidden", 403, "You do not have permission for this");
+};
+
+// ---- purchasing lists for the screen ----
+export function listSuppliers(ctx: Ctx) {
+  return ctx.db.prepare("SELECT id, name, phone, credit_days AS creditDays FROM supplier WHERE active = 1 ORDER BY name").all();
+}
+
+export function listPurchaseOrders(ctx: Ctx) {
+  const rows = ctx.db
+    .prepare(
+      `SELECT po.id, po.po_no AS poNo, po.created_at AS createdAt, s.name AS supplier, u.full_name AS createdBy,
+              (SELECT COALESCE(SUM(l.expected_cost_paise),0) FROM po_line l WHERE l.po_id = po.id) AS expectedPaise
+       FROM purchase_order po JOIN supplier s ON s.id = po.supplier_id JOIN user u ON u.id = po.created_by ORDER BY po.rowid DESC LIMIT 200`,
+    )
+    .all() as { id: string; poNo: string; createdAt: string; supplier: string; createdBy: string; expectedPaise: number }[];
+  return rows.map((r) => {
+    const lines = poProgress(ctx, r.id);
+    const got = lines.reduce((a, l) => a + Math.min(l.acceptedMilli, l.orderedMilli), 0);
+    const ordered = lines.reduce((a, l) => a + l.orderedMilli, 0);
+    return { ...r, status: poStatus(ctx, r.id), delivery: got === 0 ? "none" : got >= ordered ? "complete" : "partial" };
+  });
+}
+
+export function purchaseOrderDetail(ctx: Ctx, id: string) {
+  const status = poStatus(ctx, id);
+  const head = ctx.db.prepare("SELECT po.po_no AS poNo, po.supplier_id AS supplierId, s.name AS supplier, po.note FROM purchase_order po JOIN supplier s ON s.id = po.supplier_id WHERE po.id = ?").get(id);
+  const lines = (poProgress(ctx, id)).map((l) => {
+    const p = ctx.db.prepare("SELECT name, base_uom, perishable FROM product WHERE id = ?").get(l.productId) as { name: string; base_uom: string; perishable: number };
+    const c = (ctx.db.prepare("SELECT expected_cost_paise c FROM po_line WHERE id = ?").get(l.poLineId) as { c: number }).c;
+    return { ...l, name: p.name, baseUom: p.base_uom, perishable: p.perishable === 1, expectedCostPaise: c };
+  });
+  return { id, status, ...(head as object), lines };
+}
+
+export function listGrns(ctx: Ctx, supplierId?: string) {
+  return ctx.db
+    .prepare(
+      `SELECT g.id, g.grn_no AS grnNo, g.received_at AS receivedAt, g.delivery_ref AS deliveryRef, s.id AS supplierId, s.name AS supplier,
+              (SELECT COALESCE(SUM(accepted_cost_paise),0) FROM grn_line WHERE grn_id = g.id) AS acceptedCostPaise,
+              (SELECT COUNT(*) FROM supplier_invoice i WHERE i.grn_id = g.id) AS invoices
+       FROM grn g JOIN supplier s ON s.id = g.supplier_id ${supplierId ? "WHERE g.supplier_id = ?" : ""} ORDER BY g.rowid DESC LIMIT 200`,
+    )
+    .all(...(supplierId ? [supplierId] : []));
+}
+
+// ---- reports ----
+/** Item-wise sales for a date range, with cost and margin, subtotalled by product line (FR-RPT-03). Cancelled bills are excluded. */
+export function itemSales(ctx: Ctx, from: string, to: string) {
+  const { start, end } = range(from, to);
+  const rows = ctx.db
+    .prepare(
+      `SELECT p.id AS productId, p.name, p.product_line AS line, SUM(l.qty_milli) AS qtyMilli, SUM(l.line_total_paise) AS revenueGrossPaise,
+              COALESCE(SUM((SELECT -SUM(g.cost_delta_paise) FROM stock_ledger g WHERE g.ref_type = 'sale_line' AND g.ref_id = l.id)), 0) AS cogsPaise
+       FROM sale_line l JOIN v_sale_status s ON s.id = l.sale_id JOIN product p ON p.id = l.product_id
+       WHERE s.status = 'completed' AND s.sold_at >= ? AND s.sold_at < ? GROUP BY p.id ORDER BY revenueGrossPaise DESC`,
+    )
+    .all(start, end) as { productId: string; name: string; line: string; qtyMilli: number; revenueGrossPaise: number; cogsPaise: number }[];
+  const items = rows.map((r) => ({ ...r, marginPaise: r.revenueGrossPaise - r.cogsPaise }));
+  const byLine: Record<string, { revenueGrossPaise: number; cogsPaise: number; marginPaise: number }> = {};
+  for (const r of items) {
+    const b = (byLine[r.line] ??= { revenueGrossPaise: 0, cogsPaise: 0, marginPaise: 0 });
+    b.revenueGrossPaise += r.revenueGrossPaise; b.cogsPaise += r.cogsPaise; b.marginPaise += r.marginPaise;
+  }
+  const disc = ctx.db.prepare("SELECT COALESCE(SUM(discount_paise),0) d FROM v_sale_status WHERE status = 'completed' AND sold_at >= ? AND sold_at < ?").get(start, end) as { d: number };
+  return { from, to, items, byLine, billDiscountsPaise: disc.d, note: "Revenue is before bill-level discounts; discounts are shown separately." };
+}
+
+/** Goods received (accepted cost) and supplier invoices for a date range, flagging deliveries with no invoice and invoice differences. */
+export function purchaseRegister(ctx: Ctx, from: string, to: string) {
+  const { start, end } = range(from, to);
+  const grns = ctx.db
+    .prepare(
+      `SELECT g.grn_no AS grnNo, g.received_at AS receivedAt, s.name AS supplier, g.delivery_ref AS deliveryRef,
+              (SELECT COALESCE(SUM(accepted_cost_paise),0) FROM grn_line WHERE grn_id = g.id) AS receivedCostPaise,
+              (SELECT SUM(i.total_paise) FROM supplier_invoice i WHERE i.grn_id = g.id) AS invoicedPaise,
+              (SELECT group_concat(i.invoice_no, ', ') FROM supplier_invoice i WHERE i.grn_id = g.id) AS invoiceNos
+       FROM grn g JOIN supplier s ON s.id = g.supplier_id WHERE g.received_at >= ? AND g.received_at < ? ORDER BY g.rowid`,
+    )
+    .all(start, end) as { grnNo: string; receivedAt: string; supplier: string; deliveryRef: string; receivedCostPaise: number; invoicedPaise: number | null; invoiceNos: string | null }[];
+  const rows = grns.map((g) => ({
+    ...g, status: g.invoicedPaise === null ? "not_invoiced" : g.invoicedPaise === g.receivedCostPaise ? "matched" : "difference",
+    differencePaise: g.invoicedPaise === null ? null : g.invoicedPaise - g.receivedCostPaise,
+  }));
+  return { from, to, rows, receivedPaise: rows.reduce((a, r) => a + r.receivedCostPaise, 0), notInvoiced: rows.filter((r) => r.status === "not_invoiced").length, differences: rows.filter((r) => r.status === "difference").length };
+}
+
+/** Stock on hand valued at the cost it was received at (batch cost, prorated). Expired stock is listed apart. */
+export function stockValuation(ctx: Ctx) {
+  const today = ctx.now().slice(0, 10);
+  const rows = ctx.db
+    .prepare(
+      `SELECT b.product_id AS productId, p.name, p.base_uom AS uom, b.batch_no AS batchNo, b.expiry_date AS expiry, b.remaining_milli AS remainingMilli,
+              b.received_qty_milli AS recQty, b.received_cost_paise AS recCost
+       FROM v_batch_balance b JOIN product p ON p.id = b.product_id WHERE b.remaining_milli > 0 ORDER BY p.name, b.expiry_date`,
+    )
+    .all() as { productId: string; name: string; uom: string; batchNo: string | null; expiry: string | null; remainingMilli: number; recQty: number; recCost: number }[];
+  const batches = rows.map((r) => ({ productId: r.productId, name: r.name, uom: r.uom, batchNo: r.batchNo, expiry: r.expiry, remainingMilli: r.remainingMilli, valuePaise: prorate(r.recCost, r.remainingMilli, r.recQty), expired: r.expiry !== null && r.expiry < today }));
+  return {
+    asOf: today, batches, totalPaise: batches.reduce((a, b) => a + b.valuePaise, 0),
+    expiredPaise: batches.filter((b) => b.expired).reduce((a, b) => a + b.valuePaise, 0),
+  };
+}

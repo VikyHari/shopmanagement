@@ -1,0 +1,217 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, vi } from "vitest";
+import { fmtQty, parseRupees } from "../src/api";
+import App from "../src/App";
+import { AuthProvider } from "../src/auth";
+import { rupees } from "../src/format";
+import { toCsv } from "../src/pages/Reports";
+import { SECTIONS } from "../src/sections";
+
+const BUYER = ["purchase.request", "grn.write", "invoice.write", "supplier.write", "catalog.view", "stock.view"];
+const PARTNER = ["reports.business", "reports.finance", "pos.sell", "stock.view", "stock.count", "cash.close", "expense.write", "approval.request", "approval.view", "audit.view", "catalog.view", "outward.request"];
+const CASHIER = ["pos.sell", "stock.count", "cash.close", "approval.request", "catalog.view", "outward.request"];
+
+const DASH = {
+  date: "2026-12-10", previousNetPaise: 0, avgBillPaise: 0, pendingApprovals: 0, openVariances: 0, outwardCostPaise: 0, alertCount: 0, alerts: [], byHour: [], shift: null,
+  sales: { billCount: 0, grossPaise: 0, discountPaise: 0, netPaise: 0, cogsPaise: 0, marginPaise: 0, byMethod: {}, voidedCount: 0, voidedPaise: 0 },
+  upi: { matchedPaise: 0, unsettledPaise: 0, mismatches: 0, unknown: 0 },
+};
+const CATALOG = [{ id: "cola", sku: "C", name: "Cola", category: "bev", line: "packaged", pricePaise: 4000, availableMilli: 5000 }];
+
+interface Call { method: string; path: string; headers: Record<string, string>; body: unknown }
+let calls: Call[] = [];
+
+function mockApi(user: { permissions: string[] } | null, overrides: Record<string, unknown> = {}) {
+  calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const path = url.replace(/^\/api/, "");
+    const method = init?.method ?? "GET";
+    calls.push({ method, path, headers: (init?.headers ?? {}) as Record<string, string>, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const reply = (status: number, data: unknown) => ({ ok: status < 400, status, text: async () => JSON.stringify(data) });
+    const key = `${method} ${path.split("?")[0]}`;
+    if (key in overrides) return reply(200, overrides[key]);
+    if (key === "GET /me") return user ? reply(200, { id: "u1", username: "x", fullName: "Test User", roles: ["managing_partner"], permissions: user.permissions }) : reply(401, { code: "unauthenticated", message: "Sign in required" });
+    if (key === "GET /dashboard") return reply(200, DASH);
+    if (key === "GET /pos/catalog") return reply(200, CATALOG);
+    if (key === "GET /shifts/current") return reply(200, { open: false });
+    if (key === "GET /reports/cash-close") return reply(200, { shifts: [], totalVariancePaise: 0, expenses: [] });
+    if (key === "GET /reports/upi-reconciliation") return reply(200, { rows: [], unknownSettlements: [], matchedPaise: 0, unsettledPaise: 0, mismatches: 0 });
+    if (key === "GET /reports/daily-sales") return reply(200, { billCount: 0, grossPaise: 0, discountPaise: 0, netPaise: 0, cogsPaise: 0, marginPaise: 0, byMethod: {}, voidedCount: 0, voidedPaise: 0, bySeller: [] });
+    if (key === "POST /sales") return reply(201, { id: "s1", billNo: "BILL-000001", totalPaise: 8000 });
+    return reply(200, []);
+  }));
+}
+const renderAt = (path = "/") =>
+  render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
+
+beforeEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe("sign in and access", () => {
+  it("shows only the sign-in form until the server says who you are", async () => {
+    mockApi(null);
+    renderAt();
+    expect(await screen.findByRole("form", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
+  });
+
+  it("a cashier's menu has only what the role may use; typing a forbidden URL shows no access", async () => {
+    mockApi({ permissions: CASHIER });
+    renderAt("/audit");
+    expect(await screen.findByText(/Your role cannot open this page/)).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const names = [...nav.querySelectorAll("a")].map((a) => a.textContent?.replace(/[^\p{L} ]/gu, "").trim());
+    expect(names).toEqual(["POS", "Inventory", "Finance", "Approvals"]);
+  });
+});
+
+describe("navigation", () => {
+  it("every sidebar link goes to its own page, marks itself current, and built screens are not placeholders", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: PARTNER });
+    renderAt();
+    await screen.findByRole("heading", { level: 1, name: "Partner dashboard" });
+    for (const s of SECTIONS.filter((x) => x.path !== "/")) {
+      const link = screen.queryByRole("link", { name: new RegExp(s.label) });
+      if (!link) continue; // not shown to this role
+      await user.click(link);
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(s.label));
+      expect(screen.getByRole("link", { name: new RegExp(s.label) })).toHaveAttribute("aria-current", "page");
+      expect(screen.queryAllByText(/Screen not built yet/i).length > 0).toBe(!s.built);
+    }
+  }, 20000);
+});
+
+describe("theme", () => {
+  it("is dark by default, toggles, and remembers the choice", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: PARTNER });
+    renderAt();
+    await screen.findByRole("button", { name: "Switch to light" });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    await user.click(screen.getByRole("button", { name: "Switch to light" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("cipl-theme")).toBe("light");
+  });
+});
+
+describe("dashboard", () => {
+  it("shows live figures in rupees, with no sample banner, and chips always carry words", async () => {
+    mockApi({ permissions: PARTNER }, { "GET /dashboard": { ...DASH, sales: { ...DASH.sales, billCount: 3, netPaise: 34200, marginPaise: 20000 }, avgBillPaise: 11400, pendingApprovals: 2 } });
+    const { container } = renderAt();
+    expect(await screen.findByText("₹342")).toBeInTheDocument();
+    expect(screen.queryByText(/SAMPLE DATA/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/2 pending/)).toBeInTheDocument();
+    container.querySelectorAll(".chip").forEach((c) => expect(c.textContent?.replace(/[^\p{L}\p{N}]/gu, "").length).toBeGreaterThan(0));
+  });
+});
+
+describe("POS", () => {
+  it("builds a bill from tiles, blocks charging until payment equals the total, and sends exact paise with an idempotency key", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, { "GET /shifts/current": { shiftId: "sh1", shiftNo: "SHIFT-00001", status: "open" } });
+    renderAt("/pos");
+    await user.click(await screen.findByRole("button", { name: "Add Cola" }));
+    await user.click(screen.getByRole("button", { name: "Add Cola" }));
+    expect(screen.getByRole("button", { name: /Charge ₹80/ })).toBeDisabled();
+    await user.type(screen.getByLabelText("Payment 1 amount"), "79");
+    expect(screen.getByRole("button", { name: /Charge ₹80/ })).toBeDisabled();
+    await user.clear(screen.getByLabelText("Payment 1 amount"));
+    await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
+    await user.click(screen.getByRole("button", { name: /Charge ₹80/ }));
+    expect(await screen.findByText(/BILL-000001/)).toBeInTheDocument();
+    const sale = calls.find((c) => c.method === "POST" && c.path === "/sales")!;
+    expect(sale.body).toEqual({ lines: [{ productId: "cola", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 8000 }] });
+    expect(sale.headers["Idempotency-Key"]).toMatch(/.{8,}/);
+    expect(sale.headers["X-Requested-With"]).toBe("cipl");
+  });
+
+  it("cannot add more than the available stock", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER });
+    renderAt("/pos");
+    const tile = await screen.findByRole("button", { name: "Add Cola" });
+    for (let i = 0; i < 9; i++) await user.click(tile);
+    expect(screen.getAllByText("₹200").length).toBeGreaterThan(0); // 5 available x ₹40, never 9
+    expect(screen.queryByText("₹360")).not.toBeInTheDocument();
+  });
+
+  it("a discount cannot be charged until a partner has approved it", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, { "GET /shifts/current": { shiftId: "sh1", shiftNo: "S", status: "open" } });
+    renderAt("/pos");
+    await user.click(await screen.findByRole("button", { name: "Add Cola" }));
+    await user.click(screen.getByText(/Discount \(needs/));
+    await user.type(screen.getByLabelText("Discount (₹)"), "10");
+    await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
+    expect(screen.getByRole("button", { name: /Charge/ })).toBeDisabled();
+  });
+});
+
+describe("purchasing", () => {
+  it("creates an order with exact paise and quantities in base units, with an idempotency key", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: BUYER }, {
+      "GET /suppliers": [{ id: "sup1", name: "Dealer", phone: null, creditDays: 0 }],
+      "GET /products": [{ id: "chk", name: "Chicken", base_uom: "g", product_line: "input", active: 1 }, { id: "roll", name: "Roll", base_uom: "pcs", product_line: "prepared", active: 1 }],
+      "POST /purchase-orders": { id: "po1", poNo: "PO-000001" },
+    });
+    renderAt("/purchasing");
+    await screen.findByText("New purchase order");
+    await screen.findAllByRole("option", { name: "Dealer" });
+    await screen.findByRole("option", { name: "Chicken" });
+    const selects = screen.getAllByRole("combobox");
+    expect(screen.queryByRole("option", { name: "Roll" })).not.toBeInTheDocument(); // prepared items are not bought
+    await user.selectOptions(selects[0]!, "sup1");
+    await user.selectOptions(selects[1]!, "chk");
+    await user.type(screen.getByLabelText(/Quantity \(kg\)/), "10");
+    await user.type(screen.getByLabelText(/Expected total cost/), "1200.50");
+    await user.click(screen.getByRole("button", { name: "Create order" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/purchase-orders")).toBe(true));
+    const po = calls.find((c) => c.path === "/purchase-orders" && c.method === "POST")!;
+    expect(po.body).toEqual({ supplierId: "sup1", lines: [{ productId: "chk", qtyOrderedMilli: 10_000_000, expectedCostPaise: 120050 }] });
+    expect(po.headers["Idempotency-Key"]).toMatch(/.{8,}/);
+  });
+
+  it("only an approver sees the Approve button on a draft order", async () => {
+    mockApi({ permissions: BUYER }, { "GET /purchase-orders": [{ id: "p", poNo: "PO-1", createdAt: "2026-12-10T00:00:00Z", supplier: "D", createdBy: "x", expectedPaise: 1000, status: "draft", delivery: "none" }] });
+    renderAt("/purchasing");
+    await screen.findByText("PO-1");
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+});
+
+describe("reports", () => {
+  it("shows a report from live data and exports exact figures as CSV", async () => {
+    mockApi({ permissions: PARTNER }, { "GET /reports/daily-sales": { billCount: 2, grossPaise: 24000, discountPaise: 1000, netPaise: 23000, cogsPaise: 7400, marginPaise: 15600, byMethod: { cash: 8000, upi: 15000 }, voidedCount: 0, voidedPaise: 0, bySeller: [] } });
+    renderAt("/reports");
+    expect(await screen.findByText("Net sales")).toBeInTheDocument();
+    expect(screen.getByText("₹230")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+  });
+
+  it("toCsv writes money as plain rupees with two decimals and escapes quotes", () => {
+    const csv = toCsv({ columns: ["Item", "Amount"], rows: [['Roll "special"', { paise: 12550 }], ["Cola", 3]] });
+    expect(csv.split("\r\n")).toEqual(['"Item","Amount"', '"Roll ""special""","125.50"', '"Cola","3"']);
+  });
+});
+
+describe("helpers", () => {
+  it("rupees() formats integer paise with Indian digit grouping", () => {
+    expect(rupees(12345600)).toBe("₹1,23,456");
+    expect(rupees(0)).toBe("₹0");
+  });
+  it("parseRupees() converts typed rupees to exact paise and rejects junk", () => {
+    expect(parseRupees("125.5")).toBe(12550);
+    expect(parseRupees("0.07")).toBe(7);
+    expect(parseRupees("12.345")).toBeNull();
+    expect(parseRupees("-5")).toBeNull();
+    expect(parseRupees("abc")).toBeNull();
+  });
+  it("fmtQty() shows base-unit milli quantities in friendly units", () => {
+    expect(fmtQty(9_500_000, "g")).toBe("9.5 kg");
+    expect(fmtQty(42_000, "pcs")).toBe("42 pcs");
+  });
+});

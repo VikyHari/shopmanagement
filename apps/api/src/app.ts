@@ -1,0 +1,372 @@
+import cookie from "@fastify/cookie";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import { z } from "zod";
+import { decideApproval, getApproval, requestApproval } from "./approvals.js";
+import { audit, verifyChain } from "./audit.js";
+import { type AuthUser, authenticate, createUser, deactivateUser, login, logout } from "./auth.js";
+import { AppError, type Ctx, defaultNow } from "./core.js";
+import type { Db } from "./db.js";
+import { createProduct, createRecipeVersion, currentPrice, getProduct, recipeCost, setPrice } from "./catalog.js";
+import { withIdempotency } from "./idempotency.js";
+import { stockAlerts } from "./inventory.js";
+import { createOutwardDoc, getOutwardDoc, issueOutwardDoc, outwardWithoutSale } from "./outward.js";
+import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement, recordExpense, shiftSummary, verifyShift } from "./cash.js";
+import { canAny, itemSales, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
+import { dashboard, listApprovals, posCatalog } from "./views.js";
+import { importUpiSettlement, upiReconciliation } from "./upi.js";
+import { createSale, dailySales, getSale, voidSale } from "./sales.js";
+import { applyVarianceAdjustment, listVariances, progressVariance, recordCount, requestVarianceAdjustment, startCount } from "./stockcount.js";
+import {
+  approvePurchaseOrder, createPurchaseOrder, createSupplier, poProgress, poStatus, receiveGoods, recordSupplierInvoice,
+} from "./purchasing.js";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    user?: AuthUser;
+  }
+}
+
+const COOKIE = "sid";
+const PUBLIC_ROUTES = new Set(["/health", "/auth/login"]);
+
+export function buildApp(db: Db, opts: { now?: () => string; production?: boolean } = {}): FastifyInstance {
+  const ctx: Ctx = { db, now: opts.now ?? defaultNow };
+  const app = Fastify({ logger: false });
+  void app.register(cookie);
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof AppError) return reply.status(err.status).send({ code: err.code, message: err.message });
+    if (err instanceof z.ZodError) return reply.status(400).send({ code: "validation", message: err.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) return reply.status(status).send({ code: "bad_request", message: String((err as Error).message) });
+    app.log.error(err);
+    return reply.status(500).send({ code: "internal", message: "Internal error" });
+  });
+
+  // authentication + CSRF guard for every route except the public ones
+  app.addHook("onRequest", async (req) => {
+    const path = req.url.split("?")[0] ?? "";
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers["x-requested-with"] !== "cipl") {
+      throw new AppError("csrf", 403, "Missing X-Requested-With header");
+    }
+    if (PUBLIC_ROUTES.has(path)) return;
+    const user = authenticate(ctx, req.cookies[COOKIE]);
+    if (!user) throw new AppError("unauthenticated", 401, "Sign in required");
+    req.user = user;
+  });
+
+  const need = (perm: string) => async (req: FastifyRequest) => {
+    if (!req.user?.permissions.has(perm)) throw new AppError("forbidden", 403, "You do not have permission for this");
+  };
+  const me = (req: FastifyRequest): AuthUser => {
+    if (!req.user) throw new AppError("unauthenticated", 401, "Sign in required");
+    return req.user;
+  };
+  const idemKey = (req: FastifyRequest) => req.headers["idempotency-key"] as string | undefined;
+
+  app.get("/health", async () => ({ ok: true }));
+
+  app.post("/auth/login", async (req, reply) => {
+    const body = z.object({ username: z.string().min(1), password: z.string().min(1) }).parse(req.body);
+    const r = await login(ctx, body.username, body.password, { ip: req.ip, userAgent: req.headers["user-agent"] });
+    reply.setCookie(COOKIE, r.token, {
+      httpOnly: true, sameSite: "strict", secure: opts.production ?? false, path: "/", expires: new Date(r.expiresAt),
+    });
+    return { ok: true, expiresAt: r.expiresAt };
+  });
+
+  app.post("/auth/logout", async (req, reply) => {
+    logout(ctx, me(req));
+    reply.clearCookie(COOKIE, { path: "/" });
+    return { ok: true };
+  });
+
+  app.get("/me", async (req) => {
+    const u = me(req);
+    return { id: u.id, username: u.username, fullName: u.fullName, roles: u.roles, permissions: [...u.permissions].sort() };
+  });
+
+  app.post("/users", { preHandler: need("user.manage") }, async (req, reply) => {
+    const body = z.object({ username: z.string(), fullName: z.string(), password: z.string(), roles: z.array(z.string()) }).parse(req.body);
+    const id = await createUser(ctx, me(req), body);
+    return reply.status(201).send({ id });
+  });
+
+  app.post("/users/:id/deactivate", { preHandler: need("user.manage") }, async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const { reason } = z.object({ reason: z.string() }).parse(req.body);
+    deactivateUser(ctx, me(req), id, reason);
+    return { ok: true };
+  });
+
+  app.post("/approvals", { preHandler: need("approval.request") }, async (req, reply) => {
+    const body = z
+      .object({
+        actionType: z.string(), subjectRef: z.string(), amountPaise: z.number().int().optional(),
+        reason: z.string(), payload: z.unknown().optional(), requiredApprovals: z.number().int().min(1).max(3).optional(),
+      })
+      .parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `approval.request:${user.id}`, idemKey(req), body, () => ({
+      status: 201,
+      body: { id: requestApproval(ctx, user, body) },
+    }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+
+  app.get("/approvals/:id", { preHandler: need("approval.view") }, async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    return getApproval(ctx, id);
+  });
+
+  app.post("/approvals/:id/decision", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const body = z.object({ decision: z.enum(["approved", "rejected"]), reason: z.string().optional() }).parse(req.body);
+    return decideApproval(ctx, me(req), id, body.decision, body.reason);
+  });
+
+  // Placeholder so RBAC on partner-level reporting is testable now; real reports arrive in Phase 6.
+  app.get("/reports/business", { preHandler: need("reports.business") }, async (req) => {
+    audit(ctx, { userId: me(req).id, action: "report.view", entityType: "report", entityId: "business" });
+    return { status: "not_implemented", note: "Business reports are built in Phase 6" };
+  });
+
+  app.get("/audit", { preHandler: need("audit.view") }, async (req) => {
+    const { limit } = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query);
+    return db.prepare("SELECT seq, id, ts, user_id, action, entity_type, entity_id, old_value, new_value, reason, approval_id, related_txn_id FROM audit_log ORDER BY seq DESC LIMIT ?").all(limit);
+  });
+
+  app.get("/audit/verify", { preHandler: need("audit.view") }, async () => verifyChain(ctx));
+
+  // ---- catalog ----
+  const productBody = z.object({
+    sku: z.string(), barcode: z.string().optional(), name: z.string(), categoryCode: z.string(),
+    productLine: z.enum(["prepared", "packaged", "input"]), baseUom: z.enum(["g", "ml", "pcs"]),
+    purchaseUom: z.string().optional(), mrpPaise: z.number().int().positive().optional(), taxRateBp: z.number().int().min(0).max(10000).optional(),
+    minStockMilli: z.number().int().min(0).optional(), maxStockMilli: z.number().int().min(0).optional(), perishable: z.boolean().optional(),
+  });
+  app.post("/products", async (req, reply) => reply.status(201).send({ id: createProduct(ctx, me(req), productBody.parse(req.body)) }));
+  app.get("/products", { preHandler: need("catalog.view") }, async () =>
+    db.prepare("SELECT id, sku, name, category_code, product_line, base_uom, purchase_uom, mrp_paise, perishable, active FROM product ORDER BY name").all());
+  app.get("/products/:id", { preHandler: need("catalog.view") }, async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    return { ...getProduct(ctx, id), currentPricePaise: currentPrice(ctx, id) };
+  });
+  app.post("/products/:id/price", async (req, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z.object({ pricePaise: z.number().int().min(0), approvalId: z.string().optional() }).parse(req.body);
+    return reply.status(201).send({ id: setPrice(ctx, me(req), id, b.pricePaise, b.approvalId) });
+  });
+  app.post("/products/:id/recipe", async (req, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z.object({
+      yieldQtyMilli: z.number().int().positive(), expectedWastageBp: z.number().int().min(0).max(10000).optional(), note: z.string().optional(),
+      lines: z.array(z.object({ inputProductId: z.string(), qtyMilli: z.number().int().positive() })),
+    }).parse(req.body);
+    return reply.status(201).send(createRecipeVersion(ctx, me(req), id, b));
+  });
+  app.get("/products/:id/recipe-cost", { preHandler: need("catalog.view") }, async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    return recipeCost(ctx, id);
+  });
+
+  // ---- purchasing ----
+  app.post("/suppliers", async (req, reply) => {
+    const b = z.object({ name: z.string(), phone: z.string().optional(), creditDays: z.number().int().min(0).optional() }).parse(req.body);
+    return reply.status(201).send({ id: createSupplier(ctx, me(req), b) });
+  });
+  app.post("/purchase-orders", async (req, reply) => {
+    const b = z.object({
+      supplierId: z.string(), note: z.string().optional(),
+      lines: z.array(z.object({ productId: z.string(), qtyOrderedMilli: z.number().int().positive(), expectedCostPaise: z.number().int().min(0) })),
+    }).parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `po.create:${user.id}`, idemKey(req), b, () => ({ status: 201, body: createPurchaseOrder(ctx, user, b) }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+  app.post("/purchase-orders/:id/approve", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    approvePurchaseOrder(ctx, me(req), id);
+    return { ok: true };
+  });
+  app.get("/purchase-orders/:id", { preHandler: need("stock.view") }, async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    return { id, status: poStatus(ctx, id), lines: poProgress(ctx, id) };
+  });
+  app.post("/grns", async (req, reply) => {
+    const b = z.object({
+      poId: z.string(), deliveryRef: z.string(),
+      lines: z.array(z.object({
+        poLineId: z.string(), qtyReceivedMilli: z.number().int().positive(), qtyRejectedMilli: z.number().int().min(0).optional(),
+        acceptedCostPaise: z.number().int().min(0), batchNo: z.string().optional(), mfgDate: z.string().optional(), expiryDate: z.string().optional(), qcNote: z.string().optional(),
+      })),
+    }).parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `grn.receive:${user.id}`, idemKey(req), b, () => ({ status: 201, body: receiveGoods(ctx, user, b) }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+  app.post("/supplier-invoices", async (req, reply) => {
+    const b = z.object({
+      supplierId: z.string(), invoiceNo: z.string(), invoiceDate: z.string(), totalPaise: z.number().int().min(0),
+      grnId: z.string().optional(), attachmentRef: z.string().optional(),
+    }).parse(req.body);
+    return reply.status(201).send(recordSupplierInvoice(ctx, me(req), b));
+  });
+
+  // ---- inventory (read) ----
+  app.get("/stock", { preHandler: need("stock.view") }, async () =>
+    db.prepare("SELECT product_id, sku, name, product_line, base_uom, balance_milli, min_stock_milli FROM v_stock_balance ORDER BY name").all());
+  app.get("/stock/ledger/:productId", { preHandler: need("stock.view") }, async (req) => {
+    const { productId } = z.object({ productId: z.string() }).parse(req.params);
+    return db.prepare("SELECT seq, ts, batch_id, qty_delta_milli, movement_type, ref_type, ref_id, cost_delta_paise, balance_before_milli, balance_after_milli, user_id, reason FROM stock_ledger WHERE product_id = ? ORDER BY seq").all(productId);
+  });
+  app.get("/stock/alerts", { preHandler: need("stock.view") }, async () => stockAlerts(ctx));
+  // ---- outward documents (free issues, wastage, returns) ----
+  app.post("/outward-docs", async (req, reply) => {
+    const b = z.object({
+      docType: z.enum(["staff_meal", "complimentary", "sample", "wastage", "damage", "expiry", "supplier_return"]),
+      reason: z.string(), reasonCode: z.string().optional(), recipient: z.string().optional(),
+      lines: z.array(z.object({ productId: z.string(), qtyMilli: z.number().int().positive() })),
+    }).parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `outward.create:${user.id}`, idemKey(req), b, () => ({ status: 201, body: createOutwardDoc(ctx, user, b) }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+  app.post("/outward-docs/:id/issue", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    return issueOutwardDoc(ctx, me(req), id);
+  });
+  app.get("/outward-docs/:id", { preHandler: need("stock.view") }, async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    return getOutwardDoc(ctx, id);
+  });
+  app.get("/reports/outward-without-sale", { preHandler: need("stock.view") }, async (req) => {
+    const { date } = z.object({ date: z.string() }).parse(req.query);
+    return outwardWithoutSale(ctx, date);
+  });
+
+  // ---- physical counts and variances ----
+  app.post("/counts", async (req, reply) => {
+    const b = z.object({ note: z.string().optional() }).parse(req.body ?? {});
+    return reply.status(201).send(startCount(ctx, me(req), b.note));
+  });
+  app.post("/counts/:id/lines", async (req, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z.object({ productId: z.string(), countedQtyMilli: z.number().int().min(0) }).parse(req.body);
+    return reply.status(201).send(recordCount(ctx, me(req), id, b.productId, b.countedQtyMilli));
+  });
+  app.get("/variances", { preHandler: need("stock.view") }, async (req) => {
+    const { status } = z.object({ status: z.string().optional() }).parse(req.query);
+    return listVariances(ctx, status);
+  });
+  app.post("/variances/:id/status", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z.object({ status: z.enum(["investigating", "explained"]), reason: z.string().optional() }).parse(req.body);
+    progressVariance(ctx, me(req), id, b.status, b.reason);
+    return { ok: true };
+  });
+  app.post("/variances/:id/request-adjustment", async (req, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    return reply.status(201).send({ approvalId: requestVarianceAdjustment(ctx, me(req), id) });
+  });
+  app.post("/variances/:id/apply-adjustment", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    return applyVarianceAdjustment(ctx, me(req), id);
+  });
+
+  // ---- point of sale ----
+  app.post("/sales", { preHandler: need("pos.sell") }, async (req, reply) => {
+    const b = z.object({
+      lines: z.array(z.object({ productId: z.string(), qtyMilli: z.number().int().positive() })),
+      discountPaise: z.number().int().min(0).optional(), discountApprovalId: z.string().optional(),
+      payments: z.array(z.object({ method: z.enum(["cash", "upi", "card"]), amountPaise: z.number().int().positive(), reference: z.string().optional() })),
+    }).parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `sale.create:${user.id}`, idemKey(req), b, () => ({ status: 201, body: createSale(ctx, user, b) }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+  app.get("/sales/:id", async (req) => {
+    const u = me(req);
+    if (!u.permissions.has("pos.sell") && !u.permissions.has("reports.business")) throw new AppError("forbidden", 403, "You do not have permission for this");
+    return getSale(ctx, z.object({ id: z.string() }).parse(req.params).id);
+  });
+  app.post("/sales/:id/void", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z.object({ approvalId: z.string(), reason: z.string() }).parse(req.body);
+    return voidSale(ctx, me(req), id, b.approvalId, b.reason);
+  });
+  app.get("/reports/daily-sales", { preHandler: need("reports.business") }, async (req) => {
+    return dailySales(ctx, z.object({ date: z.string() }).parse(req.query).date);
+  });
+
+  // ---- cash register, expenses, UPI reconciliation ----
+  const idParam = z.object({ id: z.string() });
+  const anyOf = (u: AuthUser, perms: string[]) => {
+    if (!perms.some((p) => u.permissions.has(p))) throw new AppError("forbidden", 403, "You do not have permission for this");
+  };
+  app.post("/shifts", async (req, reply) => {
+    const b = z.object({ openingFloatPaise: z.number().int().min(0) }).parse(req.body);
+    return reply.status(201).send(openShift(ctx, me(req), b.openingFloatPaise));
+  });
+  app.post("/shifts/:id/close", async (req) => {
+    const b = z.object({ countedCashPaise: z.number().int().min(0), reason: z.string().optional(), handoverNote: z.string().optional() }).parse(req.body);
+    return closeShift(ctx, me(req), idParam.parse(req.params).id, b.countedCashPaise, b.reason, b.handoverNote);
+  });
+  app.post("/shifts/:id/verify", async (req) => verifyShift(ctx, me(req), idParam.parse(req.params).id, z.object({ note: z.string().optional() }).parse(req.body ?? {}).note));
+  app.get("/shifts/current", async (req) => {
+    anyOf(me(req), ["cash.close", "cash.verify", "reports.business", "pos.sell"]);
+    const sid = openShiftId(ctx);
+    return sid ? shiftSummary(ctx, sid) : { open: false };
+  });
+  app.get("/shifts/:id", async (req) => {
+    anyOf(me(req), ["cash.close", "cash.verify", "reports.business"]);
+    return shiftSummary(ctx, idParam.parse(req.params).id);
+  });
+  app.post("/cash-movements", async (req, reply) => {
+    const b = z.object({ kind: z.enum(["bank_deposit", "float_topup"]), amountPaise: z.number().int().positive(), reference: z.string().optional(), reason: z.string() }).parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `cash.move:${user.id}`, idemKey(req), b, () => ({ status: 201, body: recordCashMovement(ctx, user, b) }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+  app.post("/expenses", async (req, reply) => {
+    const b = z.object({ category: z.string(), description: z.string(), amountPaise: z.number().int().positive(), paidVia: z.enum(["cash", "upi", "bank"]), receiptRef: z.string().optional(), approvalId: z.string().optional() }).parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `expense.create:${user.id}`, idemKey(req), b, () => ({ status: 201, body: recordExpense(ctx, user, b) }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+  app.get("/reports/cash-close", async (req) => {
+    anyOf(me(req), ["cash.verify", "reports.business", "reports.finance"]);
+    return cashCloseReport(ctx, z.object({ date: z.string() }).parse(req.query).date);
+  });
+  app.post("/upi-settlements", async (req, reply) => {
+    const b = z.object({ settlementRef: z.string(), settlementDate: z.string(), lines: z.array(z.object({ reference: z.string(), amountPaise: z.number().int().positive() })) }).parse(req.body);
+    return reply.status(201).send(importUpiSettlement(ctx, me(req), b));
+  });
+  app.get("/reports/upi-reconciliation", async (req) => {
+    anyOf(me(req), ["cash.verify", "reports.business", "reports.finance"]);
+    return upiReconciliation(ctx, z.object({ date: z.string() }).parse(req.query).date);
+  });
+
+  // ---- views for the screens ----
+  app.get("/approvals", async (req) => {
+    const { scope } = z.object({ scope: z.enum(["inbox", "mine"]).default("inbox") }).parse(req.query);
+    return listApprovals(ctx, me(req), scope);
+  });
+  app.get("/pos/catalog", { preHandler: need("pos.sell") }, async () => posCatalog(ctx));
+  app.get("/dashboard", async (req) => dashboard(ctx, me(req)));
+
+  // ---- purchasing lists and more reports ----
+  const PURCH = ["purchase.request", "grn.write", "purchase.approve", "invoice.write", "supplier.write"];
+  const range = z.object({ from: z.string(), to: z.string() });
+  app.get("/suppliers", async (req) => { canAny(me(req), [...PURCH, "catalog.view"]); return listSuppliers(ctx); });
+  app.get("/purchase-orders", async (req) => { canAny(me(req), PURCH); return listPurchaseOrders(ctx); });
+  app.get("/purchase-orders/:id/detail", async (req) => { canAny(me(req), PURCH); return purchaseOrderDetail(ctx, z.object({ id: z.string() }).parse(req.params).id); });
+  app.get("/grns", async (req) => { canAny(me(req), PURCH); return listGrns(ctx, z.object({ supplierId: z.string().optional() }).parse(req.query).supplierId); });
+  app.get("/reports/item-sales", async (req) => { canAny(me(req), ["reports.business", "reports.finance"]); const q = range.parse(req.query); return itemSales(ctx, q.from, q.to); });
+  app.get("/reports/purchases", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.purchase"]); const q = range.parse(req.query); return purchaseRegister(ctx, q.from, q.to); });
+  app.get("/reports/stock-valuation", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.stock"]); return stockValuation(ctx); });
+
+  return app;
+}
+
+export type { FastifyReply };

@@ -1,0 +1,36 @@
+# Database Design (v0.1 — proposed)
+
+Engine: SQLite (WAL, foreign keys ON, strict tables) with a clean path to PostgreSQL (D-003).
+Conventions: ids = time-sortable text (base36 time + random, `newId()`); money = INTEGER paise; quantity = INTEGER in milli-units of the base unit (base units g, ml, pcs; 1.5 kg = 1,500,000; 2 pcs = 2,000), converted for display via `uom`; timestamps = UTC ISO-8601 text; every table has `created_at`, `created_by`.
+
+## Immutability model
+- **Ledger tables** (`stock_ledger`, `cash_ledger`, `payment`, `audit_log`, `sale`, `sale_line`, `grn`, `grn_line`, …) are INSERT-only. `BEFORE UPDATE` and `BEFORE DELETE` triggers `RAISE(ABORT)`.
+- Status that must change (e.g., PO approved → received) lives in **separate event tables** (`*_status_event`) so history is preserved.
+- Corrections: `reversal_of` FK to the original row + new compensating row.
+- `audit_log` rows carry `prev_hash` and `row_hash` (SHA-256 chain) → tamper evidence.
+- `idempotency_key(key, scope, request_hash, response_ref, created_at)` UNIQUE(scope,key).
+
+## Entity groups
+**Identity:** `user`, `role`, `user_role` (role→permission map lives in code: `apps/api/src/permissions.ts`), `session`, `login_attempt`, `totp_secret`, `approval_policy`, `approval_request`, `approval_decision` (CHECK requester ≠ approver).
+**Master:** `product`, `product_category`, `uom`, `uom_conversion`, `product_price` (effective-dated), `tax_rate`, `recipe`, `recipe_version`, `recipe_line`, `combo`, `combo_line`, `supplier`, `supplier_product_rate`, `asset`, `location`.
+**Purchasing:** `purchase_request(+line)`, `purchase_order(+line)`, `grn(+line: batch_no, mfg_date, expiry_date, qty_received, qty_rejected, qc_status)`, `supplier_invoice` UNIQUE(supplier_id, invoice_no), `supplier_payment`, `supplier_return`, `attachment`.
+**Inventory:** `batch`, `stock_ledger` (id, ts, product_id, batch_id, qty_delta, uom, movement_type, ref_type, ref_id **NOT NULL**, unit_cost, balance_before, balance_after, user_id, approval_id, reason), `count_session`, `count_line`, `variance` (+ `variance_status_event`), `outward_doc` (type: staff_meal|complimentary|sample|wastage|damage|expiry|supplier_return|transfer), `production_batch`, `production_line`.
+**Sales:** `shift`, `sale` (order_no UNIQUE, status via `sale_status_event`), `sale_line` (price & recipe_version snapshot), `payment` (method cash|upi|…, status, provider_ref UNIQUE), `refund`, `discount_event`, `bill_print_log`, `offline_device`, `bill_number_block`.
+**Finance:** `cash_ledger`, `cash_close`, `cash_variance`, `expense`, `expense_category`, `bank_account`, `bank_statement_line`, `reconciliation_match`, `partner`, `partner_capital_ledger`, `partner_loan`, `reserve_ledger`, `meter_reading`, `recurring_expense`.
+**Intelligence & ops:** `alert` (rule_id, explanation, severity, status via events), `alert_source` (links to transactions), `exception` , `checklist_run`, `temperature_log`, `oil_log`, `decision_log`, `report_run`.
+
+**Implemented so far:** migrations `0001` (identity/audit/idempotency) and `0002` (uom, category, product with `product_line` prepared|packaged|input, product_price, recipe/version/line, supplier, purchase_order/po_line/po_status_event, grn/grn_line, batch, supplier_invoice, stock_ledger, views `v_stock_balance`, `v_batch_balance`). Costs are stored as total paise per received batch and prorated with exact integer maths (no per-unit float cost).
+
+## Key integrity rules (DB-level)
+1. `stock_ledger.ref_type/ref_id` NOT NULL and must exist in the referenced table (FK per type via typed link tables or deferred trigger).
+2. `stock_ledger.balance_after = balance_before + qty_delta`, serialised per product/batch inside the transaction; no negative balance unless approved (CHECK + policy).
+3. Inward movements require `grn_line_id`; outward require `sale_line` or `outward_doc`.
+4. `sale.status='completed'` requires ≥1 completed `payment` or approved `credit_doc` (enforced in service + deferred trigger).
+5. `approval_decision.approver_id <> approval_request.requester_id`.
+6. `supplier_invoice` UNIQUE(supplier_id, invoice_no); `grn` UNIQUE(po_id, delivery_ref).
+7. Derived views: `v_stock_balance`, `v_cash_expected`, `v_daily_sales`, `v_outward_without_sale`, `v_exceptions`. Dashboards and reports read only from these.
+
+## Backup/migration
+Versioned SQL migrations (`migrations/NNNN_name.sql`), applied only after backup; rollback = restore + documented down-notes. Details in `DEPLOYMENT_GUIDE.md` (Phase 8).
+
+*Open design decisions:* valuation method (weighted-avg vs FIFO layers), quantity scale, GST model, business-day cut-off. Tracked in `OPEN_QUESTIONS.md`.

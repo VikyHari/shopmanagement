@@ -1,0 +1,152 @@
+import { useEffect, useMemo, useState } from "react";
+import { fmtQty, useFetch } from "../api";
+import { useAuth } from "../auth";
+import { Field, Loading, PageHeader } from "../components/ui";
+import { rupees } from "../format";
+import { businessDayNow } from "./Finance";
+
+type Cell = string | number | { paise: number };
+interface Table { columns: string[]; rows: Cell[][]; summary?: string[] }
+interface Def {
+  id: string; label: string; perms: string[]; params: "date" | "range" | "none";
+  url: (p: { date: string; from: string; to: string }) => string; table: (d: any) => Table; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+const P = (paise: number): Cell => ({ paise });
+const when = (iso: string) => new Date(iso).toLocaleString("en-IN");
+
+const REPORTS: Def[] = [
+  {
+    id: "daily-sales", label: "Daily sales", perms: ["reports.business", "reports.finance"], params: "date", url: ({ date }) => `/reports/daily-sales?date=${date}`,
+    table: (d) => ({
+      columns: ["Measure", "Amount"],
+      rows: [["Bills", d.billCount], ["Gross sales", P(d.grossPaise)], ["Discounts", P(d.discountPaise)], ["Net sales", P(d.netPaise)], ["Cost of stock sold", P(d.cogsPaise)], ["Margin", P(d.marginPaise)],
+        ...Object.entries(d.byMethod as Record<string, number>).map(([m, v]) => [`Paid by ${m}`, P(v)]), ["Cancelled bills", `${d.voidedCount} (${rupees(d.voidedPaise)})`],
+        ...d.bySeller.map((s: { seller: string; bills: number; netPaise: number }) => [`Seller: ${s.seller}`, `${s.bills} bills · ${rupees(s.netPaise)}`])],
+    }),
+  },
+  {
+    id: "item-sales", label: "Item-wise sales and margin", perms: ["reports.business", "reports.finance"], params: "range", url: ({ from, to }) => `/reports/item-sales?from=${from}&to=${to}`,
+    table: (d) => ({
+      columns: ["Item", "Line", "Quantity (milli-units)", "Sales", "Cost", "Margin"],
+      rows: d.items.map((i: { name: string; line: string; qtyMilli: number; revenueGrossPaise: number; cogsPaise: number; marginPaise: number }) => [i.name, i.line, i.qtyMilli, P(i.revenueGrossPaise), P(i.cogsPaise), P(i.marginPaise)]),
+      summary: [...Object.entries(d.byLine as Record<string, { revenueGrossPaise: number; marginPaise: number }>).map(([l, v]) => `${l}: sales ${rupees(v.revenueGrossPaise)}, margin ${rupees(v.marginPaise)}`), `Bill discounts (not in item figures): ${rupees(d.billDiscountsPaise)}`],
+    }),
+  },
+  {
+    id: "stock-valuation", label: "Stock on hand and value", perms: ["reports.business", "reports.finance", "reports.stock"], params: "none", url: () => "/reports/stock-valuation",
+    table: (d) => ({
+      columns: ["Item", "Batch", "Expiry", "On hand", "Value at cost", "Status"],
+      rows: d.batches.map((b: { name: string; batchNo: string | null; expiry: string | null; remainingMilli: number; uom: string; valuePaise: number; expired: boolean }) => [b.name, b.batchNo ?? "—", b.expiry ?? "—", fmtQty(b.remainingMilli, b.uom), P(b.valuePaise), b.expired ? "⚠ expired" : "✓ in date"]),
+      summary: [`Total stock value ${rupees(d.totalPaise)}`, `Of which expired ${rupees(d.expiredPaise)}`],
+    }),
+  },
+  {
+    id: "outward", label: "Stock out without a sale", perms: ["stock.view"], params: "date", url: ({ date }) => `/reports/outward-without-sale?date=${date}`,
+    table: (d) => ({
+      columns: ["Time", "Type", "Item", "Quantity (milli-units)", "Cost", "Document", "By", "Approved by", "Reason"],
+      rows: d.rows.map((r: { ts: string; movementType: string; product: string; qtyMilli: number; costPaise: number; docNo: string | null; byUser: string; approvedBy: string | null; reason: string | null }) => [when(r.ts), r.movementType.replaceAll("_", " "), r.product, r.qtyMilli, P(r.costPaise), r.docNo ?? "—", r.byUser, r.approvedBy ?? "not required", r.reason ?? ""]),
+      summary: [`Total cost ${rupees(d.totalCostPaise)}`],
+    }),
+  },
+  {
+    id: "variances", label: "Stock count differences", perms: ["stock.view"], params: "none", url: () => "/variances",
+    table: (d) => ({
+      columns: ["Item", "Count", "System", "Counted", "Difference", "Status"],
+      rows: d.map((v: { product_name: string; session_no: string; system_qty_milli: number; counted_qty_milli: number; variance_milli: number; status: string }) => [v.product_name, v.session_no, v.system_qty_milli, v.counted_qty_milli, v.variance_milli, v.status.replaceAll("_", " ")]),
+    }),
+  },
+  {
+    id: "cash-close", label: "Cash close", perms: ["cash.verify", "reports.business", "reports.finance"], params: "date", url: ({ date }) => `/reports/cash-close?date=${date}`,
+    table: (d) => ({
+      columns: ["Shift", "Opening", "Cash sales", "Expenses", "Deposits", "Expected", "Counted", "Variance", "Reason", "Closed by", "Verified by"],
+      rows: d.shifts.map((s: Record<string, number | string | null>) => [s.shiftNo as string, P(s.openingFloatPaise as number), P(s.cashSalesPaise as number), P(s.cashExpensesPaise as number), P(s.cashOutPaise as number), s.status === "open" ? "—" : P(s.expectedCashPaise as number), s.countedCashPaise === null ? "—" : P(s.countedCashPaise as number), s.variancePaise === null ? "—" : P(s.variancePaise as number), (s.varianceReason as string) ?? "", (s.closedBy as string) ?? "—", (s.verifiedBy as string) ?? "not yet"]),
+      summary: [`Total variance ${rupees(d.totalVariancePaise)}`, ...d.expenses.map((e: { category: string; paidVia: string; totalPaise: number }) => `Expense ${e.category} (${e.paidVia}): ${rupees(e.totalPaise)}`)],
+    }),
+  },
+  {
+    id: "upi", label: "UPI reconciliation", perms: ["cash.verify", "reports.business", "reports.finance"], params: "date", url: ({ date }) => `/reports/upi-reconciliation?date=${date}`,
+    table: (d) => ({
+      columns: ["Bill", "Reference", "Sale", "Settled", "Status"],
+      rows: [...d.rows.map((r: { billNo: string; reference: string; salePaise: number; settledPaise: number | null; status: string }) => [r.billNo, r.reference, P(r.salePaise), r.settledPaise === null ? "—" : P(r.settledPaise), r.status.replaceAll("_", " ")]),
+        ...d.unknownSettlements.map((u: { reference: string; amountPaise: number }) => ["—", u.reference, "—", P(u.amountPaise), "no matching sale"])],
+      summary: [`Matched ${rupees(d.matchedPaise)}`, `Not yet settled ${rupees(d.unsettledPaise)}`, `Problems ${d.mismatches + d.unknownSettlements.length}`],
+    }),
+  },
+  {
+    id: "purchases", label: "Purchases and invoices", perms: ["reports.business", "reports.finance", "reports.purchase"], params: "range", url: ({ from, to }) => `/reports/purchases?from=${from}&to=${to}`,
+    table: (d) => ({
+      columns: ["Delivery", "Date", "Supplier", "Challan", "Received cost", "Invoiced", "Invoice no.", "Status"],
+      rows: d.rows.map((r: { grnNo: string; receivedAt: string; supplier: string; deliveryRef: string; receivedCostPaise: number; invoicedPaise: number | null; invoiceNos: string | null; status: string }) => [r.grnNo, when(r.receivedAt), r.supplier, r.deliveryRef, P(r.receivedCostPaise), r.invoicedPaise === null ? "—" : P(r.invoicedPaise), r.invoiceNos ?? "—", r.status.replaceAll("_", " ")]),
+      summary: [`Received ${rupees(d.receivedPaise)}`, `Not invoiced ${d.notInvoiced}`, `Invoice differences ${d.differences}`],
+    }),
+  },
+];
+
+const show = (c: Cell) => (typeof c === "object" ? rupees(c.paise) : String(c));
+const csvCell = (c: Cell) => `"${(typeof c === "object" ? (c.paise / 100).toFixed(2) : String(c)).replaceAll('"', '""')}"`;
+export const toCsv = (t: Table) => [t.columns, ...t.rows].map((r) => r.map((c) => csvCell(c)).join(",")).join("\r\n");
+
+export default function Reports() {
+  const { can } = useAuth();
+  const allowed = REPORTS.filter((r) => can(...r.perms));
+  const [id, setId] = useState(allowed[0]?.id ?? "");
+  const today = businessDayNow();
+  const [date, setDate] = useState(today);
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
+  const def = allowed.find((r) => r.id === id) ?? allowed[0];
+  useEffect(() => { if (def && def.id !== id) setId(def.id); }, [def, id]);
+  const { data, error, loading } = useFetch<unknown>(def && from <= to ? def.url({ date, from, to }) : null);
+  const table = useMemo(() => (def && data ? def.table(data) : null), [def, data]);
+
+  function download() {
+    if (!table || !def) return;
+    const blob = new Blob(["﻿" + toCsv(table)], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${def.id}-${def.params === "range" ? `${from}_${to}` : date}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  return (
+    <>
+      <PageHeader title="Reports" sub="Every figure is read from the same ledgers; nothing is typed in">
+        <button type="button" onClick={download} disabled={!table}>Download CSV</button>
+        <button type="button" onClick={() => window.print()} disabled={!table}>Print</button>
+      </PageHeader>
+      <div className="card">
+        <div className="row">
+          <Field label="Report">
+            <select value={def?.id ?? ""} onChange={(e) => setId(e.target.value)}>{allowed.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select>
+          </Field>
+          {def?.params === "date" && <Field label="Business day"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
+          {def?.params === "range" && (
+            <>
+              <Field label="From"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+              <Field label="To"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+            </>
+          )}
+        </div>
+        {def?.params === "range" && from > to && <p className="chip bad" role="alert"><span aria-hidden="true">⚠</span> “From” must not be after “To”</p>}
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <h2>{def?.label}</h2>
+        <Loading error={error} loading={loading} />
+        {table && (
+          <>
+            {table.summary && table.summary.length > 0 && <p className="sub">{table.summary.join(" · ")}</p>}
+            {table.rows.length === 0 ? <p className="sub">Nothing to show for this selection.</p> : (
+              <div className="scroll">
+                <table>
+                  <thead><tr>{table.columns.map((c, i) => <th key={c} className={typeof table.rows[0]?.[i] === "number" || typeof table.rows[0]?.[i] === "object" ? "n" : undefined}>{c}</th>)}</tr></thead>
+                  <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={typeof c === "number" || typeof c === "object" ? "n" : undefined}>{show(c)}</td>)}</tr>)}</tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      <p className="sub" style={{ marginTop: 12 }}>Eight reports are available here. The remaining mandatory reports (supplier outstanding, expenses by category over time, wastage trends, PDF and Excel export) are not built yet.</p>
+    </>
+  );
+}

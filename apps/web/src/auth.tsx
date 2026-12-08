@@ -1,0 +1,32 @@
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useState } from "react";
+import { ApiError, api } from "./api";
+
+export interface Me { id: string; username: string; fullName: string; roles: string[]; permissions: string[] }
+interface AuthState {
+  me: Me | null;
+  ready: boolean;
+  can: (...perms: string[]) => boolean;
+  signIn: (username: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+}
+const Ctx = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [me, setMe] = useState<Me | null>(null);
+  const [ready, setReady] = useState(false);
+  const load = useCallback(async () => {
+    try { setMe(await api<Me>("GET", "/me")); } catch (e) { if (!(e instanceof ApiError) || e.status !== 401) console.error(e); setMe(null); }
+    setReady(true);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const signIn = useCallback(async (username: string, password: string) => { await api("POST", "/auth/login", { username, password }); await load(); }, [load]);
+  const signOut = useCallback(async () => { try { await api("POST", "/auth/logout", {}); } finally { setMe(null); } }, []);
+  const can = useCallback((...perms: string[]) => perms.length === 0 || perms.some((p) => me?.permissions.includes(p)), [me]);
+  return <Ctx.Provider value={{ me, ready, can, signIn, signOut }}>{children}</Ctx.Provider>;
+}
+
+export function useAuth(): AuthState {
+  const c = useContext(Ctx);
+  if (!c) throw new Error("useAuth outside AuthProvider");
+  return c;
+}

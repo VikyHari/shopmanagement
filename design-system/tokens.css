@@ -1,0 +1,46 @@
+/* CIPL design tokens — single source of colour truth. See COLOUR_TOKENS.md */
+:root {
+  /* brand (owner-fixed) */
+  --lemon: #E8F04A;
+  --charcoal: #202124;
+  --lavender: #B69CFF;
+  /* supporting (owner list) */
+  --white: #FFFFFF;
+  --soft-bg: #F5F5F2;
+  --muted: #A6A6A6;
+  --border-grey: #383A40;
+  --success: #43B581;
+  --warning: #F5B942;
+  --error: #EF5A67;
+  /* derived (PROPOSED, D-007) */
+  --surface-dark: #2A2C31;
+  --lavender-ink: #6A4FD1;
+  --muted-light: #5F6368;
+  --border-light: #E0E0DA;
+
+  --radius: 8px;
+  --font: "Poppins", "Segoe UI", system-ui, sans-serif;
+}
+
+html[data-theme="dark"] {
+  --bg: var(--charcoal);
+  --card: var(--surface-dark);
+  --border: var(--border-grey);
+  --text: var(--white);
+  --text-muted: var(--muted);
+  --accent-text: var(--lemon);        /* lemon allowed as text on dark */
+  --ai-text: var(--lavender);
+  --on-lemon: var(--charcoal);
+  --sidebar: #1a1b1e;
+}
+html[data-theme="light"] {
+  --bg: var(--soft-bg);
+  --card: var(--white);
+  --border: var(--border-light);
+  --text: var(--charcoal);
+  --text-muted: var(--muted-light);
+  --accent-text: var(--charcoal);     /* lemon never as text on light */
+  --ai-text: var(--lavender-ink);
+  --on-lemon: var(--charcoal);
+  --sidebar: var(--charcoal);
+}

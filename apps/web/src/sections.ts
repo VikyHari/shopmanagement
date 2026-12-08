@@ -1,0 +1,23 @@
+export interface Section {
+  path: string;
+  label: string;
+  icon: string;
+  /** Visible to anyone holding at least one of these permissions (empty = everyone signed in). */
+  perms: string[];
+  phase: string;
+  description: string;
+  backend: string;
+  built: boolean;
+}
+
+export const SECTIONS: Section[] = [
+  { path: "/", label: "Dashboard", icon: "▦", perms: ["reports.business"], phase: "Phase 6", description: "Partner dashboard from the live ledgers.", backend: "", built: true },
+  { path: "/pos", label: "POS", icon: "🧾", perms: ["pos.sell"], phase: "Phase 4", description: "Touch billing with cash, UPI and split payments, approved discounts and shift control.", backend: "", built: true },
+  { path: "/inventory", label: "Inventory", icon: "📦", perms: ["stock.view", "stock.count"], phase: "Phase 4", description: "Live stock and alerts, outward documents, physical counts.", backend: "", built: true },
+  { path: "/purchasing", label: "Purchasing", icon: "🚚", perms: ["purchase.request", "grn.write", "purchase.approve"], phase: "Phase 4", description: "Purchase orders, approvals, goods receipt, supplier invoices.", backend: "", built: true },
+  { path: "/finance", label: "Finance", icon: "💰", perms: ["cash.close", "cash.verify", "expense.write", "reports.business", "reports.finance"], phase: "Phase 5", description: "Cash shifts and close, expenses, UPI reconciliation.", backend: "", built: true },
+  { path: "/approvals", label: "Approvals", icon: "✔", perms: ["approval.request", "approval.view"], phase: "Phase 4", description: "Requests waiting for you, and the status of your own.", backend: "", built: true },
+  { path: "/reports", label: "Reports", icon: "📊", perms: ["reports.business", "reports.finance", "reports.stock", "reports.purchase"], phase: "Phase 6", description: "Eight reports with CSV download and print. The rest of the 18 mandatory reports, and PDF/Excel, come later.", backend: "", built: true },
+  { path: "/ai", label: "AI Assistant", icon: "✦", perms: ["reports.business"], phase: "Phase 6", description: "Questions and alerts over verified records, with source transactions shown.", backend: "Not built yet.", built: false },
+  { path: "/audit", label: "Audit", icon: "🛡", perms: ["audit.view"], phase: "Phase 4", description: "Audit log and hash-chain verification.", backend: "", built: true },
+];

@@ -1,0 +1,209 @@
+import { useState } from "react";
+import { api, newKey, parseRupees, useFetch } from "../api";
+import { useAuth } from "../auth";
+import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
+import { rupees } from "../format";
+
+/** Today's business day in India (day starts 04:00 IST), as YYYY-MM-DD. */
+export const businessDayNow = () => new Date(Date.now() + 330 * 60_000 - 4 * 3_600_000).toISOString().slice(0, 10);
+
+interface Shift {
+  open?: false; shiftId: string; shiftNo: string; status: string; openingFloatPaise: number; cashSalesPaise: number; cashRefundsPaise: number;
+  upiSalesPaise: number; cardSalesPaise: number; cashInPaise: number; cashOutPaise: number; cashExpensesPaise: number; expectedCashPaise: number;
+  countedCashPaise: number | null; variancePaise: number | null; varianceReason: string | null; closedBy: string | null; verifiedBy: string | null;
+}
+interface CashReport { shifts: Shift[]; totalVariancePaise: number; expenses: { category: string; paidVia: string; totalPaise: number }[] }
+interface Recon {
+  rows: { billNo: string; reference: string; salePaise: number; settledPaise: number | null; status: string }[];
+  unknownSettlements: { reference: string; amountPaise: number; settlementRef: string }[]; matchedPaise: number; unsettledPaise: number; mismatches: number;
+}
+type Flash = { kind: "ok" | "bad" | "warn"; text: string } | null;
+const STATUS_CHIP: Record<string, [string, string]> = {
+  matched: ["ok", "✓"], unsettled: ["warn", "⏳"], amount_mismatch: ["bad", "⚠"], voided_but_settled: ["bad", "⚠"], voided: ["lav", "↩"],
+  open: ["warn", "⏳"], closed: ["warn", "⏳"], verified: ["ok", "✓"],
+};
+const Chip = ({ s }: { s: string }) => <span className={`chip ${STATUS_CHIP[s]?.[0] ?? ""}`}><span aria-hidden="true">{STATUS_CHIP[s]?.[1]}</span> {s.replaceAll("_", " ")}</span>;
+
+export default function Finance() {
+  const { can } = useAuth();
+  const [date, setDate] = useState(businessDayNow());
+  const [flash, setFlash] = useState<Flash>(null);
+  const current = useFetch<Shift>("/shifts/current", 15000);
+  const showReports = can("cash.verify", "reports.business", "reports.finance");
+  const report = useFetch<CashReport>(showReports ? `/reports/cash-close?date=${date}` : null);
+  const recon = useFetch<Recon>(showReports ? `/reports/upi-reconciliation?date=${date}` : null);
+  const act = async (fn: () => Promise<unknown>, ok: string, after?: () => void) => {
+    try { await fn(); setFlash({ kind: "ok", text: ok }); after?.(); await Promise.all([current.reload(), report.reload(), recon.reload()]); } catch (e) { setFlash({ kind: "bad", text: errText(e) }); }
+  };
+  return (
+    <>
+      <PageHeader title="Finance" sub="Cash drawer, expenses and UPI reconciliation" />
+      {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
+      {can("cash.close") && <ShiftCard current={current.data} err={current.error} act={act} setFlash={setFlash} />}
+      {can("expense.write") && <ExpenseCard act={act} />}
+      {showReports && (
+        <>
+          <div className="card" style={{ marginTop: 14 }}>
+            <h2>Business day</h2>
+            <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          </div>
+          <div className="card" style={{ marginTop: 14 }}>
+            <h2>Shifts and cash close</h2>
+            <Loading error={report.error} loading={report.loading} />
+            {report.data && (report.data.shifts.length === 0 ? <p className="sub">No shifts on this day.</p> : (
+              <table>
+                <thead><tr><th>Shift</th><th className="n">Expected</th><th className="n">Counted</th><th className="n">Variance</th><th>Closed by</th><th>Status</th><th /></tr></thead>
+                <tbody>
+                  {report.data.shifts.map((s) => (
+                    <tr key={s.shiftId}>
+                      <td>{s.shiftNo}</td>
+                      <td className="n">{s.status === "open" ? "—" : rupees(s.expectedCashPaise)}</td>
+                      <td className="n">{s.countedCashPaise === null ? "—" : rupees(s.countedCashPaise)}</td>
+                      <td className="n">{s.variancePaise === null ? "—" : <span className={s.variancePaise === 0 ? "ok" : "bad"}>{s.variancePaise === 0 ? "✓ " : "⚠ "}{rupees(s.variancePaise)}</span>}{s.varianceReason && <div className="sub">{s.varianceReason}</div>}</td>
+                      <td>{s.closedBy ?? "—"}</td>
+                      <td><Chip s={s.status} /></td>
+                      <td>{s.status === "closed" && can("cash.verify") && <button type="button" onClick={() => void act(() => api("POST", `/shifts/${s.shiftId}/verify`, {}), `${s.shiftNo} verified`)}>Verify</button>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ))}
+            {report.data && report.data.expenses.length > 0 && (
+              <table style={{ marginTop: 10 }}><thead><tr><th>Expense category</th><th>Paid via</th><th className="n">Total</th></tr></thead>
+                <tbody>{report.data.expenses.map((e) => <tr key={e.category + e.paidVia}><td>{e.category}</td><td>{e.paidVia}</td><td className="n">{rupees(e.totalPaise)}</td></tr>)}</tbody></table>
+            )}
+          </div>
+          <div className="card" style={{ marginTop: 14 }}>
+            <h2>UPI reconciliation</h2>
+            <Loading error={recon.error} loading={recon.loading} />
+            {recon.data && (
+              <>
+                <p className="sub">Matched {rupees(recon.data.matchedPaise)} · Not yet settled {rupees(recon.data.unsettledPaise)} · Problems {recon.data.mismatches + recon.data.unknownSettlements.length}</p>
+                <table>
+                  <thead><tr><th>Bill</th><th>Reference</th><th className="n">Sale</th><th className="n">Settled</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {recon.data.rows.map((r) => (
+                      <tr key={r.reference}><td>{r.billNo}</td><td>{r.reference}</td><td className="n">{rupees(r.salePaise)}</td><td className="n">{r.settledPaise === null ? "—" : rupees(r.settledPaise)}</td><td><Chip s={r.status} /></td></tr>
+                    ))}
+                    {recon.data.unknownSettlements.map((u) => (
+                      <tr key={u.reference}><td>—</td><td>{u.reference}</td><td className="n">—</td><td className="n">{rupees(u.amountPaise)}</td><td><span className="chip bad"><span aria-hidden="true">⚠</span> no matching sale</span></td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+            {can("cash.verify") && <ImportCard date={date} act={act} />}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+type Act = (fn: () => Promise<unknown>, ok: string, after?: () => void) => Promise<void>;
+
+function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err: Error | null; act: Act; setFlash: (f: Flash) => void }) {
+  const [counted, setCounted] = useState("");
+  const [reason, setReason] = useState("");
+  const [dep, setDep] = useState({ kind: "bank_deposit", amount: "", reference: "", reason: "" });
+  const isOpen = current && current.open !== false;
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h2>My till</h2>
+      <Loading error={err as never} loading={false} />
+      {current && !isOpen && <p className="sub">No shift is open. Open one from the POS screen.</p>}
+      {isOpen && current && (
+        <>
+          <table>
+            <tbody>
+              <tr><td>Shift</td><td className="n">{current.shiftNo}</td></tr>
+              <tr><td>Opening cash</td><td className="n">{rupees(current.openingFloatPaise)}</td></tr>
+              <tr><td>Cash sales</td><td className="n">{rupees(current.cashSalesPaise)}</td></tr>
+              <tr><td>UPI / card sales (not in the drawer)</td><td className="n">{rupees(current.upiSalesPaise + current.cardSalesPaise)}</td></tr>
+              <tr><td>Cash expenses · bank deposits</td><td className="n">{rupees(current.cashExpensesPaise)} · {rupees(current.cashOutPaise)}</td></tr>
+            </tbody>
+          </table>
+          <p className="sub">The expected total is shown only after you count the drawer and close.</p>
+          <h2 style={{ marginTop: 12 }}>Bank deposit or top-up</h2>
+          <div className="row">
+            <select aria-label="Movement type" value={dep.kind} onChange={(e) => setDep({ ...dep, kind: e.target.value })}><option value="bank_deposit">Bank deposit (cash out)</option><option value="float_topup">Change top-up (cash in)</option></select>
+            <input aria-label="Movement amount" placeholder="₹" inputMode="decimal" value={dep.amount} onChange={(e) => setDep({ ...dep, amount: e.target.value })} />
+            {dep.kind === "bank_deposit" && <input aria-label="Deposit slip number" placeholder="Slip no." value={dep.reference} onChange={(e) => setDep({ ...dep, reference: e.target.value })} />}
+            <input aria-label="Movement reason" placeholder="Reason" value={dep.reason} onChange={(e) => setDep({ ...dep, reason: e.target.value })} />
+            <button type="button" onClick={() => {
+              const amt = parseRupees(dep.amount);
+              if (!amt) return setFlash({ kind: "bad", text: "Enter the amount in rupees" });
+              void act(() => api("POST", "/cash-movements", { kind: dep.kind, amountPaise: amt, reference: dep.reference || undefined, reason: dep.reason }, newKey()), "Recorded", () => setDep({ ...dep, amount: "", reference: "", reason: "" }));
+            }}>Record</button>
+          </div>
+          <h2 style={{ marginTop: 12 }}>Close the shift</h2>
+          <div className="row">
+            <Field label="Cash counted in the drawer (₹)"><input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} /></Field>
+            <Field label="Reason (if it does not match)"><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+            <button className="btn-p" type="button" onClick={() => {
+              const c = parseRupees(counted);
+              if (c === null) return setFlash({ kind: "bad", text: "Enter the counted cash in rupees" });
+              void act(async () => {
+                const r = await api<{ expectedCashPaise: number; variancePaise: number }>("POST", `/shifts/${current.shiftId}/close`, { countedCashPaise: c, reason: reason || undefined });
+                setFlash({ kind: r.variancePaise === 0 ? "ok" : "warn", text: `Closed. Expected ${rupees(r.expectedCashPaise)}, counted ${rupees(c)}, difference ${rupees(r.variancePaise)}.` });
+              }, "Shift closed");
+            }}>Close shift</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ExpenseCard({ act }: { act: Act }) {
+  const [f, setF] = useState({ category: "", description: "", amount: "", paidVia: "cash", receiptRef: "", approvalId: "" });
+  const [msg, setMsg] = useState<string | null>(null);
+  const amt = parseRupees(f.amount);
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h2>Record an expense</h2>
+      <div className="row">
+        <Field label="Category"><input list="exp-cats" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /></Field>
+        <datalist id="exp-cats"><option value="Gas" /><option value="Cleaning" /><option value="Repairs" /><option value="Packaging" /><option value="Transport" /></datalist>
+        <Field label="What for"><input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+        <Field label="Amount (₹)"><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+        <Field label="Paid via"><select value={f.paidVia} onChange={(e) => setF({ ...f, paidVia: e.target.value })}><option value="cash">Cash (from drawer)</option><option value="upi">UPI</option><option value="bank">Bank</option></select></Field>
+        <Field label="Receipt / bill no."><input value={f.receiptRef} onChange={(e) => setF({ ...f, receiptRef: e.target.value })} /></Field>
+        <Field label="Approval ID (large expenses)"><input value={f.approvalId} onChange={(e) => setF({ ...f, approvalId: e.target.value })} /></Field>
+      </div>
+      <div className="row">
+        <button className="btn-p" type="button" onClick={() => void act(
+          () => api("POST", "/expenses", { category: f.category, description: f.description, amountPaise: amt, paidVia: f.paidVia, receiptRef: f.receiptRef || undefined, approvalId: f.approvalId || undefined }, newKey()),
+          "Expense recorded", () => setF({ ...f, description: "", amount: "", receiptRef: "", approvalId: "" }))} disabled={!amt}>Save expense</button>
+        <button type="button" disabled={!amt} onClick={() => void act(async () => {
+          const r = await api<{ id: string }>("POST", "/approvals", { actionType: "expense", subjectRef: f.category || "expense", amountPaise: amt, reason: f.description || "expense" }, newKey());
+          setMsg(`Approval requested. Once an owner approves it, paste this ID above: ${r.id}`);
+        }, "Approval requested")}>Request approval</button>
+      </div>
+      {msg && <p className="sub">{msg}</p>}
+    </div>
+  );
+}
+
+function ImportCard({ date, act }: { date: string; act: Act }) {
+  const [text, setText] = useState("");
+  const [ref, setRef] = useState("");
+  return (
+    <details style={{ marginTop: 12 }}>
+      <summary>Import a settlement statement</summary>
+      <Field label="Statement reference"><input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+      <Field label="Lines: one per row as reference,amount in rupees">
+        <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={"UPI-123,250.00\nUPI-124,80"} />
+      </Field>
+      <button type="button" onClick={() => void act(() => {
+        const lines = text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+          const [reference, amount] = l.split(",");
+          const amountPaise = parseRupees((amount ?? "").trim());
+          if (!reference || amountPaise === null) throw new Error(`Bad line: ${l}`);
+          return { reference: reference.trim(), amountPaise };
+        });
+        return api("POST", "/upi-settlements", { settlementRef: ref, settlementDate: date, lines });
+      }, "Settlement imported", () => setText(""))}>Import</button>
+    </details>
+  );
+}
