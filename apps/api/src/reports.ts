@@ -165,3 +165,45 @@ export function userAuditTrail(ctx: Ctx, userId: string, from: string, to: strin
     .prepare("SELECT seq, ts, action, entity_type AS entityType, entity_id AS entityId, reason, approval_id AS approvalId FROM audit_log WHERE user_id = ? AND ts >= ? AND ts < ? ORDER BY seq DESC LIMIT ?")
     .all(userId, start, end, limit);
 }
+
+/** Every stock movement in a date range with who did it and what record it points to (the "no unrecorded movement" proof). */
+export function stockLedgerReport(ctx: Ctx, from: string, to: string, limit = 2000) {
+  const { start, end } = range(from, to);
+  const rows = ctx.db
+    .prepare(
+      `SELECT g.seq, g.ts, p.name AS product, p.base_uom AS uom, g.movement_type AS movementType, g.qty_delta_milli AS qtyMilli,
+              g.cost_delta_paise AS costPaise, g.balance_after_milli AS balanceAfterMilli, g.ref_type AS refType, g.ref_id AS refId,
+              u.full_name AS user, g.reason
+       FROM stock_ledger g JOIN product p ON p.id = g.product_id JOIN user u ON u.id = g.user_id
+       WHERE g.ts >= ? AND g.ts < ? ORDER BY g.seq LIMIT ?`,
+    )
+    .all(start, end, limit + 1) as { seq: number; costPaise: number; movementType: string }[];
+  const truncated = rows.length > limit;
+  const entries = truncated ? rows.slice(0, limit) : rows;
+  const byType: Record<string, { movements: number; costPaise: number }> = {};
+  for (const r of entries) {
+    const t = (byType[r.movementType] ??= { movements: 0, costPaise: 0 });
+    t.movements += 1; t.costPaise += r.costPaise;
+  }
+  return { from, to, entries, truncated, byType };
+}
+
+/** Bills with a discount and bills cancelled in a date range, with who gave and who approved. */
+export function discountsAndCancellations(ctx: Ctx, from: string, to: string) {
+  const { start, end } = range(from, to);
+  const discounts = ctx.db
+    .prepare(
+      `SELECT s.bill_no AS billNo, s.sold_at AS soldAt, s.subtotal_paise AS subtotalPaise, s.discount_paise AS discountPaise, u.full_name AS seller,
+              s.discount_approval_id AS approvalId, (SELECT d.full_name FROM approval_decision ad JOIN user d ON d.id = ad.decided_by
+                WHERE ad.request_id = s.discount_approval_id ORDER BY ad.rowid DESC LIMIT 1) AS approvedBy
+       FROM sale s JOIN user u ON u.id = s.sold_by WHERE s.discount_paise > 0 AND s.sold_at >= ? AND s.sold_at < ? ORDER BY s.sold_at`,
+    )
+    .all(start, end);
+  const cancellations = ctx.db
+    .prepare(
+      `SELECT s.bill_no AS billNo, s.sold_at AS soldAt, s.total_paise AS totalPaise, v.reason, v.voided_at AS voidedAt, u.full_name AS cancelledBy, v.approval_id AS approvalId
+       FROM sale_void v JOIN sale s ON s.id = v.sale_id JOIN user u ON u.id = v.voided_by WHERE v.voided_at >= ? AND v.voided_at < ? ORDER BY v.voided_at`,
+    )
+    .all(start, end);
+  return { from, to, discounts, cancellations };
+}

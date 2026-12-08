@@ -64,4 +64,27 @@ describe("purchasing lists and reports", () => {
     expect(later.expiredPaise).toBe(120000);
     expect((await call(s.env, await signIn(s.env, "cash"), "GET", "/reports/stock-valuation")).statusCode).toBe(403);
   });
+
+  it("stock ledger report lists every movement with person and source record, and totals by movement type", async () => {
+    const s = await shop();
+    createSale(s.env.ctx, s.cash, { lines: [{ productId: s.roll, qtyMilli: 1000 }], payments: [{ method: "cash", amountPaise: 15000 }] });
+    const day = businessDay(s.env.ctx.now());
+    const r = (await call(s.env, await signIn(s.env, "audit"), "GET", `/reports/stock-ledger?from=${day}&to=${day}`)).json();
+    expect(r.entries.length).toBe((s.env.db.prepare("SELECT COUNT(*) c FROM stock_ledger").get() as { c: number }).c);
+    expect(r.entries.every((e: { refId: string; user: string }) => e.refId && e.user)).toBe(true);
+    expect(r.byType.grn_in.movements).toBe(2);
+    expect(r.byType.recipe_consumption).toMatchObject({ movements: 1, costPaise: -2400 });
+    expect(r.truncated).toBe(false);
+    expect((await call(s.env, await signIn(s.env, "cash"), "GET", `/reports/stock-ledger?from=${day}&to=${day}`)).statusCode).toBe(403);
+  });
+
+  it("discounts and cancellations report is empty for clean days and permission-gated", async () => {
+    const s = await shop();
+    createSale(s.env.ctx, s.cash, { lines: [{ productId: s.cola, qtyMilli: 1000 }], payments: [{ method: "cash", amountPaise: 4000 }] });
+    const day = businessDay(s.env.ctx.now());
+    const r = (await call(s.env, await signIn(s.env, "acct"), "GET", `/reports/discounts-cancellations?from=${day}&to=${day}`)).json();
+    expect(r.discounts).toEqual([]);
+    expect(r.cancellations).toEqual([]);
+    expect((await call(s.env, await signIn(s.env, "cash"), "GET", `/reports/discounts-cancellations?from=${day}&to=${day}`)).statusCode).toBe(403);
+  });
 });

@@ -71,3 +71,7 @@ All non-GET calls need the `X-Requested-With: cipl` header; POSTs that create re
 | GET | `/reports/item-sales?from=&to=` | Quantity, sales, cost and margin per item, subtotalled by product line. Cancelled bills excluded. |
 | GET | `/reports/purchases?from=&to=` | Deliveries against invoices: matched, difference, not invoiced. |
 | GET | `/reports/stock-valuation` | Batches valued at received cost; expired stock shown apart. |
+
+### New reports
+- `GET /reports/stock-ledger?from&to` — every stock movement (item, type, quantity, cost, balance after, source record, person, reason) with totals by movement type; capped at 2000 rows with `truncated`. Needs reports.business, reports.finance, reports.stock or audit.view.
+- `GET /reports/discounts-cancellations?from&to` — discounted bills (seller, approver, approval id) and cancelled bills (who, reason, approval id). Needs reports.business, reports.finance or audit.view.

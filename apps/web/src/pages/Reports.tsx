@@ -81,6 +81,25 @@ const REPORTS: Def[] = [
     }),
   },
   {
+    id: "stock-ledger", label: "Stock movements (ledger)", perms: ["reports.business", "reports.finance", "reports.stock", "audit.view"], params: "range", url: ({ from, to }) => `/reports/stock-ledger?from=${from}&to=${to}`,
+    table: (d) => ({
+      columns: ["Time", "Item", "Movement", "Quantity", "Stock cost", "Balance after", "Source record", "By", "Reason"],
+      rows: d.entries.map((e: { ts: string; product: string; movementType: string; qtyMilli: number; uom: string; costPaise: number; balanceAfterMilli: number; refType: string; refId: string; user: string; reason: string | null }) => [e.ts.replace("T", " ").slice(0, 19), e.product, e.movementType, fmtQty(e.qtyMilli, e.uom), P(e.costPaise), fmtQty(e.balanceAfterMilli, e.uom), `${e.refType} ${e.refId}`, e.user, e.reason ?? "—"]),
+      summary: [...Object.entries(d.byType as Record<string, { movements: number; costPaise: number }>).map(([t, v]) => `${t}: ${v.movements} movements, cost ${rupees(v.costPaise)}`), ...(d.truncated ? ["Showing the first 2000 movements; narrow the dates to see the rest."] : [])],
+    }),
+  },
+  {
+    id: "discounts-cancellations", label: "Discounts and cancelled bills", perms: ["reports.business", "reports.finance", "audit.view"], params: "range", url: ({ from, to }) => `/reports/discounts-cancellations?from=${from}&to=${to}`,
+    table: (d) => ({
+      columns: ["Type", "Bill", "Time", "Amount", "Given / cancelled by", "Approval", "Reason"],
+      rows: [
+        ...d.discounts.map((x: { billNo: string; soldAt: string; discountPaise: number; seller: string; approvedBy: string | null; approvalId: string }) => ["Discount", x.billNo, x.soldAt.replace("T", " ").slice(0, 19), P(x.discountPaise), x.seller, `${x.approvedBy ?? "—"} (${x.approvalId})`, "—"]),
+        ...d.cancellations.map((x: { billNo: string; voidedAt: string; totalPaise: number; cancelledBy: string; approvalId: string; reason: string }) => ["Cancelled", x.billNo, x.voidedAt.replace("T", " ").slice(0, 19), P(x.totalPaise), x.cancelledBy, x.approvalId, x.reason]),
+      ],
+      summary: [`${d.discounts.length} discounted bills, ${d.cancellations.length} cancelled bills`],
+    }),
+  },
+  {
     id: "user-activity", label: "Activity by person", perms: ["reports.business", "audit.view"], params: "range", url: ({ from, to }) => `/reports/user-activity?from=${from}&to=${to}`,
     table: (d) => ({
       columns: ["Person", "Login", "Bills", "Net sales", "Discounts given", "Bills cancelled", "Free-issue docs", "Write-off docs", "Stock out cost", "Counts", "Expenses", "Expense total", "Deliveries", "Orders", "Approvals asked", "Approved", "Rejected", "Shifts opened", "Shifts closed", "Sign-ins", "Failed sign-ins", "Recorded actions"],
@@ -179,7 +198,7 @@ export default function Reports() {
         )}
       </div>
       {def?.id === "user-activity" && from <= to && <PersonTrail from={from} to={to} />}
-      <p className="sub" style={{ marginTop: 12 }}>Nine reports are available here. The remaining mandatory reports (supplier outstanding, expenses by category over time, wastage trends, PDF and Excel export) are not built yet.</p>
+      <p className="sub" style={{ marginTop: 12 }}>Eleven reports are available here. The remaining mandatory reports (supplier outstanding, expenses by category over time, wastage trends, PDF and Excel export) are not built yet.</p>
     </>
   );
 }
