@@ -49,7 +49,7 @@ export function openShift(ctx: Ctx, actor: AuthUser, openingFloatPaise: number):
 export interface ShiftSummary {
   shiftId: string; shiftNo: string; status: string; openedBy: string; openedAt: string; openingFloatPaise: number;
   cashSalesPaise: number; cashRefundsPaise: number; upiSalesPaise: number; cardSalesPaise: number;
-  cashInPaise: number; cashOutPaise: number; cashExpensesPaise: number; cashSupplierPaymentsPaise: number; expectedCashPaise: number;
+  cashInPaise: number; cashOutPaise: number; cashExpensesPaise: number; cashSupplierPaymentsPaise: number; cashPartnerInPaise: number; cashPartnerOutPaise: number; expectedCashPaise: number;
   countedCashPaise: number | null; variancePaise: number | null; varianceReason: string | null; closedBy: string | null; verifiedBy: string | null;
 }
 
@@ -66,15 +66,18 @@ export function shiftSummary(ctx: Ctx, shiftId: string): ShiftSummary {
   const mv = (kind: string) => (ctx.db.prepare("SELECT COALESCE(SUM(amount_paise),0) t FROM cash_movement WHERE shift_id = ? AND kind = ?").get(shiftId, kind) as { t: number }).t;
   const cashExp = (ctx.db.prepare("SELECT COALESCE(SUM(amount_paise),0) t FROM expense WHERE shift_id = ? AND paid_via = 'cash'").get(shiftId) as { t: number }).t;
   const cashSupp = (ctx.db.prepare("SELECT COALESCE(SUM(amount_paise),0) t FROM supplier_payment WHERE shift_id = ? AND method = 'cash'").get(shiftId) as { t: number }).t;
+  const partnerCash = (outflow: boolean) =>
+    (ctx.db.prepare(`SELECT COALESCE(SUM(amount_paise),0) t FROM capital_entry WHERE shift_id = ? AND method = 'cash' AND kind ${outflow ? "NOT IN" : "IN"} ('capital_in','loan_in')`).get(shiftId) as { t: number }).t;
+  const partnerIn = partnerCash(false), partnerOut = partnerCash(true);
   const cashSales = pay("cash", false), refunds = pay("cash", true), inn = mv("float_topup"), out = mv("bank_deposit");
-  const computed = sh.opening_float_paise + cashSales + inn - out - cashExp - cashSupp;
+  const computed = sh.opening_float_paise + cashSales + inn - out - cashExp - cashSupp + partnerIn - partnerOut;
   const close = ctx.db.prepare("SELECT c.expected_cash_paise e, c.counted_cash_paise n, c.variance_paise v, c.reason, u.full_name cb FROM shift_close c JOIN user u ON u.id = c.closed_by WHERE c.shift_id = ?").get(shiftId) as
     | { e: number; n: number; v: number; reason: string | null; cb: string } | undefined;
   const ver = ctx.db.prepare("SELECT u.full_name n FROM shift_verification v JOIN user u ON u.id = v.verified_by WHERE v.shift_id = ?").get(shiftId) as { n: string } | undefined;
   return {
     shiftId, shiftNo: sh.shift_no, status: sh.status, openedBy: sh.opener, openedAt: sh.opened_at, openingFloatPaise: sh.opening_float_paise,
     cashSalesPaise: cashSales, cashRefundsPaise: refunds, upiSalesPaise: pay("upi", false), cardSalesPaise: pay("card", false),
-    cashInPaise: inn, cashOutPaise: out, cashExpensesPaise: cashExp, cashSupplierPaymentsPaise: cashSupp, expectedCashPaise: close?.e ?? computed,
+    cashInPaise: inn, cashOutPaise: out, cashExpensesPaise: cashExp, cashSupplierPaymentsPaise: cashSupp, cashPartnerInPaise: partnerIn, cashPartnerOutPaise: partnerOut, expectedCashPaise: close?.e ?? computed,
     countedCashPaise: close?.n ?? null, variancePaise: close?.v ?? null, varianceReason: close?.reason ?? null, closedBy: close?.cb ?? null, verifiedBy: ver?.n ?? null,
   };
 }

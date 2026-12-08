@@ -19,6 +19,6 @@ Statuses: Not Started · In Analysis · Ready · In Development · In Review · 
 | T-013 | Stock ledger + GRN/PO + FEFO | Backend | Completed | `inventory.ts`, `purchasing.ts`; 26 tests. Open: supplier payments |
 | T-013b | Physical count, variances, outward documents | Backend | Completed | `outward.ts`, `stockcount.ts`, migration 0003; 19 tests in `control.test.ts`. Limits are placeholders pending Q-12 |
 | T-014 | POS atomic sale + idempotency + offline queue | Backend/Frontend | In Development | POS screen done (web tests, browser-checked). Backend done: `sales.ts`, migration 0004, 12 tests. Pending: offline queue, shifts (FR-POS-07/08/10/11), tax (Q-06) |
-| T-015 | Cash register/close, expenses, UPI recon | Backend | Completed | `cash.ts`, `upi.ts`, migration 0005; 10 tests. Cash sales now need an open shift. Pending: partner capital/loans (FR-CSH-05/06), screens |
+| T-015 | Cash register/close, expenses, UPI recon | Backend | Completed | `cash.ts`, `upi.ts`, migration 0005; 10 tests. Cash sales now need an open shift. Partner capital/loans done (D-018); screens done |
 | T-016 | Dashboards, 18 reports, alerts, AI | Full team | In Development | Done: live dashboard, 8 reports with CSV/print, stock alerts. Pending: remaining mandatory reports, PDF/Excel, AI assistant, partner notifications |
 | T-017 | Backup/restore drill, deployment guide | Admin | In Progress | `backup.ts` (backup/verify/restore) done and drilled on the demo db incl. tamper detection; 3 tests. Pending: scheduled off-machine copies, production host decision |

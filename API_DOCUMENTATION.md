@@ -92,3 +92,8 @@ All non-GET calls need the `X-Requested-With: cipl` header; POSTs that create re
 - `GET /pos/catalog` returns `unitMilli`, `unitLabel`; `availableMilli` is in orders (x1000). Sale quantities are counted in orders; stock falls by orders x unit.
 - `POST /grns` lines accept `packs`, `unitsPerPackMilli`, `packsRejected` instead of `qtyReceivedMilli`. Products with a pack size must be received this way (`pack_count_required`). The packet counts are stored on the delivery line.
 - `GET /billing-config` (current + history), `POST /billing-config` (billing.config) body `{ gstMode: none|inclusive|exclusive, gstRatePercent?, reason }`. Sales return `taxPaise` and `payablePaise`; payments must equal `payablePaise`. Daily sales report includes `taxPaise`.
+
+### Owners' money (D-018)
+- `POST /capital-entries` (capital.record, `idempotency-key`) `{ partnerId, kind: capital_in|loan_in|loan_repayment|drawing|profit_distribution, amountPaise, method: cash|gpay|bank, reference?, note?, approvalId }`. The approval must be a `capital` request for that owner and amount, approved. `profit_distribution` needs an approval raised with `requiredApprovals: 2` (all three owners). Cash needs today's register and moves the drawer. Errors: `approval_required`, `approval_mismatch`, `all_owners_required`, `exceeds_loan`, `insufficient_cash`, `shift_required`, `not_an_owner`, `approval_used`.
+- `POST /reserve-movements` `{ direction: to_reserve|from_reserve, amountPaise, reason, approvalId }`: approval raised for subject `reserve` with `requiredApprovals: 2`.
+- `GET /reports/partner-accounts` - each owner's capital, loans, withdrawals, profit received; reserve held; recent entries.

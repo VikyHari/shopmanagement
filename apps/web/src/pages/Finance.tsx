@@ -9,7 +9,7 @@ export const businessDayNow = () => new Date(Date.now() + 330 * 60_000 - 4 * 3_6
 
 interface Shift {
   open?: false; shiftId: string; shiftNo: string; status: string; openingFloatPaise: number; cashSalesPaise: number; cashRefundsPaise: number;
-  upiSalesPaise: number; cardSalesPaise: number; cashInPaise: number; cashOutPaise: number; cashExpensesPaise: number; cashSupplierPaymentsPaise?: number; expectedCashPaise: number;
+  upiSalesPaise: number; cardSalesPaise: number; cashInPaise: number; cashOutPaise: number; cashExpensesPaise: number; cashSupplierPaymentsPaise?: number; cashPartnerInPaise?: number; cashPartnerOutPaise?: number; expectedCashPaise: number;
   countedCashPaise: number | null; variancePaise: number | null; varianceReason: string | null; closedBy: string | null; verifiedBy: string | null;
 }
 interface CashReport { shifts: Shift[]; totalVariancePaise: number; expenses: { category: string; paidVia: string; totalPaise: number }[] }
@@ -41,6 +41,7 @@ export default function Finance() {
       {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
       {can("cash.close") && <ShiftCard current={current.data} err={current.error} act={act} setFlash={setFlash} />}
       {can("expense.write") && <ExpenseCard act={act} />}
+      {can("capital.record") && <OwnerMoney act={act} />}
       {showReports && (
         <>
           <div className="card" style={{ marginTop: 14 }}>
@@ -120,6 +121,7 @@ function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err
               <tr><td>Opening cash</td><td className="n">{rupees(current.openingFloatPaise)}</td></tr>
               <tr><td>Cash sales</td><td className="n">{rupees(current.cashSalesPaise)}</td></tr>
               <tr><td>UPI / card sales (not in the drawer)</td><td className="n">{rupees(current.upiSalesPaise + current.cardSalesPaise)}</td></tr>
+              <tr><td>Owners' cash in · out</td><td className="n">{rupees(current.cashPartnerInPaise ?? 0)} · {rupees(current.cashPartnerOutPaise ?? 0)}</td></tr>
               <tr><td>Cash paid to suppliers</td><td className="n">{rupees(current.cashSupplierPaymentsPaise ?? 0)}</td></tr>
               <tr><td>Cash expenses · bank deposits</td><td className="n">{rupees(current.cashExpensesPaise)} · {rupees(current.cashOutPaise)}</td></tr>
             </tbody>
@@ -206,5 +208,86 @@ function ImportCard({ date, act }: { date: string; act: Act }) {
         return api("POST", "/upi-settlements", { settlementRef: ref, settlementDate: date, lines });
       }, "Settlement imported", () => setText(""))}>Import</button>
     </details>
+  );
+}
+
+interface OwnerRow { partnerId: string; partner: string; capitalInPaise: number; loanOutstandingPaise: number; drawingsPaise: number; distributionsPaise: number }
+interface CapEntry { entryNo: string; recordedAt: string; partner: string; kind: string; amountPaise: number; method: string; reference: string | null; recordedBy: string }
+interface MyReq { id: string; actionType: string; subjectRef: string; amountPaise: number | null; status: string; approvals: number; requiredApprovals: number }
+const KINDS: Record<string, string> = { capital_in: "Capital put in", loan_in: "Loan from owner", loan_repayment: "Loan repaid to owner", drawing: "Owner withdrawal", profit_distribution: "Profit distribution (all three owners)" };
+
+/** Owners' money in and out. Every entry is approved by another owner first; profit distribution and the reserve need all three. */
+function OwnerMoney({ act }: { act: Act }) {
+  const { me } = useAuth();
+  const st = useFetch<{ partners: OwnerRow[]; entries: CapEntry[]; reserveBalancePaise: number }>("/reports/partner-accounts", 30000);
+  const mine = useFetch<MyReq[]>("/approvals?scope=mine");
+  const [f, setF] = useState({ partnerId: "", kind: "capital_in", amount: "", method: "gpay", reference: "", note: "" });
+  const [reqId, setReqId] = useState<string | null>(null);
+  const [rf, setRf] = useState({ direction: "to_reserve", amount: "", reason: "" });
+  const [rReq, setRReq] = useState<string | null>(null);
+  const amt = parseRupees(f.amount);
+  const ramt = parseRupees(rf.amount);
+  const req = mine.data?.find((r) => r.id === reqId);
+  const rreq = mine.data?.find((r) => r.id === rReq);
+  const needAll = f.kind === "profit_distribution";
+  const status = (r?: MyReq) => (r ? <span className={`chip ${r.status === "approved" ? "ok" : r.status === "rejected" ? "bad" : "warn"}`}><span aria-hidden="true">{r.status === "approved" ? "✓" : r.status === "rejected" ? "✕" : "⏳"}</span> {r.status} ({r.approvals} of {r.requiredApprovals})</span> : null);
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h2>Owners' money</h2>
+      <p className="sub">Capital, loans, withdrawals and profit distribution. Another owner must approve each entry first; profit distribution and the reserve need all three owners.</p>
+      <Loading error={st.error} loading={st.loading} />
+      {st.data && (
+        <div className="scroll"><table>
+          <thead><tr><th>Owner</th><th className="n">Capital put in</th><th className="n">Loan still owed to them</th><th className="n">Withdrawn</th><th className="n">Profit received</th></tr></thead>
+          <tbody>{st.data.partners.map((p) => <tr key={p.partnerId}><td>{p.partner}</td><td className="n">{rupees(p.capitalInPaise)}</td><td className="n">{rupees(p.loanOutstandingPaise)}</td><td className="n">{rupees(p.drawingsPaise)}</td><td className="n">{rupees(p.distributionsPaise)}</td></tr>)}</tbody>
+          <tfoot><tr><td>Reserve held</td><td className="n" colSpan={4}>{rupees(st.data.reserveBalancePaise)}</td></tr></tfoot>
+        </table></div>
+      )}
+      <h2 style={{ marginTop: 12 }}>Record owner money</h2>
+      <div className="row">
+        <Field label="Owner"><select value={f.partnerId} onChange={(e) => { setF({ ...f, partnerId: e.target.value }); setReqId(null); }}><option value="">Choose…</option>{st.data?.partners.map((p) => <option key={p.partnerId} value={p.partnerId}>{p.partner}{p.partnerId === me?.id ? " (me)" : ""}</option>)}</select></Field>
+        <Field label="What happened"><select value={f.kind} onChange={(e) => { setF({ ...f, kind: e.target.value }); setReqId(null); }}>{Object.entries(KINDS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
+        <Field label="Amount (₹)"><input inputMode="decimal" value={f.amount} onChange={(e) => { setF({ ...f, amount: e.target.value }); setReqId(null); }} /></Field>
+        <Field label="Paid by"><select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}><option value="gpay">GPay</option><option value="bank">Bank</option><option value="cash">Cash (today's drawer)</option></select></Field>
+        {f.method !== "cash" && <Field label="Transaction reference"><input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></Field>}
+        <Field label="Note"><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+      </div>
+      <div className="row">
+        <button type="button" disabled={!f.partnerId || amt === null || !!reqId} onClick={() => void act(async () => {
+          const r = await api<{ id: string }>("POST", "/approvals", { actionType: "capital", subjectRef: f.partnerId, amountPaise: amt, reason: `${KINDS[f.kind]}: ${f.note || "owner money"}`, requiredApprovals: needAll ? 2 : 1 }, newKey());
+          setReqId(r.id); await mine.reload();
+        }, needAll ? "Sent to the other two owners for approval" : "Sent to another owner for approval")}>Ask for approval</button>
+        {reqId && <button type="button" onClick={() => void mine.reload()}>Check status</button>}
+        {status(req)}
+        <button className="btn-p" type="button" disabled={req?.status !== "approved" || (f.method !== "cash" && !f.reference.trim())} onClick={() => void act(async () => {
+          await api("POST", "/capital-entries", { partnerId: f.partnerId, kind: f.kind, amountPaise: amt, method: f.method, reference: f.method === "cash" ? undefined : f.reference, note: f.note || undefined, approvalId: reqId }, newKey());
+          setReqId(null); setF({ ...f, amount: "", reference: "", note: "" }); await Promise.all([st.reload(), mine.reload()]);
+        }, "Recorded")}>Record</button>
+      </div>
+      <h2 style={{ marginTop: 12 }}>Reserve (all three owners)</h2>
+      <div className="row">
+        <Field label="Move"><select value={rf.direction} onChange={(e) => { setRf({ ...rf, direction: e.target.value }); setRReq(null); }}><option value="to_reserve">Set aside into reserve</option><option value="from_reserve">Release from reserve</option></select></Field>
+        <Field label="Amount (₹)"><input inputMode="decimal" value={rf.amount} onChange={(e) => { setRf({ ...rf, amount: e.target.value }); setRReq(null); }} /></Field>
+        <Field label="Reason"><input value={rf.reason} onChange={(e) => setRf({ ...rf, reason: e.target.value })} /></Field>
+      </div>
+      <div className="row">
+        <button type="button" disabled={ramt === null || !rf.reason.trim() || !!rReq} onClick={() => void act(async () => {
+          const r = await api<{ id: string }>("POST", "/approvals", { actionType: "capital", subjectRef: "reserve", amountPaise: ramt, reason: `Reserve: ${rf.reason}`, requiredApprovals: 2 }, newKey());
+          setRReq(r.id); await mine.reload();
+        }, "Sent to the other two owners for approval")}>Ask for approval</button>
+        {rReq && <button type="button" onClick={() => void mine.reload()}>Check status</button>}
+        {status(rreq)}
+        <button className="btn-p" type="button" disabled={rreq?.status !== "approved"} onClick={() => void act(async () => {
+          await api("POST", "/reserve-movements", { direction: rf.direction, amountPaise: ramt, reason: rf.reason, approvalId: rReq }, newKey());
+          setRReq(null); setRf({ ...rf, amount: "", reason: "" }); await Promise.all([st.reload(), mine.reload()]);
+        }, "Reserve updated")}>Record</button>
+      </div>
+      {st.data && st.data.entries.length > 0 && (
+        <div className="scroll" style={{ marginTop: 12 }}><table>
+          <thead><tr><th>Entry</th><th>Date</th><th>Owner</th><th>Type</th><th className="n">Amount</th><th>Paid by</th><th>Reference</th><th>Recorded by</th></tr></thead>
+          <tbody>{st.data.entries.slice(0, 20).map((e) => <tr key={e.entryNo}><td>{e.entryNo}</td><td>{e.recordedAt.slice(0, 10)}</td><td>{e.partner}</td><td>{KINDS[e.kind] ?? e.kind}</td><td className="n">{rupees(e.amountPaise)}</td><td>{e.method}</td><td>{e.reference ?? "—"}</td><td>{e.recordedBy}</td></tr>)}</tbody>
+        </table></div>
+      )}
+    </div>
   );
 }

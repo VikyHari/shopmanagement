@@ -108,6 +108,41 @@ describe("dashboard", () => {
   });
 });
 
+describe("owners' money", () => {
+  it("asks all three owners for a profit distribution and only records once approved", async () => {
+    const user = userEvent.setup();
+    let status = "pending";
+    mockApi({ permissions: ["capital.record", "cash.close", "reports.finance"] }, {
+      "GET /reports/partner-accounts": { partners: [{ partnerId: "o2", partner: "Lakshman", capitalInPaise: 500000, loanOutstandingPaise: 0, drawingsPaise: 0, distributionsPaise: 0 }], entries: [], reserveBalancePaise: 0, reserveMoves: [] },
+      "POST /approvals": { id: "ap1" },
+      "POST /capital-entries": { id: "c1", entryNo: "CAP-000001" },
+    });
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal("fetch", vi.fn(async (u: string, i?: RequestInit) => {
+      if (u.endsWith("/approvals?scope=mine")) return { ok: true, status: 200, text: async () => JSON.stringify([{ id: "ap1", actionType: "capital", subjectRef: "o2", amountPaise: 100000, status, approvals: status === "approved" ? 2 : 1, requiredApprovals: 2 }]) };
+      return base(u, i);
+    }));
+    renderAt("/finance");
+    await screen.findByRole("cell", { name: "Lakshman" });
+    await user.selectOptions(screen.getByLabelText("Owner"), "o2");
+    await user.selectOptions(screen.getByLabelText("What happened"), "profit_distribution");
+    await user.type(screen.getAllByLabelText("Amount (₹)")[0]!, "1000");
+    await user.type(screen.getByLabelText("Transaction reference"), "P1");
+    const record = screen.getAllByRole("button", { name: "Record" })[0]!;
+    expect(record).toBeDisabled();
+    await user.click(screen.getAllByRole("button", { name: "Ask for approval" })[0]!);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/approvals")).toBe(true));
+    expect(calls.find((c) => c.method === "POST" && c.path === "/approvals")!.body).toMatchObject({ actionType: "capital", subjectRef: "o2", amountPaise: 100000, requiredApprovals: 2 });
+    expect(record).toBeDisabled();
+    status = "approved";
+    await user.click(await screen.findByRole("button", { name: "Check status" }));
+    await waitFor(() => expect(record).toBeEnabled());
+    await user.click(record);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/capital-entries")).toBe(true));
+    expect(calls.find((c) => c.path === "/capital-entries")!.body).toMatchObject({ partnerId: "o2", kind: "profit_distribution", amountPaise: 100000, method: "gpay", reference: "P1", approvalId: "ap1" });
+  });
+});
+
 describe("menu and billing", () => {
   const NUG = { id: "n1", sku: "NUG4", name: "Chicken Nuggets", category_code: "chicken", product_line: "prepared", base_uom: "pcs", mrp_paise: null, perishable: 0, active: 1, sale_unit_milli: 4000, sale_unit_label: "4 pcs", pack_size_milli: null, pack_label: null, min_stock_milli: 0, price_paise: 5000, has_recipe: 1 };
   it("lists items with their order count, adds a counted item with a packet size, and sends exact values", async () => {

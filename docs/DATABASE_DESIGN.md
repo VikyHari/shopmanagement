@@ -40,3 +40,6 @@ Append-only. supplier, amount (paise), method cash or gpay, GPay reference (requ
 
 ### Migration 0007
 product: sale_unit_milli, sale_unit_label, pack_size_milli, pack_label. grn_line: packs_received, packs_rejected, units_per_pack_milli. sale_line: unit_milli. sale: tax_mode, tax_rate_bp, tax_paise (total_paise stays the amount before added GST; exclusive GST is paid on top). New append-only billing_config (GST history). v_sale_unbalanced now compares payments with total plus exclusive GST.
+
+### Migration 0008
+capital_entry (owner, kind, amount, cash/gpay/bank, reference, register for cash, approval, recorder) and reserve_movement, both append-only. Database triggers require an approved `capital` request, and require two approvals (all three owners) for profit distribution and reserve moves.

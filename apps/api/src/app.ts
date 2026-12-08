@@ -11,6 +11,7 @@ import { withIdempotency } from "./idempotency.js";
 import { stockAlerts } from "./inventory.js";
 import { createOutwardDoc, getOutwardDoc, issueOutwardDoc, outwardWithoutSale } from "./outward.js";
 import { billingHistory, getBillingConfig, setBillingConfig } from "./billing.js";
+import { moveReserve, partnerStatement, recordCapitalEntry } from "./partnercapital.js";
 import { paySupplier, supplierBalances, listSupplierPayments } from "./supplierpay.js";
 import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement, recordExpense, shiftSummary, verifyShift } from "./cash.js";
 import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, expenseReport, wastageAndFreeIssues, discountsAndCancellations, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
@@ -363,6 +364,19 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   });
   app.get("/supplier-payments", async (req) => { canAny(me(req), ["supplier.pay.execute", "reports.business", "reports.finance", "audit.view"]); const q = z.object({ supplierId: z.string().optional() }).parse(req.query); return listSupplierPayments(ctx, q.supplierId); });
   app.get("/reports/supplier-outstanding", async (req) => { canAny(me(req), ["supplier.pay.execute", "reports.business", "reports.finance", "audit.view"]); const rows = supplierBalances(ctx); return { rows, totalOutstandingPaise: rows.reduce((t, r) => t + r.outstandingPaise, 0) }; });
+  app.post("/capital-entries", async (req, reply) => {
+    const b = z.object({ partnerId: z.string(), kind: z.enum(["capital_in", "loan_in", "loan_repayment", "drawing", "profit_distribution"]), amountPaise: z.number().int().positive(), method: z.enum(["cash", "gpay", "bank"]), reference: z.string().optional(), note: z.string().optional(), approvalId: z.string() }).parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `capital.entry:${user.id}`, idemKey(req), b, () => ({ status: 201, body: recordCapitalEntry(ctx, user, b) }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+  app.post("/reserve-movements", async (req, reply) => {
+    const b = z.object({ direction: z.enum(["to_reserve", "from_reserve"]), amountPaise: z.number().int().positive(), reason: z.string(), approvalId: z.string() }).parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `reserve.move:${user.id}`, idemKey(req), b, () => ({ status: 201, body: moveReserve(ctx, user, b) }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+  app.get("/reports/partner-accounts", async (req) => { canAny(me(req), ["capital.record", "capital.approve", "reports.finance", "audit.view"]); return partnerStatement(ctx); });
   app.get("/reports/cash-close", async (req) => {
     anyOf(me(req), ["cash.verify", "reports.business", "reports.finance"]);
     return cashCloseReport(ctx, z.object({ date: z.string() }).parse(req.query).date);

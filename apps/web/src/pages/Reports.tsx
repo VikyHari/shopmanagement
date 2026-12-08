@@ -124,6 +124,14 @@ const REPORTS: Def[] = [
     }),
   },
   {
+    id: "partner-accounts", label: "Owners' accounts and reserve", perms: ["capital.record", "capital.approve", "reports.finance", "audit.view"], params: "none", url: () => "/reports/partner-accounts",
+    table: (d) => ({
+      columns: ["Owner", "Capital put in", "Loans put in", "Loans repaid", "Loan still owed", "Withdrawn", "Profit received"],
+      rows: d.partners.map((p: { partner: string; capitalInPaise: number; loanInPaise: number; loanRepaidPaise: number; loanOutstandingPaise: number; drawingsPaise: number; distributionsPaise: number }) => [p.partner, P(p.capitalInPaise), P(p.loanInPaise), P(p.loanRepaidPaise), P(p.loanOutstandingPaise), P(p.drawingsPaise), P(p.distributionsPaise)]),
+      summary: [`Reserve held ${rupees(d.reserveBalancePaise)}`, "Every entry was approved by another owner; profit distribution and reserve moves by all three."],
+    }),
+  },
+  {
     id: "user-activity", label: "Activity by person", perms: ["reports.business", "audit.view"], params: "range", url: ({ from, to }) => `/reports/user-activity?from=${from}&to=${to}`,
     table: (d) => ({
       columns: ["Person", "Login", "Bills", "Net sales", "Discounts given", "Bills cancelled", "Free-issue docs", "Write-off docs", "Stock out cost", "Counts", "Expenses", "Expense total", "Deliveries", "Orders", "Approvals asked", "Approved", "Rejected", "Shifts opened", "Shifts closed", "Sign-ins", "Failed sign-ins", "Recorded actions"],
@@ -238,7 +246,7 @@ export default function Reports() {
         )}
       </div>
       {def?.id === "user-activity" && from <= to && <PersonTrail from={from} to={to} />}
-      <p className="sub" style={{ marginTop: 12 }}>Fourteen reports are available here. The remaining mandatory reports (PDF as a separate file, offline POS and partner capital) are not built yet.</p>
+      <p className="sub" style={{ marginTop: 12 }}>Fifteen reports are available here. The remaining mandatory reports (PDF as a separate file and offline POS) are not built yet.</p>
     </>
   );
 }
