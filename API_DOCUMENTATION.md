@@ -75,3 +75,5 @@ All non-GET calls need the `X-Requested-With: cipl` header; POSTs that create re
 ### New reports
 - `GET /reports/stock-ledger?from&to` — every stock movement (item, type, quantity, cost, balance after, source record, person, reason) with totals by movement type; capped at 2000 rows with `truncated`. Needs reports.business, reports.finance, reports.stock or audit.view.
 - `GET /reports/discounts-cancellations?from&to` — discounted bills (seller, approver, approval id) and cancelled bills (who, reason, approval id). Needs reports.business, reports.finance or audit.view.
+- `GET /reports/expenses?from&to` — expenses by category and payment mode with recorder, receipt and approval. Needs reports.business, reports.finance or audit.view.
+- `GET /reports/wastage?from&to` — wastage, damage, expiry, supplier returns, staff meals, complimentary and samples, costed from the ledger. Needs reports.business, reports.finance, reports.stock or audit.view.

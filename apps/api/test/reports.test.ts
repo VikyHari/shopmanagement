@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { recordExpense } from "../src/cash.js";
+import { createOutwardDoc } from "../src/outward.js";
 import { createProduct, createRecipeVersion, setPrice } from "../src/catalog.js";
 import { openShift } from "../src/cash.js";
 import { businessDay } from "../src/core.js";
@@ -86,5 +88,19 @@ describe("purchasing lists and reports", () => {
     expect(r.discounts).toEqual([]);
     expect(r.cancellations).toEqual([]);
     expect((await call(s.env, await signIn(s.env, "cash"), "GET", `/reports/discounts-cancellations?from=${day}&to=${day}`)).statusCode).toBe(403);
+  });
+
+  it("expense report totals by category and payment mode; wastage report costs stock that left without a sale", async () => {
+    const s = await shop();
+    const day = businessDay(s.env.ctx.now());
+    recordExpense(s.env.ctx, s.mgr, { category: "Gas", description: "Cylinder", amountPaise: 90_000, paidVia: "upi" });
+    const e = (await call(s.env, await signIn(s.env, "acct"), "GET", `/reports/expenses?from=${day}&to=${day}`)).json();
+    expect(e).toMatchObject({ totalPaise: 90_000, byCategory: { Gas: 90_000 }, byPaidVia: { upi: 90_000 } });
+    expect(e.rows[0]).toMatchObject({ expNo: expect.any(String), recordedBy: expect.any(String) });
+    createOutwardDoc(s.env.ctx, s.inv, { docType: "wastage", reason: "dropped", reasonCode: "accidental_damage", lines: [{ productId: s.cola, qtyMilli: 2000 }] });
+    const w = (await call(s.env, await signIn(s.env, "audit"), "GET", `/reports/wastage?from=${day}&to=${day}`)).json();
+    expect(w.rows).toHaveLength(1);
+    expect(w).toMatchObject({ totalCostPaise: 5000, byType: { wastage: { lines: 1, costPaise: 5000 } } });
+    expect((await call(s.env, await signIn(s.env, "cash"), "GET", `/reports/wastage?from=${day}&to=${day}`)).statusCode).toBe(403);
   });
 });

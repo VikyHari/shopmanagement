@@ -17,3 +17,4 @@
 - Three owner logins (D-012): Owner role now holds every operating permission; `create-owners.ts` creates the three personal logins; new report "Activity by person" (sales, discounts, cancellations, free issues, write-offs, counts, expenses, deliveries, orders, approvals given and asked, shifts, sign-ins, recorded actions) with a per-person action trail. 4 new API tests (105 total).
 - Backup/verify/restore tool (`backup.ts`, npm scripts `backup`, `backup:verify`, `backup:restore`); restore refuses unverified or tampered backups. 3 new tests (108 total).
 - Reports: Stock movements (ledger) and Discounts and cancelled bills (11 reports now). 2 new API tests (110 total).
+- Reports: Expenses by category and Wastage and free issues (13 reports). 1 new API test (111 total).

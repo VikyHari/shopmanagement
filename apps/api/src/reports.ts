@@ -207,3 +207,44 @@ export function discountsAndCancellations(ctx: Ctx, from: string, to: string) {
     .all(start, end);
   return { from, to, discounts, cancellations };
 }
+
+/** Expenses in a date range by category and by how they were paid, with every line and its recorder. */
+export function expenseReport(ctx: Ctx, from: string, to: string) {
+  const { start, end } = range(from, to);
+  const rows = ctx.db
+    .prepare(
+      `SELECT e.exp_no AS expNo, e.created_at AS at, e.category, e.description, e.amount_paise AS amountPaise, e.paid_via AS paidVia,
+              e.receipt_ref AS receiptRef, e.approval_id AS approvalId, u.full_name AS recordedBy
+       FROM expense e JOIN user u ON u.id = e.created_by WHERE e.created_at >= ? AND e.created_at < ? ORDER BY e.created_at`,
+    )
+    .all(start, end) as { category: string; paidVia: string; amountPaise: number }[];
+  const byCategory: Record<string, number> = {};
+  const byPaidVia: Record<string, number> = {};
+  let totalPaise = 0;
+  for (const r of rows) {
+    byCategory[r.category] = (byCategory[r.category] ?? 0) + r.amountPaise;
+    byPaidVia[r.paidVia] = (byPaidVia[r.paidVia] ?? 0) + r.amountPaise;
+    totalPaise += r.amountPaise;
+  }
+  return { from, to, rows, byCategory, byPaidVia, totalPaise };
+}
+
+/** Stock that left without a sale (wastage, damage, expiry, supplier returns, staff meals, complimentary, samples), costed from the ledger. */
+export function wastageAndFreeIssues(ctx: Ctx, from: string, to: string) {
+  const { start, end } = range(from, to);
+  const rows = ctx.db
+    .prepare(
+      `SELECT g.movement_type AS movementType, d.doc_no AS docNo, d.reason_code AS reasonCode, d.reason, d.recipient, p.name AS product, p.base_uom AS uom,
+              -g.qty_delta_milli AS qtyMilli, -g.cost_delta_paise AS costPaise, g.ts, u.full_name AS issuedBy, d.approval_id AS approvalId
+       FROM stock_ledger g JOIN outward_doc d ON g.ref_type = 'outward_doc' AND d.id = g.ref_id JOIN product p ON p.id = g.product_id JOIN user u ON u.id = g.user_id
+       WHERE g.ts >= ? AND g.ts < ? ORDER BY g.seq`,
+    )
+    .all(start, end) as { movementType: string; costPaise: number }[];
+  const byType: Record<string, { lines: number; costPaise: number }> = {};
+  let totalCostPaise = 0;
+  for (const r of rows) {
+    const t = (byType[r.movementType] ??= { lines: 0, costPaise: 0 });
+    t.lines += 1; t.costPaise += r.costPaise; totalCostPaise += r.costPaise;
+  }
+  return { from, to, rows, byType, totalCostPaise };
+}

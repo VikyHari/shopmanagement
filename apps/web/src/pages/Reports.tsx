@@ -100,6 +100,22 @@ const REPORTS: Def[] = [
     }),
   },
   {
+    id: "expenses", label: "Expenses by category", perms: ["reports.business", "reports.finance", "audit.view"], params: "range", url: ({ from, to }) => `/reports/expenses?from=${from}&to=${to}`,
+    table: (d) => ({
+      columns: ["Expense", "Time", "Category", "Description", "Amount", "Paid via", "Recorded by", "Approval"],
+      rows: d.rows.map((e: { expNo: string; at: string; category: string; description: string; amountPaise: number; paidVia: string; recordedBy: string; approvalId: string | null }) => [e.expNo, e.at.replace("T", " ").slice(0, 19), e.category, e.description, P(e.amountPaise), e.paidVia, e.recordedBy, e.approvalId ?? "not needed"]),
+      summary: [`Total ${rupees(d.totalPaise)}`, ...Object.entries(d.byCategory as Record<string, number>).map(([c, v]) => `${c}: ${rupees(v)}`), ...Object.entries(d.byPaidVia as Record<string, number>).map(([m, v]) => `Paid by ${m}: ${rupees(v)}`)],
+    }),
+  },
+  {
+    id: "wastage", label: "Wastage and free issues", perms: ["reports.business", "reports.finance", "reports.stock", "audit.view"], params: "range", url: ({ from, to }) => `/reports/wastage?from=${from}&to=${to}`,
+    table: (d) => ({
+      columns: ["Document", "Type", "Item", "Quantity", "Stock cost", "Reason", "Recipient", "Issued by", "Approval"],
+      rows: d.rows.map((r: { docNo: string; movementType: string; product: string; qtyMilli: number; uom: string; costPaise: number; reasonCode: string | null; reason: string; recipient: string | null; issuedBy: string; approvalId: string | null }) => [r.docNo, r.movementType, r.product, fmtQty(r.qtyMilli, r.uom), P(r.costPaise), r.reasonCode ? `${r.reasonCode}: ${r.reason}` : r.reason, r.recipient ?? "—", r.issuedBy, r.approvalId ?? "not needed"]),
+      summary: [`Total stock cost ${rupees(d.totalCostPaise)}`, ...Object.entries(d.byType as Record<string, { lines: number; costPaise: number }>).map(([t, v]) => `${t}: ${v.lines} lines, ${rupees(v.costPaise)}`)],
+    }),
+  },
+  {
     id: "user-activity", label: "Activity by person", perms: ["reports.business", "audit.view"], params: "range", url: ({ from, to }) => `/reports/user-activity?from=${from}&to=${to}`,
     table: (d) => ({
       columns: ["Person", "Login", "Bills", "Net sales", "Discounts given", "Bills cancelled", "Free-issue docs", "Write-off docs", "Stock out cost", "Counts", "Expenses", "Expense total", "Deliveries", "Orders", "Approvals asked", "Approved", "Rejected", "Shifts opened", "Shifts closed", "Sign-ins", "Failed sign-ins", "Recorded actions"],
@@ -198,7 +214,7 @@ export default function Reports() {
         )}
       </div>
       {def?.id === "user-activity" && from <= to && <PersonTrail from={from} to={to} />}
-      <p className="sub" style={{ marginTop: 12 }}>Eleven reports are available here. The remaining mandatory reports (supplier outstanding, expenses by category over time, wastage trends, PDF and Excel export) are not built yet.</p>
+      <p className="sub" style={{ marginTop: 12 }}>Thirteen reports are available here. The remaining mandatory reports (supplier outstanding, which needs supplier payments to be recorded first, and PDF and Excel export) are not built yet.</p>
     </>
   );
 }

@@ -11,7 +11,7 @@ import { withIdempotency } from "./idempotency.js";
 import { stockAlerts } from "./inventory.js";
 import { createOutwardDoc, getOutwardDoc, issueOutwardDoc, outwardWithoutSale } from "./outward.js";
 import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement, recordExpense, shiftSummary, verifyShift } from "./cash.js";
-import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, discountsAndCancellations, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
+import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, expenseReport, wastageAndFreeIssues, discountsAndCancellations, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
 import { dashboard, listApprovals, posCatalog } from "./views.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, voidSale } from "./sales.js";
@@ -366,6 +366,8 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.get("/reports/purchases", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.purchase"]); const q = range.parse(req.query); return purchaseRegister(ctx, q.from, q.to); });
   app.get("/reports/stock-ledger", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.stock", "audit.view"]); const q = range.parse(req.query); return stockLedgerReport(ctx, q.from, q.to); });
   app.get("/reports/discounts-cancellations", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "audit.view"]); const q = range.parse(req.query); return discountsAndCancellations(ctx, q.from, q.to); });
+  app.get("/reports/expenses", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "audit.view"]); const q = range.parse(req.query); return expenseReport(ctx, q.from, q.to); });
+  app.get("/reports/wastage", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.stock", "audit.view"]); const q = range.parse(req.query); return wastageAndFreeIssues(ctx, q.from, q.to); });
   app.get("/reports/stock-valuation", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.stock"]); return stockValuation(ctx); });
 
   app.get("/reports/user-activity", async (req) => { canAny(me(req), ["reports.business", "audit.view"]); const q = range.parse(req.query); return userActivity(ctx, q.from, q.to); });
