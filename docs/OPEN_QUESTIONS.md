@@ -23,7 +23,7 @@
 | Q-20 | Packaged goods: MRP-capped selling (SRC-B: "do not sell above MRP"), wholesale dealer terms, GST on packaged items? | Pricing rules | Selling price ≤ MRP enforced as a warning, blocked without approval |
 | Q-22 | When a sale is cancelled, should stock be put back? Today it is not (food is already made); items that really return to the shelf go through a counted, approved adjustment. Also: may a cashier give a small discount without approval (today: no, every discount needs approval) | POS | Cancel keeps stock used; all discounts approved |
 | Q-21 | Should the two lines be reported separately (own margin, stock, wastage) as well as combined? | Reporting | Yes, via a `product_line` tag (prepared / packaged) |
-| Q-02 | Partner names, roles, who holds Owner/Managing/Finance/Purchase; employee name | Accounts & approvals | Placeholder accounts |
+| Q-02 | Owner names given: Vigneshwar, Lakshman, Elavarasan (usernames and passwords still to be set by each owner). Partner names, roles, who holds Owner/Managing/Finance/Purchase; employee name | Accounts & approvals | Placeholder accounts |
 | Q-03 | Is `Downloads\menu.png` the menu? Any Excel stock/supplier/equipment files? | Master data | Use PDF prices only |
 | Q-04 | Recipe cards with ingredient quantities, packaging, yields | Cost, deduction | **Not invented**; recipe module ships empty |
 | Q-05 | Supplier list, rates, MOQ, credit, return terms | Purchasing | Add after quotes |

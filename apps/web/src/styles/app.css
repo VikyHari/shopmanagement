@@ -81,4 +81,5 @@ details{margin-top:10px} summary{cursor:pointer;min-height:32px;color:var(--text
 .big{width:100%;min-height:56px;font-size:18px;margin-top:6px}
 @media(max-width:860px){.pos{grid-template-columns:1fr}.cart{position:static}.side{height:auto;position:static}}
 .scroll{overflow-x:auto}
+@media screen{.print-only{display:none}}
 @media print{.side,.tools,header.top button,.row{display:none}main{padding:0}body{background:#fff;color:#000}}
