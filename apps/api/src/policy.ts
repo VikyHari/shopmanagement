@@ -9,6 +9,8 @@ export const POLICY = {
   writeOffApprovalThresholdPaise: 50_000,
   /** Expenses above this (paise) need another person's approval before they are recorded. */
   expenseApprovalThresholdPaise: 100_000,
+  /** Supplier payments above this (paise) need another owner's approval before they are made. */
+  supplierPaymentApprovalThresholdPaise: 100_000,
 } as const;
 
 export const FREE_ISSUE_TYPES = ["staff_meal", "complimentary", "sample"] as const;

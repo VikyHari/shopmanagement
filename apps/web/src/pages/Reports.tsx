@@ -116,6 +116,14 @@ const REPORTS: Def[] = [
     }),
   },
   {
+    id: "supplier-outstanding", label: "Supplier outstanding", perms: ["supplier.pay.execute", "reports.business", "reports.finance", "audit.view"], params: "none", url: () => "/reports/supplier-outstanding",
+    table: (d) => ({
+      columns: ["Supplier", "Delivered / invoiced", "Paid", "Still to pay", "Last payment"],
+      rows: d.rows.map((x: { supplier: string; duePaise: number; paidPaise: number; outstandingPaise: number; lastPaidAt: string | null }) => [x.supplier, P(x.duePaise), P(x.paidPaise), P(x.outstandingPaise), x.lastPaidAt ? x.lastPaidAt.slice(0, 10) : "—"]),
+      summary: [`Total still to pay ${rupees(d.totalOutstandingPaise)}`, "Owed = invoice total where an invoice is recorded, otherwise the accepted delivery cost; less every cash and GPay payment."],
+    }),
+  },
+  {
     id: "user-activity", label: "Activity by person", perms: ["reports.business", "audit.view"], params: "range", url: ({ from, to }) => `/reports/user-activity?from=${from}&to=${to}`,
     table: (d) => ({
       columns: ["Person", "Login", "Bills", "Net sales", "Discounts given", "Bills cancelled", "Free-issue docs", "Write-off docs", "Stock out cost", "Counts", "Expenses", "Expense total", "Deliveries", "Orders", "Approvals asked", "Approved", "Rejected", "Shifts opened", "Shifts closed", "Sign-ins", "Failed sign-ins", "Recorded actions"],
@@ -230,7 +238,7 @@ export default function Reports() {
         )}
       </div>
       {def?.id === "user-activity" && from <= to && <PersonTrail from={from} to={to} />}
-      <p className="sub" style={{ marginTop: 12 }}>Thirteen reports are available here. The remaining mandatory reports (supplier outstanding, which needs supplier payments to be recorded first, and PDF and Excel export) are not built yet.</p>
+      <p className="sub" style={{ marginTop: 12 }}>Fourteen reports are available here. The remaining mandatory reports (PDF as a separate file, offline POS and partner capital) are not built yet.</p>
     </>
   );
 }

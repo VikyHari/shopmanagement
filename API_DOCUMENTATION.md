@@ -80,3 +80,8 @@ All non-GET calls need the `X-Requested-With: cipl` header; POSTs that create re
 
 ### Cash register is per day (D-013)
 `/shifts` endpoints now mean the day's single register. `POST /shifts` starts today's day (409 `day_already_opened` if today's was already opened, `shift_already_open` if one is open). Cash sales, cash expenses and cash movements return 409 `previous_day_open` while an earlier day is not closed.
+
+### Supplier payments (D-014)
+- `POST /supplier-payments` (needs `supplier.pay.execute`, `idempotency-key` header) body `{ supplierId, amountPaise, method: "cash" | "gpay", reference?, invoiceId?, note?, approvalId? }`. GPay needs `reference`. Cash needs today's register to be started and enough cash in the drawer. Errors: `reference_required`, `exceeds_outstanding`, `shift_required`, `insufficient_cash`, `approval_required`, `approval_mismatch`, `approval_used`.
+- `GET /supplier-payments?supplierId` - payments, newest first.
+- `GET /reports/supplier-outstanding` - per supplier delivered/invoiced, paid, still to pay, last payment date.

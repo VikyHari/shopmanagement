@@ -151,6 +151,25 @@ describe("POS", () => {
 });
 
 describe("purchasing", () => {
+  it("pays a supplier by GPay with the transaction reference, or by cash without one; GPay needs the reference", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: ["supplier.pay.execute", "reports.finance"] }, {
+      "GET /reports/supplier-outstanding": { rows: [{ supplierId: "sup1", supplier: "Dealer", duePaise: 170000, paidPaise: 0, outstandingPaise: 170000, lastPaidAt: null }], totalOutstandingPaise: 170000 },
+      "POST /supplier-payments": { id: "p1", payNo: "SPAY-000001" },
+    });
+    renderAt("/purchasing");
+    await screen.findByText("Record a payment");
+    await screen.findAllByRole("option", { name: "Dealer" });
+    const pay = screen.getByRole("button", { name: "Record payment" });
+    await user.selectOptions(screen.getByLabelText("Supplier"), "sup1");
+    await user.type(screen.getByLabelText(/Amount/), "500.50");
+    expect(pay).toBeDisabled(); // GPay needs the transaction reference
+    await user.type(screen.getByLabelText(/GPay transaction reference/), "GP123");
+    await user.click(pay);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/supplier-payments")).toBe(true));
+    expect(calls.find((c) => c.path === "/supplier-payments" && c.method === "POST")!.body).toMatchObject({ supplierId: "sup1", amountPaise: 50050, method: "gpay", reference: "GP123" });
+  });
+
   it("creates an order with exact paise and quantities in base units, with an idempotency key", async () => {
     const user = userEvent.setup();
     mockApi({ permissions: BUYER }, {

@@ -10,6 +10,7 @@ import { createProduct, createRecipeVersion, currentPrice, getProduct, recipeCos
 import { withIdempotency } from "./idempotency.js";
 import { stockAlerts } from "./inventory.js";
 import { createOutwardDoc, getOutwardDoc, issueOutwardDoc, outwardWithoutSale } from "./outward.js";
+import { paySupplier, supplierBalances, listSupplierPayments } from "./supplierpay.js";
 import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement, recordExpense, shiftSummary, verifyShift } from "./cash.js";
 import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, expenseReport, wastageAndFreeIssues, discountsAndCancellations, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
 import { dashboard, listApprovals, posCatalog } from "./views.js";
@@ -334,6 +335,14 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const out = withIdempotency(ctx, `expense.create:${user.id}`, idemKey(req), b, () => ({ status: 201, body: recordExpense(ctx, user, b) }));
     return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
   });
+  app.post("/supplier-payments", async (req, reply) => {
+    const b = z.object({ supplierId: z.string(), amountPaise: z.number().int().positive(), method: z.enum(["cash", "gpay"]), reference: z.string().optional(), invoiceId: z.string().optional(), note: z.string().optional(), approvalId: z.string().optional() }).parse(req.body);
+    const user = me(req);
+    const out = withIdempotency(ctx, `supplier.pay:${user.id}`, idemKey(req), b, () => ({ status: 201, body: paySupplier(ctx, user, b) }));
+    return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
+  });
+  app.get("/supplier-payments", async (req) => { canAny(me(req), ["supplier.pay.execute", "reports.business", "reports.finance", "audit.view"]); const q = z.object({ supplierId: z.string().optional() }).parse(req.query); return listSupplierPayments(ctx, q.supplierId); });
+  app.get("/reports/supplier-outstanding", async (req) => { canAny(me(req), ["supplier.pay.execute", "reports.business", "reports.finance", "audit.view"]); const rows = supplierBalances(ctx); return { rows, totalOutstandingPaise: rows.reduce((t, r) => t + r.outstandingPaise, 0) }; });
   app.get("/reports/cash-close", async (req) => {
     anyOf(me(req), ["cash.verify", "reports.business", "reports.finance"]);
     return cashCloseReport(ctx, z.object({ date: z.string() }).parse(req.query).date);

@@ -57,6 +57,7 @@ export default function Purchasing() {
       {can("purchase.request") && <NewPo suppliers={suppliers.data ?? []} prods={buyable} act={act} canAddSupplier={can("supplier.write")} />}
       {can("grn.write") && <Receive pos={(pos.data ?? []).filter((p) => p.status === "approved" && p.delivery !== "complete")} act={act} />}
       {can("invoice.write") && <Invoice suppliers={suppliers.data ?? []} grns={grns.data ?? []} act={act} />}
+      {can("supplier.pay.execute") && <SupplierPay act={act} />}
     </>
   );
 }
@@ -176,6 +177,52 @@ function Invoice({ suppliers, grns, act }: { suppliers: Supplier[]; grns: Grn[];
         const out: Flash = (r.priceDifferencePaise ? { kind: "warn", text: `Invoice recorded, but it differs from the accepted delivery cost by ${rupees(Math.abs(r.priceDifferencePaise))} (${r.priceDifferencePaise > 0 ? "invoice is higher" : "invoice is lower"}). Check with the supplier.` } : { kind: "ok", text: "Invoice recorded." });
         setF({ ...f, no: "", total: "" });
       }, "Invoice recorded")}>Record invoice</button>
+    </div>
+  );
+}
+
+interface Owed { supplierId: string; supplier: string; duePaise: number; paidPaise: number; outstandingPaise: number; lastPaidAt: string | null }
+interface PaidRow { id: string; payNo: string; paidAt: string; supplier: string; amountPaise: number; method: string; reference: string | null; note: string | null; paidBy: string }
+
+/** Pay a supplier by cash (out of today's drawer) or GPay (with the transaction reference). Everything is recorded and shown here. */
+function SupplierPay({ act }: { act: Act }) {
+  const owed = useFetch<{ rows: Owed[]; totalOutstandingPaise: number }>("/reports/supplier-outstanding", 20000);
+  const paid = useFetch<PaidRow[]>("/supplier-payments", 20000);
+  const [f, setF] = useState({ supplierId: "", amount: "", method: "gpay", reference: "", note: "" });
+  const amt = parseRupees(f.amount);
+  const row = owed.data?.rows.find((r) => r.supplierId === f.supplierId);
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h2>Supplier payments</h2>
+      <p className="sub">Pay by cash (it comes out of today's cash drawer) or GPay (enter the transaction reference). Every payment is recorded against the supplier and cannot be edited.</p>
+      <Loading error={owed.error ?? paid.error} loading={owed.loading} />
+      {owed.data && (
+        <div className="scroll"><table>
+          <thead><tr><th>Supplier</th><th className="n">Owed (delivered / invoiced)</th><th className="n">Paid</th><th className="n">Still to pay</th></tr></thead>
+          <tbody>{owed.data.rows.map((r) => <tr key={r.supplierId}><td>{r.supplier}</td><td className="n">{rupees(r.duePaise)}</td><td className="n">{rupees(r.paidPaise)}</td><td className="n">{rupees(r.outstandingPaise)}</td></tr>)}</tbody>
+          <tfoot><tr><td>Total still to pay</td><td /><td /><td className="n">{rupees(owed.data.totalOutstandingPaise)}</td></tr></tfoot>
+        </table></div>
+      )}
+      <h2 style={{ marginTop: 12 }}>Record a payment</h2>
+      <div className="row">
+        <Field label="Supplier"><select value={f.supplierId} onChange={(e) => setF({ ...f, supplierId: e.target.value })}><option value="">Choose…</option>{owed.data?.rows.map((r) => <option key={r.supplierId} value={r.supplierId}>{r.supplier}</option>)}</select></Field>
+        <Field label="Amount (₹)"><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+        <Field label="Paid by"><select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}><option value="gpay">GPay</option><option value="cash">Cash</option></select></Field>
+        {f.method === "gpay" && <Field label="GPay transaction reference"><input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></Field>}
+        <Field label="Note (optional)"><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+      </div>
+      {row && <p className="sub">Currently owed to {row.supplier}: {rupees(row.outstandingPaise)}</p>}
+      <button className="btn-p" type="button" disabled={!f.supplierId || amt === null || (f.method === "gpay" && !f.reference.trim())} onClick={() => void act(async () => {
+        await api("POST", "/supplier-payments", { supplierId: f.supplierId, amountPaise: amt, method: f.method, reference: f.method === "gpay" ? f.reference : undefined, note: f.note || undefined });
+        setF({ ...f, amount: "", reference: "", note: "" });
+        await Promise.all([owed.reload(), paid.reload()]);
+      }, "Payment recorded")}>Record payment</button>
+      {paid.data && paid.data.length > 0 && (
+        <div className="scroll" style={{ marginTop: 12 }}><table>
+          <thead><tr><th>Payment</th><th>Date</th><th>Supplier</th><th className="n">Amount</th><th>Method</th><th>Reference</th><th>Paid by</th></tr></thead>
+          <tbody>{paid.data.slice(0, 20).map((r) => <tr key={r.id}><td>{r.payNo}</td><td>{r.paidAt.slice(0, 10)}</td><td>{r.supplier}</td><td className="n">{rupees(r.amountPaise)}</td><td>{r.method === "gpay" ? "GPay" : "Cash"}</td><td>{r.reference ?? "—"}</td><td>{r.paidBy}</td></tr>)}</tbody>
+        </table></div>
+      )}
     </div>
   );
 }

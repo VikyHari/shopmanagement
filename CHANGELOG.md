@@ -20,3 +20,4 @@
 - Reports: Expenses by category and Wastage and free issues (13 reports). 1 new API test (111 total).
 - One cash register per business day (D-013): register number is DAY-<date>; second register on the same day refused (`day_already_opened`); unclosed earlier day blocks new cash (`previous_day_open`). Screens say Day, not Shift. API routes keep the `/shifts` path. 1 new test.
 - Reports: Download Excel (.xls workbook, money as numbers); CSV, Excel and print now carry report name, period, generated time and person. Print / Save as PDF. 1 new web test (16 total).
+- Supplier payments by cash or GPay (migration 0006, D-014): append-only, cash leaves the day's drawer, GPay needs the reference, cannot overpay, large payments need another owner's approval; Supplier outstanding report (14 reports); Purchasing screen payment panel. 4 API tests and 1 web test.

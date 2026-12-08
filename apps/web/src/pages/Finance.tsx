@@ -9,7 +9,7 @@ export const businessDayNow = () => new Date(Date.now() + 330 * 60_000 - 4 * 3_6
 
 interface Shift {
   open?: false; shiftId: string; shiftNo: string; status: string; openingFloatPaise: number; cashSalesPaise: number; cashRefundsPaise: number;
-  upiSalesPaise: number; cardSalesPaise: number; cashInPaise: number; cashOutPaise: number; cashExpensesPaise: number; expectedCashPaise: number;
+  upiSalesPaise: number; cardSalesPaise: number; cashInPaise: number; cashOutPaise: number; cashExpensesPaise: number; cashSupplierPaymentsPaise?: number; expectedCashPaise: number;
   countedCashPaise: number | null; variancePaise: number | null; varianceReason: string | null; closedBy: string | null; verifiedBy: string | null;
 }
 interface CashReport { shifts: Shift[]; totalVariancePaise: number; expenses: { category: string; paidVia: string; totalPaise: number }[] }
@@ -120,6 +120,7 @@ function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err
               <tr><td>Opening cash</td><td className="n">{rupees(current.openingFloatPaise)}</td></tr>
               <tr><td>Cash sales</td><td className="n">{rupees(current.cashSalesPaise)}</td></tr>
               <tr><td>UPI / card sales (not in the drawer)</td><td className="n">{rupees(current.upiSalesPaise + current.cardSalesPaise)}</td></tr>
+              <tr><td>Cash paid to suppliers</td><td className="n">{rupees(current.cashSupplierPaymentsPaise ?? 0)}</td></tr>
               <tr><td>Cash expenses · bank deposits</td><td className="n">{rupees(current.cashExpensesPaise)} · {rupees(current.cashOutPaise)}</td></tr>
             </tbody>
           </table>

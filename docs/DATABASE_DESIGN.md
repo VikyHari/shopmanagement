@@ -34,3 +34,6 @@ Conventions: ids = time-sortable text (base36 time + random, `newId()`); money =
 Versioned SQL migrations (`migrations/NNNN_name.sql`), applied only after backup; rollback = restore + documented down-notes. Details in `DEPLOYMENT_GUIDE.md` (Phase 8).
 
 *Open design decisions:* valuation method (weighted-avg vs FIFO layers), quantity scale, GST model, business-day cut-off. Tracked in `OPEN_QUESTIONS.md`.
+
+### supplier_payment (migration 0006)
+Append-only. supplier, amount (paise), method cash or gpay, GPay reference (required for gpay), the day's register (required for cash), optional invoice, note, optional approval, who paid, when. Cash payments reduce the day's expected cash.

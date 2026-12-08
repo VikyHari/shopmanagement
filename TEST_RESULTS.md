@@ -48,6 +48,8 @@ Visual check in the browser pane (dev server, both themes): renders as designed,
 
 **Update (backup):** API 108/108. `backup.test.ts`: live backup verifies, corrupt file refused, good restore keeps old db aside. Manual drill on the demo db: backup verified (22 audit entries), tampered copy detected at entry 1 and restore refused.
 
+**Update (supplier payments):** API 116/116, web 17/17.
+
 **Update (exports):** web 16/16 (export header and Excel escaping tested). API 112/112.
 
 **Update (one register per day):** API 112/112, web 15/15.
