@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "tsx src/server.ts",
     "dev:demo": "tsx src/server-demo.ts",
+    "backup": "tsx src/backup.ts backup",
+    "backup:verify": "tsx src/backup.ts verify",
+    "backup:restore": "tsx src/backup.ts restore",
     "build": "tsc -p .",
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run"

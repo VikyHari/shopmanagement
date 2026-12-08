@@ -12,3 +12,13 @@ $env:CIPL_OWNER3_USERNAME="..."; $env:CIPL_OWNER3_FULLNAME="..."; $env:CIPL_OWNE
 npx tsx apps/api/src/create-owners.ts
 ```
 It refuses to run if any user exists, needs three different usernames, and creates nothing unless all three are complete. Clear the variables afterwards.
+
+## Backup, verify, restore (T-017)
+Run from `apps/api`. `DB_PATH` selects the database (default `data/cipl.db`).
+
+```powershell
+npm run backup                      # safe while the app runs; writes data/backups/cipl-<time>.db and verifies it
+npm run backup:verify -- <file>     # integrity, foreign keys, audit hash chain, row counts
+npm run backup:restore -- <file>    # stop the app first; verifies, keeps the old db as *.before-restore-<time>
+```
+Restore refuses any backup that fails verification. A backup with an edited audit entry is reported with the entry number. Recommended: back up at every shift close and copy the file off the machine (another drive or cloud storage); do a restore drill monthly on a copy.

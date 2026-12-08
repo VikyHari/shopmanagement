@@ -46,4 +46,6 @@ Visual check in the browser pane (dev server, both themes): renders as designed,
 
 **Update (three owners):** API 105/105 (`owners.test.ts`: owner can run the outlet alone, self-approval and self-verification still blocked between owners, activity report attributes each action to the right person, permissions on the report). Web 15/15, build clean.
 
+**Update (backup):** API 108/108. `backup.test.ts`: live backup verifies, corrupt file refused, good restore keeps old db aside. Manual drill on the demo db: backup verified (22 audit entries), tampered copy detected at entry 1 and restore refused.
+
 **Not yet covered:** (TC-SAL), cash tests, concurrency under load, UI. Costs in tests are invented fixtures, not real supplier rates.
