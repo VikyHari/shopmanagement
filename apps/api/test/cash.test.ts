@@ -26,10 +26,32 @@ describe("TC-CSH: shifts and the cash drawer", () => {
     expect(await code(() => sale(t, 1))).toBe("shift_required");
     expect(sale(t, 1, "upi", "U-1").billNo).toBe("BILL-000001");
     const sh = openShift(t.env.ctx, t.cash, 100000);
-    expect(sh.shiftNo).toBe("SHIFT-00001");
+    expect(sh.shiftNo).toBe("DAY-2026-12-10");
     expect(await code(() => openShift(t.env.ctx, t.mgr, 0))).toBe("shift_already_open");
     expect(() => t.env.db.prepare("INSERT INTO shift (id, shift_no, opened_by, opened_at, opening_float_paise) VALUES ('s2','S2',?,'t',0)").run(t.cash.id)).toThrow(/still open/);
     expect(await code(() => openShift(t.env.ctx, t.purch, 0))).toBe("forbidden");
+  });
+
+  it("one register per business day: a closed day cannot be reopened, and an unclosed earlier day blocks new cash until it is closed", async () => {
+    const t = await till();
+    const sh = openShift(t.env.ctx, t.cash, 100000);
+    sale(t, 1);
+    t.env.clock.t = Date.parse("2026-12-10T10:00:00.000Z"); // later the same business day
+    sale(t, 1);
+    expect(await code(() => openShift(t.env.ctx, t.mgr, 0))).toBe("shift_already_open");
+    closeShift(t.env.ctx, t.cash, sh.id, 100000 + 8000);
+    expect(await code(() => openShift(t.env.ctx, t.cash, 0))).toBe("day_already_opened");
+    expect(await code(() => sale(t, 1))).toBe("shift_required");
+    // next business day: yesterday was closed, so a new day can open
+    t.env.clock.t = Date.parse("2026-12-11T06:00:00.000Z");
+    const next = openShift(t.env.ctx, t.cash, 108000);
+    expect(next.shiftNo).toBe("DAY-2026-12-11");
+    // two days later without closing the 11th: nothing new is booked until the 11th is closed
+    t.env.clock.t = Date.parse("2026-12-12T06:00:00.000Z");
+    expect(await code(() => sale(t, 1))).toBe("previous_day_open");
+    expect(await code(() => recordExpense(t.env.ctx, t.mgr, { category: "Gas", description: "x", amountPaise: 100, paidVia: "cash" }))).toBe("previous_day_open");
+    closeShift(t.env.ctx, t.cash, next.id, 108000);
+    expect(openShift(t.env.ctx, t.cash, 108000).shiftNo).toBe("DAY-2026-12-12");
   });
 
   it("expected cash = float + cash sales + top-ups - cash expenses - deposits; UPI/card and cancelled sales are not in the drawer", async () => {

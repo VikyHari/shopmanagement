@@ -77,17 +77,17 @@ export default function Pos() {
   const shiftOpen = shift.data && shift.data.open !== false;
   return (
     <>
-      <PageHeader title="POS" sub={shiftOpen ? `Shift ${shift.data?.shiftNo} open` : "No shift open"} />
+      <PageHeader title="POS" sub={shiftOpen ? `Day ${shift.data?.shiftNo?.replace("DAY-", "")} open` : "Day not started"} />
       <Loading error={catalog.error ?? shift.error} loading={catalog.loading} />
       {done && <Notice kind="ok">Bill {done.billNo} · {rupees(done.totalPaise)} recorded.</Notice>}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
       {!shiftOpen && shift.data && (
         <div className="card" style={{ marginBottom: 14 }}>
           <h2>Open the till</h2>
-          <p className="sub">Cash sales need an open shift. UPI and card sales can be taken without one.</p>
+          <p className="sub">Cash sales need the day to be started (opening cash entered once). UPI and card sales can be taken without it. There is one cash register per day.</p>
           <div className="row">
             <Field label="Opening cash (₹)"><input inputMode="decimal" value={float} onChange={(e) => setFloat(e.target.value)} /></Field>
-            <button className="btn-p" type="button" onClick={() => void openShift()}>Open shift</button>
+            <button className="btn-p" type="button" onClick={() => void openShift()}>Start the day</button>
           </div>
         </div>
       )}

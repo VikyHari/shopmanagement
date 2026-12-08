@@ -58,7 +58,7 @@ const REPORTS: Def[] = [
   {
     id: "cash-close", label: "Cash close", perms: ["cash.verify", "reports.business", "reports.finance"], params: "date", url: ({ date }) => `/reports/cash-close?date=${date}`,
     table: (d) => ({
-      columns: ["Shift", "Opening", "Cash sales", "Expenses", "Deposits", "Expected", "Counted", "Variance", "Reason", "Closed by", "Verified by"],
+      columns: ["Day", "Opening", "Cash sales", "Expenses", "Deposits", "Expected", "Counted", "Variance", "Reason", "Closed by", "Verified by"],
       rows: d.shifts.map((s: Record<string, number | string | null>) => [s.shiftNo as string, P(s.openingFloatPaise as number), P(s.cashSalesPaise as number), P(s.cashExpensesPaise as number), P(s.cashOutPaise as number), s.status === "open" ? "—" : P(s.expectedCashPaise as number), s.countedCashPaise === null ? "—" : P(s.countedCashPaise as number), s.variancePaise === null ? "—" : P(s.variancePaise as number), (s.varianceReason as string) ?? "", (s.closedBy as string) ?? "—", (s.verifiedBy as string) ?? "not yet"]),
       summary: [`Total variance ${rupees(d.totalVariancePaise)}`, ...d.expenses.map((e: { category: string; paidVia: string; totalPaise: number }) => `Expense ${e.category} (${e.paidVia}): ${rupees(e.totalPaise)}`)],
     }),

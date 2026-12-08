@@ -18,3 +18,4 @@
 - Backup/verify/restore tool (`backup.ts`, npm scripts `backup`, `backup:verify`, `backup:restore`); restore refuses unverified or tampered backups. 3 new tests (108 total).
 - Reports: Stock movements (ledger) and Discounts and cancelled bills (11 reports now). 2 new API tests (110 total).
 - Reports: Expenses by category and Wastage and free issues (13 reports). 1 new API test (111 total).
+- One cash register per business day (D-013): register number is DAY-<date>; second register on the same day refused (`day_already_opened`); unclosed earlier day blocks new cash (`previous_day_open`). Screens say Day, not Shift. API routes keep the `/shifts` path. 1 new test.

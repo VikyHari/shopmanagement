@@ -12,6 +12,18 @@ export function openShiftId(ctx: Ctx): string | null {
   const r = ctx.db.prepare("SELECT id FROM v_shift_status WHERE status = 'open'").get() as { id: string } | undefined;
   return r?.id ?? null;
 }
+/**
+ * One register per business day (D-013): money is booked only against today's open register. If an earlier day was never
+ * closed, nothing new is booked until that day is counted and closed, so no day's cash is left unaccounted.
+ */
+export function todaysOpenShiftId(ctx: Ctx): string | null {
+  const r = ctx.db.prepare("SELECT id, opened_at FROM v_shift_status WHERE status = 'open'").get() as { id: string; opened_at: string } | undefined;
+  if (!r) return null;
+  if (businessDay(r.opened_at) !== businessDay(ctx.now())) {
+    throw new AppError("previous_day_open", 409, `The cash register of ${businessDay(r.opened_at)} is still open. Count and close that day first.`);
+  }
+  return r.id;
+}
 const requireOpen = (ctx: Ctx, shiftId: string) => {
   const s = ctx.db.prepare("SELECT status FROM v_shift_status WHERE id = ?").get(shiftId) as { status: string } | undefined;
   if (!s) throw new AppError("not_found", 404, "Shift not found");
@@ -21,10 +33,12 @@ const requireOpen = (ctx: Ctx, shiftId: string) => {
 export function openShift(ctx: Ctx, actor: AuthUser, openingFloatPaise: number): { id: string; shiftNo: string } {
   need(actor, "cash.close");
   if (!Number.isInteger(openingFloatPaise) || openingFloatPaise < 0) throw new AppError("bad_amount", 400, "Opening float must be integer paise >= 0");
-  if (openShiftId(ctx)) throw new AppError("shift_already_open", 409, "A shift is already open; close it first");
+  if (openShiftId(ctx)) throw new AppError("shift_already_open", 409, "The day is already open (or an earlier day is not closed yet); close it first");
   const id = newId();
-  const n = (ctx.db.prepare("SELECT COUNT(*) c FROM shift").get() as { c: number }).c + 1;
-  const shiftNo = `SHIFT-${String(n).padStart(5, "0")}`;
+  const shiftNo = `DAY-${businessDay(ctx.now())}`; // one register per business day, no shift timings
+  if (ctx.db.prepare("SELECT 1 FROM shift WHERE shift_no = ?").get(shiftNo)) {
+    throw new AppError("day_already_opened", 409, `Today's cash register (${shiftNo}) was already opened and closed. There is one register per day.`);
+  }
   ctx.db.transaction(() => {
     ctx.db.prepare("INSERT INTO shift (id, shift_no, opened_by, opened_at, opening_float_paise) VALUES (?,?,?,?,?)").run(id, shiftNo, actor.id, ctx.now(), openingFloatPaise);
     audit(ctx, { userId: actor.id, action: "shift.open", entityType: "shift", entityId: id, newValue: { shiftNo, openingFloatPaise } });
@@ -97,7 +111,7 @@ export function verifyShift(ctx: Ctx, actor: AuthUser, shiftId: string, note?: s
 
 export function recordCashMovement(ctx: Ctx, actor: AuthUser, m: { kind: "bank_deposit" | "float_topup"; amountPaise: number; reference?: string; reason: string }): { id: string } {
   need(actor, "cash.close");
-  const shiftId = openShiftId(ctx);
+  const shiftId = todaysOpenShiftId(ctx);
   if (!shiftId) throw new AppError("shift_required", 409, "Open a shift first");
   if (!Number.isInteger(m.amountPaise) || m.amountPaise <= 0) throw new AppError("bad_amount", 400, "Amount must be positive integer paise");
   if (!m.reason.trim()) throw new AppError("reason_required", 400, "A reason is required");
@@ -130,7 +144,7 @@ export function recordExpense(ctx: Ctx, actor: AuthUser, e: NewExpense): { id: s
   }
   let shiftId: string | null = null;
   if (e.paidVia === "cash") {
-    shiftId = openShiftId(ctx);
+    shiftId = todaysOpenShiftId(ctx);
     if (!shiftId) throw new AppError("shift_required", 409, "A cash expense needs an open shift (it comes out of the drawer)");
     if (e.amountPaise > shiftSummary(ctx, shiftId).expectedCashPaise) throw new AppError("insufficient_cash", 409, "The drawer does not hold that much cash");
   }

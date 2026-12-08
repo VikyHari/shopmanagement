@@ -77,3 +77,6 @@ All non-GET calls need the `X-Requested-With: cipl` header; POSTs that create re
 - `GET /reports/discounts-cancellations?from&to` — discounted bills (seller, approver, approval id) and cancelled bills (who, reason, approval id). Needs reports.business, reports.finance or audit.view.
 - `GET /reports/expenses?from&to` — expenses by category and payment mode with recorder, receipt and approval. Needs reports.business, reports.finance or audit.view.
 - `GET /reports/wastage?from&to` — wastage, damage, expiry, supplier returns, staff meals, complimentary and samples, costed from the ledger. Needs reports.business, reports.finance, reports.stock or audit.view.
+
+### Cash register is per day (D-013)
+`/shifts` endpoints now mean the day's single register. `POST /shifts` starts today's day (409 `day_already_opened` if today's was already opened, `shift_already_open` if one is open). Cash sales, cash expenses and cash movements return 409 `previous_day_open` while an earlier day is not closed.

@@ -48,11 +48,11 @@ export default function Finance() {
             <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           </div>
           <div className="card" style={{ marginTop: 14 }}>
-            <h2>Shifts and cash close</h2>
+            <h2>Daily cash close</h2>
             <Loading error={report.error} loading={report.loading} />
-            {report.data && (report.data.shifts.length === 0 ? <p className="sub">No shifts on this day.</p> : (
+            {report.data && (report.data.shifts.length === 0 ? <p className="sub">No cash register for this day.</p> : (
               <table>
-                <thead><tr><th>Shift</th><th className="n">Expected</th><th className="n">Counted</th><th className="n">Variance</th><th>Closed by</th><th>Status</th><th /></tr></thead>
+                <thead><tr><th>Day</th><th className="n">Expected</th><th className="n">Counted</th><th className="n">Variance</th><th>Closed by</th><th>Status</th><th /></tr></thead>
                 <tbody>
                   {report.data.shifts.map((s) => (
                     <tr key={s.shiftId}>
@@ -111,12 +111,12 @@ function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err
     <div className="card" style={{ marginTop: 14 }}>
       <h2>My till</h2>
       <Loading error={err as never} loading={false} />
-      {current && !isOpen && <p className="sub">No shift is open. Open one from the POS screen.</p>}
+      {current && !isOpen && <p className="sub">Today's cash register is not open. Start the day from the POS screen.</p>}
       {isOpen && current && (
         <>
           <table>
             <tbody>
-              <tr><td>Shift</td><td className="n">{current.shiftNo}</td></tr>
+              <tr><td>Day</td><td className="n">{current.shiftNo}</td></tr>
               <tr><td>Opening cash</td><td className="n">{rupees(current.openingFloatPaise)}</td></tr>
               <tr><td>Cash sales</td><td className="n">{rupees(current.cashSalesPaise)}</td></tr>
               <tr><td>UPI / card sales (not in the drawer)</td><td className="n">{rupees(current.upiSalesPaise + current.cardSalesPaise)}</td></tr>
@@ -136,7 +136,7 @@ function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err
               void act(() => api("POST", "/cash-movements", { kind: dep.kind, amountPaise: amt, reference: dep.reference || undefined, reason: dep.reason }, newKey()), "Recorded", () => setDep({ ...dep, amount: "", reference: "", reason: "" }));
             }}>Record</button>
           </div>
-          <h2 style={{ marginTop: 12 }}>Close the shift</h2>
+          <h2 style={{ marginTop: 12 }}>Close the day</h2>
           <div className="row">
             <Field label="Cash counted in the drawer (₹)"><input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} /></Field>
             <Field label="Reason (if it does not match)"><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
@@ -146,8 +146,8 @@ function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err
               void act(async () => {
                 const r = await api<{ expectedCashPaise: number; variancePaise: number }>("POST", `/shifts/${current.shiftId}/close`, { countedCashPaise: c, reason: reason || undefined });
                 setFlash({ kind: r.variancePaise === 0 ? "ok" : "warn", text: `Closed. Expected ${rupees(r.expectedCashPaise)}, counted ${rupees(c)}, difference ${rupees(r.variancePaise)}.` });
-              }, "Shift closed");
-            }}>Close shift</button>
+              }, "Day closed");
+            }}>Close the day</button>
           </div>
         </>
       )}

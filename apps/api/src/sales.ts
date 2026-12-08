@@ -3,7 +3,7 @@ import { audit } from "./audit.js";
 import type { AuthUser } from "./auth.js";
 import { currentPrice } from "./catalog.js";
 import { AppError, type Ctx, businessDay, newId } from "./core.js";
-import { openShiftId } from "./cash.js";
+import { todaysOpenShiftId } from "./cash.js";
 import { issueStock, prorate } from "./inventory.js";
 
 export type PayMethod = "cash" | "upi" | "card";
@@ -88,7 +88,7 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
       }
 
       // cash needs a till: the open shift (the drawer the cash goes into)
-      const shiftId = openShiftId(ctx);
+      const shiftId = todaysOpenShiftId(ctx);
       if (!shiftId && s.payments.some((p) => p.method === "cash")) throw new AppError("shift_required", 409, "Open a shift before taking cash");
 
       // 4. bill + lines + stock, so every ledger row can reference its sale line

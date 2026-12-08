@@ -48,6 +48,8 @@ Visual check in the browser pane (dev server, both themes): renders as designed,
 
 **Update (backup):** API 108/108. `backup.test.ts`: live backup verifies, corrupt file refused, good restore keeps old db aside. Manual drill on the demo db: backup verified (22 audit entries), tampered copy detected at entry 1 and restore refused.
 
+**Update (one register per day):** API 112/112, web 15/15.
+
 **Update (reports):** API 111/111 (expense and wastage reports added), web 15/15. Stock ledger and discounts/cancellations reports tested for content and permissions.
 
 **Not yet covered:** (TC-SAL), cash tests, concurrency under load, UI. Costs in tests are invented fixtures, not real supplier rates.
