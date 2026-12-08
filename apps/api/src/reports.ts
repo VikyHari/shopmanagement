@@ -37,9 +37,9 @@ export function purchaseOrderDetail(ctx: Ctx, id: string) {
   const status = poStatus(ctx, id);
   const head = ctx.db.prepare("SELECT po.po_no AS poNo, po.supplier_id AS supplierId, s.name AS supplier, po.note FROM purchase_order po JOIN supplier s ON s.id = po.supplier_id WHERE po.id = ?").get(id);
   const lines = (poProgress(ctx, id)).map((l) => {
-    const p = ctx.db.prepare("SELECT name, base_uom, perishable FROM product WHERE id = ?").get(l.productId) as { name: string; base_uom: string; perishable: number };
+    const p = ctx.db.prepare("SELECT name, base_uom, perishable, pack_size_milli, pack_label FROM product WHERE id = ?").get(l.productId) as { name: string; base_uom: string; perishable: number; pack_size_milli: number | null; pack_label: string | null };
     const c = (ctx.db.prepare("SELECT expected_cost_paise c FROM po_line WHERE id = ?").get(l.poLineId) as { c: number }).c;
-    return { ...l, name: p.name, baseUom: p.base_uom, perishable: p.perishable === 1, expectedCostPaise: c };
+    return { ...l, name: p.name, baseUom: p.base_uom, perishable: p.perishable === 1, expectedCostPaise: c, packSizeMilli: p.pack_size_milli, packLabel: p.pack_label };
   });
   return { id, status, ...(head as object), lines };
 }

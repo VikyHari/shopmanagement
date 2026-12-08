@@ -1,6 +1,7 @@
 import { getApproval } from "./approvals.js";
 import { audit } from "./audit.js";
 import type { AuthUser } from "./auth.js";
+import { computeTax, getBillingConfig } from "./billing.js";
 import { currentPrice } from "./catalog.js";
 import { AppError, type Ctx, businessDay, newId } from "./core.js";
 import { todaysOpenShiftId } from "./cash.js";
@@ -22,6 +23,10 @@ export interface SaleResult {
   subtotalPaise: number;
   discountPaise: number;
   totalPaise: number;
+  /** GST on the bill (included in the total when inclusive, added on top when exclusive). */
+  taxPaise: number;
+  /** What the customer actually pays. */
+  payablePaise: number;
   cogsPaise: number;
 }
 
@@ -53,14 +58,15 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
     ctx.db.transaction(() => {
       // 1. price every line from the price list
       const priced = s.lines.map((l) => {
-        const p = ctx.db.prepare("SELECT id, name, product_line, base_uom, active, tax_rate_bp FROM product WHERE id = ?").get(l.productId) as
-          | { id: string; name: string; product_line: string; base_uom: string; active: number; tax_rate_bp: number } | undefined;
+        const p = ctx.db.prepare("SELECT id, name, product_line, base_uom, active, tax_rate_bp, sale_unit_milli FROM product WHERE id = ?").get(l.productId) as
+          | { id: string; name: string; product_line: string; base_uom: string; active: number; tax_rate_bp: number; sale_unit_milli: number } | undefined;
         if (!p || p.active !== 1) throw new AppError("bad_sale", 400, `Unknown or inactive product ${l.productId}`);
         if (p.product_line === "input") throw new AppError("not_sellable", 400, `${p.name} is an ingredient and cannot be sold`);
         if (p.base_uom === "pcs" && l.qtyMilli % 1000 !== 0) throw new AppError("bad_qty", 400, `${p.name} is sold in whole pieces`);
         const price = currentPrice(ctx, l.productId);
         if (price === null) throw new AppError("no_price", 409, `${p.name} has no selling price set`);
-        return { ...l, p, price, total: prorate(price, l.qtyMilli, 1000) };
+        // stock falls by orders x the sale unit (4 pcs per order for "4 nuggets for Rs 50")
+        return { ...l, p, price, total: prorate(price, l.qtyMilli, 1000), stockQty: prorate(l.qtyMilli, p.sale_unit_milli, 1000) };
       });
       const subtotal = priced.reduce((a, l) => a + l.total, 0);
       if (discount > subtotal) throw new AppError("bad_discount", 400, "Discount cannot exceed the bill");
@@ -77,14 +83,17 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
         throw new AppError("bad_discount", 400, "An approval was supplied but there is no discount");
       }
 
+      const gst = getBillingConfig(ctx);
+      const { taxPaise, payablePaise } = computeTax(gst, subtotal - discount);
+
       // 3. payments must add up exactly
       const paid = s.payments.reduce((a, p) => a + p.amountPaise, 0);
       for (const p of s.payments) {
         if (!Number.isInteger(p.amountPaise) || p.amountPaise <= 0) throw new AppError("bad_payment", 400, "Payment amounts must be positive integer paise");
         if (p.method !== "cash" && !p.reference?.trim()) throw new AppError("reference_required", 400, `${p.method.toUpperCase()} payments need a transaction reference`);
       }
-      if (paid !== subtotal - discount) {
-        throw new AppError("payment_mismatch", 409, `Payments (${paid}) must equal the bill total (${subtotal - discount}) in paise`);
+      if (paid !== payablePaise) {
+        throw new AppError("payment_mismatch", 409, `Payments (${paid}) must equal the bill total (${payablePaise}) in paise`);
       }
 
       // cash needs a till: the open shift (the drawer the cash goes into)
@@ -95,15 +104,15 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
       const n = (ctx.db.prepare("SELECT COUNT(*) c FROM sale").get() as { c: number }).c + 1;
       const billNo = `BILL-${String(n).padStart(6, "0")}`;
       ctx.db
-        .prepare("INSERT INTO sale (id, bill_no, business_day, subtotal_paise, discount_paise, total_paise, discount_approval_id, sold_by, sold_at, shift_id) VALUES (?,?,?,?,?,?,?,?,?,?)")
-        .run(id, billNo, businessDay(ctx.now()), subtotal, discount, subtotal - discount, s.discountApprovalId ?? null, actor.id, ctx.now(), shiftId);
+        .prepare("INSERT INTO sale (id, bill_no, business_day, subtotal_paise, discount_paise, total_paise, discount_approval_id, sold_by, sold_at, shift_id, tax_mode, tax_rate_bp, tax_paise) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(id, billNo, businessDay(ctx.now()), subtotal, discount, subtotal - discount, s.discountApprovalId ?? null, actor.id, ctx.now(), shiftId, gst.gstMode, gst.gstRateBp, taxPaise);
       let cogsTotal = 0;
       for (const l of priced) {
         const lineId = newId();
         let recipeVersionId: string | null = null;
         const consumptions: { productId: string; qty: number; movement: "sale_out" | "recipe_consumption" }[] = [];
         if (l.p.product_line === "packaged") {
-          consumptions.push({ productId: l.productId, qty: l.qtyMilli, movement: "sale_out" });
+          consumptions.push({ productId: l.productId, qty: l.stockQty, movement: "sale_out" });
         } else {
           const rv = ctx.db
             .prepare("SELECT rv.id, rv.yield_qty_milli y FROM recipe_version rv JOIN recipe r ON r.id = rv.recipe_id WHERE r.product_id = ? ORDER BY rv.version DESC LIMIT 1")
@@ -112,14 +121,14 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
           recipeVersionId = rv.id;
           const rl = ctx.db.prepare("SELECT input_product_id i, qty_milli q FROM recipe_line WHERE version_id = ?").all(rv.id) as { i: string; q: number }[];
           for (const r of rl) {
-            const qty = prorate(r.q, l.qtyMilli, rv.y);
+            const qty = prorate(r.q, l.stockQty, rv.y);
             if (qty > 0) consumptions.push({ productId: r.i, qty, movement: "recipe_consumption" });
           }
         }
         // the line row comes first: every ledger row references it
         ctx.db
-          .prepare("INSERT INTO sale_line (id, sale_id, product_id, qty_milli, unit_price_paise, line_total_paise, tax_rate_bp, recipe_version_id) VALUES (?,?,?,?,?,?,?,?)")
-          .run(lineId, id, l.productId, l.qtyMilli, l.price, l.total, l.p.tax_rate_bp, recipeVersionId);
+          .prepare("INSERT INTO sale_line (id, sale_id, product_id, qty_milli, unit_price_paise, line_total_paise, tax_rate_bp, recipe_version_id, unit_milli) VALUES (?,?,?,?,?,?,?,?,?)")
+          .run(lineId, id, l.productId, l.qtyMilli, l.price, l.total, l.p.tax_rate_bp, recipeVersionId, l.p.sale_unit_milli);
         for (const c of consumptions) {
           cogsTotal += issueStock(ctx, { productId: c.productId, qtyMilli: c.qty, movementType: c.movement, refType: "sale_line", refId: lineId, userId: actor.id })
             .reduce((a, x) => a + x.costPaise, 0);
@@ -129,7 +138,7 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
         ctx.db.prepare("INSERT INTO sale_payment (id, sale_id, method, amount_paise, reference) VALUES (?,?,?,?,?)").run(newId(), id, p.method, p.amountPaise, p.reference?.trim() ?? null);
       }
       audit(ctx, { userId: actor.id, action: "sale.create", entityType: "sale", entityId: id, newValue: { billNo, subtotal, discount, total: subtotal - discount, lines: priced.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPricePaise: l.price })), payments: s.payments }, approvalId: s.discountApprovalId ?? null, relatedTxnId: id });
-      result = { id, billNo, subtotalPaise: subtotal, discountPaise: discount, totalPaise: subtotal - discount, cogsPaise: cogsTotal };
+      result = { id, billNo, subtotalPaise: subtotal, discountPaise: discount, totalPaise: subtotal - discount, taxPaise, payablePaise, cogsPaise: cogsTotal };
     })();
   } catch (e) {
     if (e instanceof Error && /UNIQUE constraint failed: sale\.discount_approval_id/.test(e.message)) throw new AppError("approval_used", 409, "This discount approval has already been used");
@@ -177,7 +186,7 @@ export function getSale(ctx: Ctx, saleId: string) {
 }
 
 export interface DailySales {
-  date: string; billCount: number; grossPaise: number; discountPaise: number; netPaise: number; cogsPaise: number; marginPaise: number;
+  date: string; billCount: number; grossPaise: number; discountPaise: number; netPaise: number; taxPaise: number; cogsPaise: number; marginPaise: number;
   byMethod: Record<string, number>; voidedCount: number; voidedPaise: number;
   bySeller: { seller: string; bills: number; netPaise: number; discountPaise: number }[];
 }
@@ -186,8 +195,8 @@ export interface DailySales {
 export function dailySales(ctx: Ctx, date: string): DailySales {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new AppError("bad_date", 400, "date must be YYYY-MM-DD");
   const ok = ctx.db
-    .prepare("SELECT COUNT(*) n, COALESCE(SUM(subtotal_paise),0) g, COALESCE(SUM(discount_paise),0) d, COALESCE(SUM(total_paise),0) t FROM v_sale_status WHERE business_day = ? AND status = 'completed'")
-    .get(date) as { n: number; g: number; d: number; t: number };
+    .prepare("SELECT COUNT(*) n, COALESCE(SUM(subtotal_paise),0) g, COALESCE(SUM(discount_paise),0) d, COALESCE(SUM(total_paise),0) t, COALESCE(SUM(tax_paise),0) x FROM v_sale_status WHERE business_day = ? AND status = 'completed'")
+    .get(date) as { n: number; g: number; d: number; t: number; x: number };
   // stock consumed by every sale, cancelled ones included (the food was made), is a real cost
   const cogs = (ctx.db.prepare("SELECT COALESCE(SUM(c.cogs_paise),0) c FROM v_sale_cogs c JOIN sale s ON s.id = c.sale_id WHERE s.business_day = ?").get(date) as { c: number }).c;
   const voided = ctx.db.prepare("SELECT COUNT(*) n, COALESCE(SUM(total_paise),0) t FROM v_sale_status WHERE business_day = ? AND status = 'voided'").get(date) as { n: number; t: number };
@@ -198,5 +207,5 @@ export function dailySales(ctx: Ctx, date: string): DailySales {
   const bySeller = (ctx.db
     .prepare("SELECT u.full_name seller, COUNT(*) bills, SUM(s.total_paise) net, SUM(s.discount_paise) disc FROM v_sale_status s JOIN user u ON u.id = s.sold_by WHERE s.business_day = ? AND s.status = 'completed' GROUP BY s.sold_by ORDER BY net DESC")
     .all(date) as { seller: string; bills: number; net: number; disc: number }[]).map((r) => ({ seller: r.seller, bills: r.bills, netPaise: r.net, discountPaise: r.disc }));
-  return { date, billCount: ok.n, grossPaise: ok.g, discountPaise: ok.d, netPaise: ok.t, cogsPaise: cogs, marginPaise: ok.t - cogs, byMethod, voidedCount: voided.n, voidedPaise: voided.t, bySeller };
+  return { date, billCount: ok.n, grossPaise: ok.g, discountPaise: ok.d, netPaise: ok.t, taxPaise: ok.x, cogsPaise: cogs, marginPaise: ok.t - cogs, byMethod, voidedCount: voided.n, voidedPaise: voided.t, bySeller };
 }

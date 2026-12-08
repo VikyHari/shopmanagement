@@ -85,3 +85,10 @@ All non-GET calls need the `X-Requested-With: cipl` header; POSTs that create re
 - `POST /supplier-payments` (needs `supplier.pay.execute`, `idempotency-key` header) body `{ supplierId, amountPaise, method: "cash" | "gpay", reference?, invoiceId?, note?, approvalId? }`. GPay needs `reference`. Cash needs today's register to be started and enough cash in the drawer. Errors: `reference_required`, `exceeds_outstanding`, `shift_required`, `insufficient_cash`, `approval_required`, `approval_mismatch`, `approval_used`.
 - `GET /supplier-payments?supplierId` - payments, newest first.
 - `GET /reports/supplier-outstanding` - per supplier delivered/invoiced, paid, still to pay, last payment date.
+
+### Menu, counted items, GST (D-015 to D-017)
+- `PATCH /products/:id` (product.write): name, categoryCode, barcode, mrpPaise, minStockMilli, maxStockMilli, perishable, saleUnitMilli, saleUnitLabel, packSizeMilli, packLabel, active. SKU, type and base unit never change. `unit_locked` (409) if the sale unit is changed after the item was sold. `active:false` removes an item from the menu; products are never deleted.
+- `POST /products` also accepts saleUnitMilli, saleUnitLabel, packSizeMilli, packLabel. `GET /products` now returns the current price, sale unit, pack size and whether a recipe exists.
+- `GET /pos/catalog` returns `unitMilli`, `unitLabel`; `availableMilli` is in orders (x1000). Sale quantities are counted in orders; stock falls by orders x unit.
+- `POST /grns` lines accept `packs`, `unitsPerPackMilli`, `packsRejected` instead of `qtyReceivedMilli`. Products with a pack size must be received this way (`pack_count_required`). The packet counts are stored on the delivery line.
+- `GET /billing-config` (current + history), `POST /billing-config` (billing.config) body `{ gstMode: none|inclusive|exclusive, gstRatePercent?, reason }`. Sales return `taxPaise` and `payablePaise`; payments must equal `payablePaise`. Daily sales report includes `taxPaise`.

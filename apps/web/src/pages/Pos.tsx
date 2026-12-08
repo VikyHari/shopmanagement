@@ -4,7 +4,8 @@ import { useAuth } from "../auth";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 import { rupees } from "../format";
 
-interface Item { id: string; sku: string; name: string; category: string; line: string; pricePaise: number; availableMilli: number }
+interface Item { id: string; sku: string; name: string; category: string; line: string; pricePaise: number; availableMilli: number; unitMilli?: number; unitLabel?: string | null }
+interface Gst { gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number }
 interface ShiftNow { open?: false; shiftId?: string; shiftNo?: string }
 interface Pay { method: "cash" | "upi" | "card"; amount: string; reference: string }
 interface MyApproval { id: string; actionType: string; amountPaise: number | null; status: string; reason: string }
@@ -15,6 +16,7 @@ export default function Pos() {
   const catalog = useFetch<Item[]>("/pos/catalog", 20000);
   const shift = useFetch<ShiftNow>("/shifts/current", 20000);
   const mine = useFetch<MyApproval[]>("/approvals?scope=mine");
+  const billing = useFetch<{ current: Gst }>("/billing-config");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [search, setSearch] = useState("");
   const [pays, setPays] = useState<Pay[]>([{ method: "cash", amount: "", reference: "" }]);
@@ -33,9 +35,13 @@ export default function Pos() {
   const subtotal = lines.reduce((a, l) => a + l.item.pricePaise * l.qty, 0);
   const discount = parseRupees(discText || "0") ?? 0;
   const total = subtotal - discount;
+  const gst: Gst = billing.data?.current ?? { gstMode: "none", gstRateBp: 0 };
+  // same rounding as the server: the bill is the server's figure, this only previews it
+  const tax = gst.gstMode === "none" ? 0 : gst.gstMode === "inclusive" ? Math.round((total * gst.gstRateBp) / (10000 + gst.gstRateBp)) : Math.round((total * gst.gstRateBp) / 10000);
+  const payable = gst.gstMode === "exclusive" ? total + tax : total;
   const paid = pays.reduce((a, p) => a + (parseRupees(p.amount) ?? 0), 0);
   const approval = mine.data?.find((a) => a.id === discApproval);
-  const ready = lines.length > 0 && paid === total && total >= 0 && (discount === 0 || approval?.status === "approved");
+  const ready = lines.length > 0 && paid === payable && total >= 0 && (discount === 0 || approval?.status === "approved");
   const shown = items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()));
 
   const add = (i: Item, d: number) =>
@@ -67,11 +73,11 @@ export default function Pos() {
         ...(discount > 0 ? { discountPaise: discount, discountApprovalId: discApproval! } : {}),
       };
       const r = await api<Done & { totalPaise: number }>("POST", "/sales", body, saleKey.current);
-      setDone({ billNo: r.billNo, totalPaise: r.totalPaise });
+      setDone({ billNo: r.billNo, totalPaise: (r as { payablePaise?: number }).payablePaise ?? r.totalPaise });
       setMsg(null); reset(); await catalog.reload(); await shift.reload();
     } catch (e) { setMsg({ kind: "bad", text: errText(e) }); } finally { setBusy(false); }
   }
-  const payRest = (idx: number) => setPays((ps) => ps.map((p, i) => (i === idx ? { ...p, amount: String((total - ps.reduce((a, q, j) => a + (j === idx ? 0 : parseRupees(q.amount) ?? 0), 0)) / 100) } : p)));
+  const payRest = (idx: number) => setPays((ps) => ps.map((p, i) => (i === idx ? { ...p, amount: String((payable - ps.reduce((a, q, j) => a + (j === idx ? 0 : parseRupees(q.amount) ?? 0), 0)) / 100) } : p)));
 
   if (!can("pos.sell")) return null;
   const shiftOpen = shift.data && shift.data.open !== false;
@@ -100,6 +106,7 @@ export default function Pos() {
               return (
                 <button key={i.id} type="button" className="tile" disabled={out} onClick={() => add(i, 1)} aria-label={`Add ${i.name}`}>
                   <b>{i.name}</b>
+                  {i.unitLabel && <span className="sub">{i.unitLabel} per order</span>}
                   <span className="price">{rupees(i.pricePaise)}</span>
                   {out ? <span className="chip bad"><span aria-hidden="true">✕</span> Out of stock</span>
                     : <span className="sub">{Math.floor(i.availableMilli / 1000)} available</span>}
@@ -114,7 +121,7 @@ export default function Pos() {
           {lines.length === 0 && <p className="sub">Tap an item to add it.</p>}
           {lines.map((l) => (
             <div className="cart-line" key={l.item.id}>
-              <span>{l.item.name}<br /><span className="sub">{rupees(l.item.pricePaise)} each</span></span>
+              <span>{l.item.name}{l.item.unitLabel ? ` (${l.item.unitLabel})` : ""}<br /><span className="sub">{rupees(l.item.pricePaise)} {l.item.unitLabel ? "per order" : "each"}</span></span>
               <span className="qty">
                 <button type="button" aria-label={`Remove one ${l.item.name}`} onClick={() => add(l.item, -1)}>−</button>
                 <b>{l.qty}</b>
@@ -126,7 +133,9 @@ export default function Pos() {
           <div className="totals">
             <div><span>Subtotal</span><span>{rupees(subtotal)}</span></div>
             {discount > 0 && <div><span>Discount</span><span>−{rupees(discount)}</span></div>}
-            <div className="grand"><span>Total</span><span>{rupees(total)}</span></div>
+            {gst.gstMode === "exclusive" && <div><span>GST {gst.gstRateBp / 100}%</span><span>{rupees(tax)}</span></div>}
+            <div className="grand"><span>Total</span><span>{rupees(payable)}</span></div>
+            {gst.gstMode === "inclusive" && <div className="sub"><span>Includes GST {gst.gstRateBp / 100}%</span><span>{rupees(tax)}</span></div>}
           </div>
 
           <details>
@@ -156,8 +165,8 @@ export default function Pos() {
             <button type="button" onClick={() => setPays([...pays, { method: "upi", amount: "", reference: "" }])}>Split payment</button>
             {pays.length > 1 && <button type="button" onClick={() => setPays(pays.slice(0, -1))}>Remove last</button>}
           </div>
-          <p className="sub">Paid {rupees(paid)} of {rupees(Math.max(total, 0))}{paid !== total && lines.length > 0 ? " — amounts must match exactly" : ""}</p>
-          <button className="btn-p big" type="button" disabled={!ready || busy} onClick={() => void charge()}>{busy ? "Saving…" : `Charge ${rupees(Math.max(total, 0))}`}</button>
+          <p className="sub">Paid {rupees(paid)} of {rupees(Math.max(payable, 0))}{paid !== payable && lines.length > 0 ? " — amounts must match exactly" : ""}</p>
+          <button className="btn-p big" type="button" disabled={!ready || busy} onClick={() => void charge()}>{busy ? "Saving…" : `Charge ${rupees(Math.max(payable, 0))}`}</button>
           {lines.length > 0 && <button type="button" onClick={reset} style={{ marginTop: 8 }}>Clear bill</button>}
         </aside>
       </div>

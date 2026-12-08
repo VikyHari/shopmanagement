@@ -20,7 +20,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly string[]> = {
     // The three owners run the outlet themselves with one login each, so they also hold every operating permission.
     // Segregation of duties still holds per transaction: nobody approves, verifies or closes-and-verifies their own.
     "pos.sell", "outward.request", "stock.count", "cash.close", "cash.verify", "expense.write", "approval.request",
-    "purchase.request", "grn.write", "invoice.write", "supplier.pay.execute", "reports.finance", "reports.stock", "reports.purchase", "product.supplier_map",
+    "purchase.request", "grn.write", "invoice.write", "supplier.pay.execute", "billing.config", "reports.finance", "reports.stock", "reports.purchase", "product.supplier_map",
   ],
   managing_partner: [
     "outward.request", "stock.view", "supplier.write", "catalog.view",

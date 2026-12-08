@@ -97,8 +97,13 @@ export interface GoodsReceipt {
   deliveryRef: string;
   lines: {
     poLineId: string;
-    qtyReceivedMilli: number;
+    /** Total pieces/grams/ml received. Give this OR packs + unitsPerPackMilli. */
+    qtyReceivedMilli?: number;
     qtyRejectedMilli?: number;
+    /** Packet entry: how many packets arrived, how many pieces in each packet, and how many packets were rejected. */
+    packs?: number;
+    unitsPerPackMilli?: number;
+    packsRejected?: number;
     acceptedCostPaise: number;
     batchNo?: string;
     mfgDate?: string;
@@ -135,11 +140,27 @@ export function receiveGoods(ctx: Ctx, actor: AuthUser, g: GoodsReceipt): { grnI
         if (!prog) throw new AppError("bad_grn", 400, "Line does not belong to this purchase order");
         if (seenLines.has(l.poLineId)) throw new AppError("bad_grn", 400, "Duplicate line in receipt");
         seenLines.add(l.poLineId);
-        const rej = l.qtyRejectedMilli ?? 0;
-        if (![l.qtyReceivedMilli, rej, l.acceptedCostPaise].every(Number.isInteger) || l.qtyReceivedMilli <= 0 || rej < 0 || rej > l.qtyReceivedMilli || l.acceptedCostPaise < 0) {
+        const packSize = (ctx.db.prepare("SELECT pack_size_milli p FROM product WHERE id = ?").get(prog.productId) as { p: number | null }).p;
+        let recvMilli = l.qtyReceivedMilli;
+        let rej = l.qtyRejectedMilli ?? 0;
+        if (l.packs !== undefined || l.unitsPerPackMilli !== undefined) {
+          if (!Number.isInteger(l.packs) || (l.packs ?? 0) <= 0 || !Number.isInteger(l.unitsPerPackMilli) || (l.unitsPerPackMilli ?? 0) <= 0) {
+            throw new AppError("bad_grn", 400, "Enter the number of packets and the pieces in each packet (whole numbers)");
+          }
+          const pr = l.packsRejected ?? 0;
+          if (!Number.isInteger(pr) || pr < 0 || pr > l.packs!) throw new AppError("bad_grn", 400, "Rejected packets cannot be more than the packets received");
+          const total = l.packs! * l.unitsPerPackMilli!;
+          if (recvMilli !== undefined && recvMilli !== total) throw new AppError("bad_grn", 400, "Packets x pieces per packet does not match the total quantity");
+          recvMilli = total;
+          rej = pr * l.unitsPerPackMilli!;
+        } else if (packSize !== null) {
+          throw new AppError("pack_count_required", 400, "This item is bought in packets: enter how many packets arrived and how many pieces are in each packet");
+        }
+        if (recvMilli === undefined) throw new AppError("bad_grn", 400, "Enter the quantity received");
+        if (![recvMilli, rej, l.acceptedCostPaise].every(Number.isInteger) || recvMilli <= 0 || rej < 0 || rej > recvMilli || l.acceptedCostPaise < 0) {
           throw new AppError("bad_grn", 400, "Invalid quantities or cost");
         }
-        const accepted = l.qtyReceivedMilli - rej;
+        const accepted = recvMilli - rej;
         if (accepted === 0 && l.acceptedCostPaise !== 0) throw new AppError("bad_grn", 400, "A fully rejected line has no accepted cost");
         if (prog.acceptedMilli + accepted > prog.orderedMilli) throw new AppError("over_receipt", 409, "Accepted quantity would exceed the quantity ordered");
         for (const d of [l.mfgDate, l.expiryDate]) if (d && !isDate(d)) throw new AppError("bad_date", 400, "Dates must be YYYY-MM-DD");
@@ -151,9 +172,10 @@ export function receiveGoods(ctx: Ctx, actor: AuthUser, g: GoodsReceipt): { grnI
         }
         const lineId = newId();
         ctx.db.prepare(
-          `INSERT INTO grn_line (id, grn_id, po_line_id, product_id, qty_received_milli, qty_rejected_milli, accepted_cost_paise, batch_no, mfg_date, expiry_date, qc_note)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-        ).run(lineId, grnId, l.poLineId, prog.productId, l.qtyReceivedMilli, rej, l.acceptedCostPaise, l.batchNo ?? null, l.mfgDate ?? null, l.expiryDate ?? null, l.qcNote ?? null);
+          `INSERT INTO grn_line (id, grn_id, po_line_id, product_id, qty_received_milli, qty_rejected_milli, accepted_cost_paise, batch_no, mfg_date, expiry_date, qc_note, packs_received, packs_rejected, units_per_pack_milli)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        ).run(lineId, grnId, l.poLineId, prog.productId, recvMilli, rej, l.acceptedCostPaise, l.batchNo ?? null, l.mfgDate ?? null, l.expiryDate ?? null, l.qcNote ?? null,
+          l.packs ?? null, l.packs !== undefined ? (l.packsRejected ?? 0) : null, l.unitsPerPackMilli ?? null);
         let batchId: string | null = null;
         if (accepted > 0) {
           batchId = newId();

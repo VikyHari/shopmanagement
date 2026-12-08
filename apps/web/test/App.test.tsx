@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -105,6 +105,93 @@ describe("dashboard", () => {
     expect(screen.queryByText(/SAMPLE DATA/i)).not.toBeInTheDocument();
     expect(screen.getByText(/2 pending/)).toBeInTheDocument();
     container.querySelectorAll(".chip").forEach((c) => expect(c.textContent?.replace(/[^\p{L}\p{N}]/gu, "").length).toBeGreaterThan(0));
+  });
+});
+
+describe("menu and billing", () => {
+  const NUG = { id: "n1", sku: "NUG4", name: "Chicken Nuggets", category_code: "chicken", product_line: "prepared", base_uom: "pcs", mrp_paise: null, perishable: 0, active: 1, sale_unit_milli: 4000, sale_unit_label: "4 pcs", pack_size_milli: null, pack_label: null, min_stock_milli: 0, price_paise: 5000, has_recipe: 1 };
+  it("lists items with their order count, adds a counted item with a packet size, and sends exact values", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: ["product.write", "billing.config"] }, {
+      "GET /products": [NUG],
+      "GET /billing-config": { current: { gstMode: "none", gstRateBp: 0, setAt: null, setBy: null, reason: null }, history: [] },
+      "POST /products": { id: "new1" },
+    });
+    renderAt("/menu");
+    expect(await screen.findByText("Chicken Nuggets")).toBeInTheDocument();
+    expect(screen.getByText("4 pcs")).toBeInTheDocument();
+    expect(screen.getByText(/No GST on bills/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add item" }));
+    await user.type(screen.getByLabelText("Item name"), "Frozen Nuggets");
+    await user.selectOptions(screen.getByLabelText("Type"), "input");
+    await user.type(screen.getByLabelText(/Pieces in one purchase packet/), "50");
+    await user.click(screen.getAllByRole("button", { name: "Add item" }).at(-1)!);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/products")).toBe(true));
+    expect(calls.find((c) => c.method === "POST" && c.path === "/products")!.body).toMatchObject({ name: "Frozen Nuggets", productLine: "input", baseUom: "pcs", packSizeMilli: 50000 });
+  });
+
+  it("saves GST as a rate with a reason", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: ["product.write", "billing.config"] }, {
+      "GET /products": [],
+      "GET /billing-config": { current: { gstMode: "none", gstRateBp: 0, setAt: null, setBy: null, reason: null }, history: [] },
+      "POST /billing-config": { id: "b1" },
+    });
+    renderAt("/menu");
+    await screen.findByText(/No GST on bills/);
+    await user.selectOptions(screen.getByLabelText("GST"), "exclusive");
+    await user.type(screen.getByLabelText("GST rate (%)"), "5");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled(); // a reason is required
+    await user.type(screen.getByLabelText("Reason for the change"), "owners decision");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/billing-config")).toBe(true));
+    expect(calls.find((c) => c.path === "/billing-config" && c.method === "POST")!.body).toEqual({ gstMode: "exclusive", gstRatePercent: 5, reason: "owners decision" });
+  });
+});
+
+describe("POS with GST and counted items", () => {
+  it("shows GST on the bill, charges the payable total, and sells counted items per order", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, {
+      "GET /shifts/current": { shiftId: "sh1", shiftNo: "DAY-2026-12-10", status: "open" },
+      "GET /pos/catalog": [{ id: "n1", sku: "N", name: "Chicken Nuggets", category: "chicken", line: "prepared", pricePaise: 5000, availableMilli: 10000, unitMilli: 4000, unitLabel: "4 pcs" }],
+      "GET /billing-config": { current: { gstMode: "exclusive", gstRateBp: 500, setAt: null, setBy: null, reason: null }, history: [] },
+    });
+    renderAt("/pos");
+    await screen.findByText("4 pcs per order");
+    await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
+    await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
+    expect(screen.getByText(/GST 5%/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Charge ₹105/ })).toBeDisabled(); // 2 orders = 100 + 5 GST
+    await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
+    await user.click(screen.getByRole("button", { name: /Charge ₹105/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/sales")).toBe(true));
+    expect(calls.find((c) => c.method === "POST" && c.path === "/sales")!.body).toMatchObject({ lines: [{ productId: "n1", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 10500 }] });
+  });
+});
+
+describe("receiving packet items", () => {
+  it("asks for packets and pieces per packet and sends the real count", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: BUYER }, {
+      "GET /purchase-orders": [{ id: "po1", poNo: "PO-000001", createdAt: "2026-12-10", supplier: "Dealer", createdBy: "x", expectedPaise: 25000, status: "approved", delivery: "none" }],
+      "GET /purchase-orders/po1/detail": { id: "po1", poNo: "PO-000001", supplier: "Dealer", supplierId: "s", status: "approved", lines: [{ poLineId: "pl1", productId: "raw", name: "Frozen Nuggets", baseUom: "pcs", perishable: false, orderedMilli: 500000, acceptedMilli: 0, expectedCostPaise: 25000, packSizeMilli: 50000, packLabel: "packet" }] },
+      "POST /grns": { grnNo: "GRN-000001" },
+    });
+    renderAt("/purchasing");
+    await screen.findByText("Receive goods");
+    await screen.findAllByRole("option", { name: /PO-000001/ });
+    const sel = screen.getAllByRole("combobox").find((c) => within(c as HTMLElement).queryByRole("option", { name: /PO-000001/ }))!;
+    await user.selectOptions(sel, "po1");
+    await user.type(await screen.findByLabelText(/Packets delivered/), "10");
+    await user.type(screen.getByLabelText("Pieces in each packet"), "48");
+    await user.type(screen.getByLabelText("Packets rejected"), "1");
+    expect(screen.getByText(/432 pieces into stock/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Cost of accepted goods/), "250");
+    await user.type(screen.getByLabelText(/Supplier's delivery/), "D-1");
+    await user.click(screen.getByRole("button", { name: "Record delivery" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/grns")).toBe(true));
+    expect(calls.find((c) => c.method === "POST" && c.path === "/grns")!.body).toMatchObject({ poId: "po1", lines: [{ poLineId: "pl1", packs: 10, unitsPerPackMilli: 48000, packsRejected: 1, acceptedCostPaise: 25000 }] });
   });
 });
 

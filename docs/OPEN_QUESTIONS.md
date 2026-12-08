@@ -47,3 +47,4 @@ A-01 INR only. A-02 Single outlet. A-03 Prices in SRC-A are launch prices, tax-i
 ## Missing information (not invented)
 Recipes, ingredient costs, supplier rates, partner names, premises agreement terms, licence status, hardware, hosting.
 | Q-23 | Supplier payments: how are supplier payments recorded (cash, UPI, bank, part-payments, advances)? The system has no payment record yet, so a supplier outstanding report cannot be computed honestly | Purchasing & finance | Answered: cash or GPay, recorded in the system (D-014). Open: approval limit for large payments, advances to suppliers |
+| Q-24 | GST: is it added on top of the prices or already included, at what rate, and does the bill need a GST invoice format and GSTIN? The editor supports both modes; nothing is set until the owners decide | Owners & accountant | Waiting for owners |

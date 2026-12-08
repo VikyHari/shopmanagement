@@ -13,6 +13,7 @@ export interface Section {
 export const SECTIONS: Section[] = [
   { path: "/", label: "Dashboard", icon: "▦", perms: ["reports.business"], phase: "Phase 6", description: "Partner dashboard from the live ledgers.", backend: "", built: true },
   { path: "/pos", label: "POS", icon: "🧾", perms: ["pos.sell"], phase: "Phase 4", description: "Touch billing with cash, UPI and split payments, approved discounts and shift control.", backend: "", built: true },
+  { path: "/menu", label: "Menu & billing", icon: "🍗", perms: ["product.write", "billing.config"], phase: "Phase 4", description: "Add or change items, prices, order counts and the GST on the bill.", backend: "", built: true },
   { path: "/inventory", label: "Inventory", icon: "📦", perms: ["stock.view", "stock.count"], phase: "Phase 4", description: "Live stock and alerts, outward documents, physical counts.", backend: "", built: true },
   { path: "/purchasing", label: "Purchasing", icon: "🚚", perms: ["purchase.request", "grn.write", "purchase.approve", "supplier.pay.execute"], phase: "Phase 4", description: "Purchase orders, approvals, goods receipt, supplier invoices, supplier payments by cash or GPay.", backend: "", built: true },
   { path: "/finance", label: "Finance", icon: "💰", perms: ["cash.close", "cash.verify", "expense.write", "reports.business", "reports.finance"], phase: "Phase 5", description: "Cash shifts and close, expenses, UPI reconciliation.", backend: "", built: true },

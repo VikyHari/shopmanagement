@@ -10,8 +10,8 @@ import { upiReconciliation } from "./upi.js";
 /** Everything the POS screen needs: sellable, priced products and how many can be sold right now. */
 export function posCatalog(ctx: Ctx) {
   const today = ctx.now().slice(0, 10);
-  const prods = ctx.db.prepare("SELECT id, sku, name, category_code, product_line, base_uom, mrp_paise FROM product WHERE active = 1 AND product_line IN ('prepared','packaged') ORDER BY name").all() as
-    { id: string; sku: string; name: string; category_code: string; product_line: string; base_uom: string; mrp_paise: number | null }[];
+  const prods = ctx.db.prepare("SELECT id, sku, name, category_code, product_line, base_uom, mrp_paise, sale_unit_milli, sale_unit_label FROM product WHERE active = 1 AND product_line IN ('prepared','packaged') ORDER BY name").all() as
+    { id: string; sku: string; name: string; category_code: string; product_line: string; base_uom: string; mrp_paise: number | null; sale_unit_milli: number; sale_unit_label: string | null }[];
   const avail = (productId: string) =>
     (ctx.db.prepare("SELECT COALESCE(SUM(remaining_milli),0) a FROM v_batch_balance WHERE product_id = ? AND remaining_milli > 0 AND (expiry_date IS NULL OR expiry_date >= ?)").get(productId, today) as { a: number }).a;
   const out = [];
@@ -26,7 +26,7 @@ export function posCatalog(ctx: Ctx) {
       const lines = ctx.db.prepare("SELECT input_product_id i, qty_milli q FROM recipe_line WHERE version_id = ?").all(rv.id) as { i: string; q: number }[];
       available = Math.min(...lines.map((l) => Math.floor((avail(l.i) * rv.y) / l.q)));
     }
-    out.push({ id: p.id, sku: p.sku, name: p.name, category: p.category_code, line: p.product_line, pricePaise: price, mrpPaise: p.mrp_paise, availableMilli: Math.max(0, available) });
+    out.push({ id: p.id, sku: p.sku, name: p.name, category: p.category_code, line: p.product_line, pricePaise: price, mrpPaise: p.mrp_paise, unitMilli: p.sale_unit_milli, unitLabel: p.sale_unit_label, availableMilli: Math.max(0, Math.floor((available * 1000) / p.sale_unit_milli)) });
   }
   return out;
 }

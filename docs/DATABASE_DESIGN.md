@@ -37,3 +37,6 @@ Versioned SQL migrations (`migrations/NNNN_name.sql`), applied only after backup
 
 ### supplier_payment (migration 0006)
 Append-only. supplier, amount (paise), method cash or gpay, GPay reference (required for gpay), the day's register (required for cash), optional invoice, note, optional approval, who paid, when. Cash payments reduce the day's expected cash.
+
+### Migration 0007
+product: sale_unit_milli, sale_unit_label, pack_size_milli, pack_label. grn_line: packs_received, packs_rejected, units_per_pack_milli. sale_line: unit_milli. sale: tax_mode, tax_rate_bp, tax_paise (total_paise stays the amount before added GST; exclusive GST is paid on top). New append-only billing_config (GST history). v_sale_unbalanced now compares payments with total plus exclusive GST.

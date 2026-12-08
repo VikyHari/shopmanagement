@@ -6,7 +6,7 @@ import { rupees } from "../format";
 
 interface Supplier { id: string; name: string; phone: string | null; creditDays: number }
 interface Po { id: string; poNo: string; createdAt: string; supplier: string; createdBy: string; expectedPaise: number; status: string; delivery: string }
-interface PoDetail { id: string; poNo: string; supplier: string; supplierId: string; status: string; lines: { poLineId: string; productId: string; name: string; baseUom: string; perishable: boolean; orderedMilli: number; acceptedMilli: number; expectedCostPaise: number }[] }
+interface PoDetail { id: string; poNo: string; supplier: string; supplierId: string; status: string; lines: { poLineId: string; productId: string; name: string; baseUom: string; perishable: boolean; orderedMilli: number; acceptedMilli: number; expectedCostPaise: number; packSizeMilli: number | null; packLabel: string | null }[] }
 interface Prod { id: string; name: string; base_uom: string; product_line: string; active: number }
 interface Grn { id: string; grnNo: string; receivedAt: string; deliveryRef: string; supplierId: string; supplier: string; acceptedCostPaise: number; invoices: number }
 type Flash = { kind: "ok" | "bad" | "warn"; text: string } | null;
@@ -114,8 +114,8 @@ function Receive({ pos, act }: { pos: Po[]; act: Act }) {
   const [poId, setPoId] = useState("");
   const detail = useFetch<PoDetail>(poId ? `/purchase-orders/${poId}/detail` : null);
   const [ref, setRef] = useState("");
-  const [rows, setRows] = useState<Record<string, { got: string; rej: string; cost: string; batch: string; exp: string }>>({});
-  const row = (id: string) => rows[id] ?? { got: "", rej: "", cost: "", batch: "", exp: "" };
+  const [rows, setRows] = useState<Record<string, { got: string; rej: string; cost: string; batch: string; exp: string; packs: string; per: string; packsRej: string }>>({});
+  const row = (id: string) => rows[id] ?? { got: "", rej: "", cost: "", batch: "", exp: "", packs: "", per: "", packsRej: "" };
   const upd = (id: string, patch: Partial<ReturnType<typeof row>>) => setRows({ ...rows, [id]: { ...row(id), ...patch } });
   const d = detail.data;
   return (
@@ -131,8 +131,19 @@ function Receive({ pos, act }: { pos: Po[]; act: Act }) {
         return (
           <div className="row" key={l.poLineId}>
             <div style={{ minWidth: 160 }}><b>{l.name}</b><div className="sub">ordered {fmtQty(l.orderedMilli, l.baseUom)} · already received {fmtQty(l.acceptedMilli, l.baseUom)}</div></div>
-            <Field label={`Delivered (${UNITS[l.baseUom as BaseUom]?.label})`}><input inputMode="decimal" value={r.got} onChange={(e) => upd(l.poLineId, { got: e.target.value })} /></Field>
-            <Field label="Rejected"><input inputMode="decimal" value={r.rej} onChange={(e) => upd(l.poLineId, { rej: e.target.value })} /></Field>
+            {l.packSizeMilli ? (
+              <>
+                <Field label={`Packets delivered${l.packLabel ? ` (${l.packLabel})` : ""}`}><input inputMode="numeric" value={r.packs} onChange={(e) => upd(l.poLineId, { packs: e.target.value })} /></Field>
+                <Field label="Pieces in each packet"><input inputMode="numeric" placeholder={String(l.packSizeMilli / 1000)} value={r.per} onChange={(e) => upd(l.poLineId, { per: e.target.value })} /></Field>
+                <Field label="Packets rejected"><input inputMode="numeric" value={r.packsRej} onChange={(e) => upd(l.poLineId, { packsRej: e.target.value })} /></Field>
+                {Number(r.packs) > 0 && <span className="sub">= {Number(r.packs) * Number(r.per || l.packSizeMilli / 1000) - Number(r.packsRej || 0) * Number(r.per || l.packSizeMilli / 1000)} pieces into stock</span>}
+              </>
+            ) : (
+              <>
+                <Field label={`Delivered (${UNITS[l.baseUom as BaseUom]?.label})`}><input inputMode="decimal" value={r.got} onChange={(e) => upd(l.poLineId, { got: e.target.value })} /></Field>
+                <Field label="Rejected"><input inputMode="decimal" value={r.rej} onChange={(e) => upd(l.poLineId, { rej: e.target.value })} /></Field>
+              </>
+            )}
             <Field label="Cost of accepted goods (₹)"><input inputMode="decimal" value={r.cost} onChange={(e) => upd(l.poLineId, { cost: e.target.value })} /></Field>
             <Field label="Batch no."><input value={r.batch} onChange={(e) => upd(l.poLineId, { batch: e.target.value })} /></Field>
             <Field label={l.perishable ? "Expiry date (required)" : "Expiry date"}><input type="date" value={r.exp} onChange={(e) => upd(l.poLineId, { exp: e.target.value })} /></Field>
@@ -141,10 +152,15 @@ function Receive({ pos, act }: { pos: Po[]; act: Act }) {
       })}
       {d && (
         <button className="btn-p" type="button" disabled={!ref.trim()} onClick={() => void act(async () => {
-          const lines = d.lines.filter((l) => toMilli(row(l.poLineId).got, l.baseUom)).map((l) => {
+          const lines = d.lines.filter((l) => (l.packSizeMilli ? Number(row(l.poLineId).packs) > 0 : toMilli(row(l.poLineId).got, l.baseUom))).map((l) => {
             const r = row(l.poLineId);
             const cost = parseRupees(r.cost || "0");
             if (cost === null) throw new Error(`Enter the cost of ${l.name} in rupees`);
+            if (l.packSizeMilli) {
+              const per = Number(r.per || l.packSizeMilli / 1000), packs = Number(r.packs), rejP = Number(r.packsRej || 0);
+              if (![per, packs, rejP].every(Number.isInteger) || per <= 0) throw new Error(`Enter whole numbers of packets and pieces for ${l.name}`);
+              return { poLineId: l.poLineId, packs, unitsPerPackMilli: per * 1000, packsRejected: rejP, acceptedCostPaise: cost, batchNo: r.batch || undefined, expiryDate: r.exp || undefined };
+            }
             return { poLineId: l.poLineId, qtyReceivedMilli: toMilli(r.got, l.baseUom)!, qtyRejectedMilli: toMilli(r.rej, l.baseUom) ?? 0, acceptedCostPaise: cost, batchNo: r.batch || undefined, expiryDate: r.exp || undefined };
           });
           if (lines.length === 0) throw new Error("Enter the delivered quantity for at least one item");

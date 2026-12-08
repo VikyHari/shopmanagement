@@ -6,10 +6,11 @@ import { audit, verifyChain } from "./audit.js";
 import { type AuthUser, authenticate, createUser, deactivateUser, login, logout } from "./auth.js";
 import { AppError, type Ctx, defaultNow } from "./core.js";
 import type { Db } from "./db.js";
-import { createProduct, createRecipeVersion, currentPrice, getProduct, recipeCost, setPrice } from "./catalog.js";
+import { createProduct, updateProduct, createRecipeVersion, currentPrice, getProduct, recipeCost, setPrice } from "./catalog.js";
 import { withIdempotency } from "./idempotency.js";
 import { stockAlerts } from "./inventory.js";
 import { createOutwardDoc, getOutwardDoc, issueOutwardDoc, outwardWithoutSale } from "./outward.js";
+import { billingHistory, getBillingConfig, setBillingConfig } from "./billing.js";
 import { paySupplier, supplierBalances, listSupplierPayments } from "./supplierpay.js";
 import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement, recordExpense, shiftSummary, verifyShift } from "./cash.js";
 import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, expenseReport, wastageAndFreeIssues, discountsAndCancellations, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
@@ -145,10 +146,28 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     productLine: z.enum(["prepared", "packaged", "input"]), baseUom: z.enum(["g", "ml", "pcs"]),
     purchaseUom: z.string().optional(), mrpPaise: z.number().int().positive().optional(), taxRateBp: z.number().int().min(0).max(10000).optional(),
     minStockMilli: z.number().int().min(0).optional(), maxStockMilli: z.number().int().min(0).optional(), perishable: z.boolean().optional(),
+    saleUnitMilli: z.number().int().positive().optional(), saleUnitLabel: z.string().optional(), packSizeMilli: z.number().int().positive().optional(), packLabel: z.string().optional(),
   });
   app.post("/products", async (req, reply) => reply.status(201).send({ id: createProduct(ctx, me(req), productBody.parse(req.body)) }));
   app.get("/products", { preHandler: need("catalog.view") }, async () =>
-    db.prepare("SELECT id, sku, name, category_code, product_line, base_uom, purchase_uom, mrp_paise, perishable, active FROM product ORDER BY name").all());
+    db.prepare(`SELECT p.id, p.sku, p.name, p.category_code, p.product_line, p.base_uom, p.purchase_uom, p.mrp_paise, p.perishable, p.active, p.sale_unit_milli, p.sale_unit_label, p.pack_size_milli, p.pack_label,
+      p.min_stock_milli, (SELECT price_paise FROM product_price x WHERE x.product_id = p.id AND x.effective_from <= ? ORDER BY x.effective_from DESC, x.rowid DESC LIMIT 1) AS price_paise,
+      EXISTS (SELECT 1 FROM recipe r WHERE r.product_id = p.id) AS has_recipe FROM product p ORDER BY p.name`).all(ctx.now()));
+  app.patch("/products/:id", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z.object({
+      name: z.string().optional(), categoryCode: z.string().optional(), barcode: z.string().nullable().optional(), mrpPaise: z.number().int().positive().nullable().optional(),
+      minStockMilli: z.number().int().min(0).optional(), maxStockMilli: z.number().int().min(0).nullable().optional(), perishable: z.boolean().optional(),
+      saleUnitMilli: z.number().int().positive().optional(), saleUnitLabel: z.string().nullable().optional(), packSizeMilli: z.number().int().positive().nullable().optional(), packLabel: z.string().nullable().optional(),
+      active: z.boolean().optional(),
+    }).parse(req.body);
+    return updateProduct(ctx, me(req), id, b);
+  });
+  app.get("/billing-config", async (req) => { me(req); return { current: getBillingConfig(ctx), history: me(req).permissions.has("billing.config") || me(req).permissions.has("audit.view") ? billingHistory(ctx) : [] }; });
+  app.post("/billing-config", async (req, reply) => {
+    const b = z.object({ gstMode: z.enum(["none", "inclusive", "exclusive"]), gstRatePercent: z.number().min(0).max(100).optional(), reason: z.string() }).parse(req.body);
+    return reply.status(201).send(setBillingConfig(ctx, me(req), b));
+  });
   app.get("/products/:id", { preHandler: need("catalog.view") }, async (req) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
     return { ...getProduct(ctx, id), currentPricePaise: currentPrice(ctx, id) };
@@ -198,7 +217,8 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const b = z.object({
       poId: z.string(), deliveryRef: z.string(),
       lines: z.array(z.object({
-        poLineId: z.string(), qtyReceivedMilli: z.number().int().positive(), qtyRejectedMilli: z.number().int().min(0).optional(),
+        poLineId: z.string(), qtyReceivedMilli: z.number().int().positive().optional(), qtyRejectedMilli: z.number().int().min(0).optional(),
+        packs: z.number().int().positive().optional(), unitsPerPackMilli: z.number().int().positive().optional(), packsRejected: z.number().int().min(0).optional(),
         acceptedCostPaise: z.number().int().min(0), batchNo: z.string().optional(), mfgDate: z.string().optional(), expiryDate: z.string().optional(), qcNote: z.string().optional(),
       })),
     }).parse(req.body);

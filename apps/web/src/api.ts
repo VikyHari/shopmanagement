@@ -7,7 +7,7 @@ export class ApiError extends Error {
 }
 
 /** One call to the API. Cookies carry the session; the header is the CSRF guard the server requires. */
-export async function api<T>(method: "GET" | "POST", path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
+export async function api<T>(method: "GET" | "POST" | "PATCH", path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
   const headers: Record<string, string> = { "X-Requested-With": "cipl" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
