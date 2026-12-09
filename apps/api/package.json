@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/server.ts",
+    "create-owners": "tsx src/create-owners.ts",
     "dev:demo": "tsx src/server-demo.ts",
     "backup": "tsx src/backup.ts backup",
     "backup:verify": "tsx src/backup.ts verify",

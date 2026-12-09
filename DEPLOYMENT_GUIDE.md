@@ -25,3 +25,6 @@ Restore refuses any backup that fails verification. A backup with an edited audi
 
 ### Automatic backups (set in the environment of the API)
 BACKUP_DIR (default data/backups), BACKUP_COPY_DIR (second copy on another drive or synced cloud folder, recommended), BACKUP_EVERY_HOURS (6), BACKUP_KEEP (30), AUTO_BACKUP=off to disable. Restore with npm run backup:restore.
+
+## Creating the three owner logins (once, on the real database)
+In a terminal in the project folder run: `npm run create-owners -w @cipl/api`. It asks each owner in turn (Vigneshwar, Lakshman, Elavarasan) for a username (Enter keeps the suggestion) and a password that only that owner types, hidden, twice, at least 10 characters. It refuses to run if any user already exists. The real database is data/cipl.db; the demo uses data/demo.db and its demo logins must never be used for real records. Then start the app with `npm run dev -w @cipl/api`.

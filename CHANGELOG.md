@@ -42,3 +42,6 @@
 
 ## 2026-12-09 - Reprint any bill (D-022)
 - POS: Today's bills list with Print/Reprint; prints are recorded and numbered by the server (original, then DUPLICATE COPY n), audited as sale.print / sale.reprint. Migration 0012 bill_print.
+
+## 2026-12-09 - Owner login setup
+- npm run create-owners asks each owner for a username and a hidden, confirmed password (min 10 characters); env-variable mode kept for scripted setup.
