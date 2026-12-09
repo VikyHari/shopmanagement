@@ -22,3 +22,6 @@ npm run backup:verify -- <file>     # integrity, foreign keys, audit hash chain,
 npm run backup:restore -- <file>    # stop the app first; verifies, keeps the old db as *.before-restore-<time>
 ```
 Restore refuses any backup that fails verification. A backup with an edited audit entry is reported with the entry number. Recommended: back up at every shift close and copy the file off the machine (another drive or cloud storage); do a restore drill monthly on a copy.
+
+### Automatic backups (set in the environment of the API)
+BACKUP_DIR (default data/backups), BACKUP_COPY_DIR (second copy on another drive or synced cloud folder, recommended), BACKUP_EVERY_HOURS (6), BACKUP_KEEP (30), AUTO_BACKUP=off to disable. Restore with npm run backup:restore.

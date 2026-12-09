@@ -36,3 +36,6 @@
 ## 2026-12-09 - POS sign-in and sign-out (D-020)
 - Taking orders needs a POS sign-in with the person's own password; Sign out of POS ends it. One person at a time; forced sign-out needs a reason. App logout/expiry also ends it. Every bill stores its POS sign-in (migration 0010).
 - Analysis > POS lists who was at the POS, when, how it ended, bills and sales.
+
+## 2026-12-09 - Automatic backups (D-021)
+- Server backs up every 6 h, verifies, keeps 30, optional second copy (BACKUP_COPY_DIR), AUTO_BACKUP=off to disable. Migration 0011 backup_run records each attempt; Analysis check "Automatic backups are running and verified".

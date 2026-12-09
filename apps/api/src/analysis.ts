@@ -1,3 +1,4 @@
+import { backupStatus } from "./autobackup.js";
 import { verifyChain } from "./audit.js";
 import { AppError, type Ctx, businessDay, businessDayRange } from "./core.js";
 import { posSessionReport } from "./possession.js";
@@ -164,8 +165,15 @@ export function analysis(ctx: Ctx, from: string, to: string) {
   ).n as number;
   const expiredCount = alerts.filter((a) => a.type === "expired").length;
   const expiringCount = alerts.filter((a) => a.type === "expiring").length;
+  const bk = backupStatus(ctx);
+  const backupProblem = !bk
+    ? { count: process.env.NODE_ENV === "production" ? 1 : 0, detail: "No backup has been recorded yet" }
+    : !bk.lastOk ? { count: 1, detail: `The latest backup attempt failed: ${bk.detail}` }
+    : Date.parse(ctx.now()) - Date.parse(bk.lastOkAt ?? bk.lastRunAt) > 26 * 3_600_000 ? { count: 1, detail: `The last good backup was at ${bk.lastOkAt}, more than 26 hours ago` }
+    : { count: 0, detail: "" };
   const flags: Flag[] = [
     flag("audit_chain", "Audit trail is unbroken", chain.ok ? 0 : 1, true, chain.ok ? "" : `Broken at entry ${chain.brokenAtSeq}: ${chain.reason}`),
+    flag("backups", "Automatic backups are running and verified", backupProblem.count, true, backupProblem.detail),
     flag("unbalanced_sales", "Every bill's payments add up", unbalanced, true, `${unbalanced} bill(s) whose payments do not match the total`),
     flag("stock_reconciles", "Stock ledger matches batch balances", ledgerMismatch, true, `${ledgerMismatch} item(s) where the ledger and the batches disagree`),
     flag("old_open_day", "Earlier day left open", openShift, true, "An earlier day's cash register is still open; it must be counted and closed"),
