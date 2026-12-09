@@ -42,6 +42,7 @@ describe("TC-CSH: shifts and the cash drawer", () => {
     closeShift(t.env.ctx, t.cash, sh.id, 100000 + 8000);
     expect(await code(() => openShift(t.env.ctx, t.cash, 0))).toBe("day_already_opened");
     expect(await code(() => sale(t, 1))).toBe("shift_required");
+    t.env.db.prepare("UPDATE session SET expires_at = '2099-01-01T00:00:00.000Z'").run(); // this test jumps days; keep the logins (and so the POS sign-in) alive
     // next business day: yesterday was closed, so a new day can open
     t.env.clock.t = Date.parse("2026-12-11T06:00:00.000Z");
     const next = openShift(t.env.ctx, t.cash, 108000);

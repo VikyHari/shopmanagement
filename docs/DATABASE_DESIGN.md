@@ -46,3 +46,6 @@ capital_entry (owner, kind, amount, cash/gpay/bank, reference, register for cash
 
 ## Migration 0009: storage type
 `product.storage_type` TEXT, CHECK in ('dry','chiller','freezer'), NULL = not set.
+
+## Migration 0010: pos_session
+pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_reason, force_note). One open row per user; rows are permanent (no delete, closed once). sale.pos_session_id links each bill to the sign-in.

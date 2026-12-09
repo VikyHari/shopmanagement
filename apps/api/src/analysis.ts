@@ -1,5 +1,6 @@
 import { verifyChain } from "./audit.js";
 import { AppError, type Ctx, businessDay, businessDayRange } from "./core.js";
+import { posSessionReport } from "./possession.js";
 import { stockAlerts } from "./inventory.js";
 import { expenseReport, itemSales, listPurchaseOrders, purchaseRegister, stockValuation, userActivity, wastageAndFreeIssues } from "./reports.js";
 import { supplierBalances } from "./supplierpay.js";
@@ -131,6 +132,10 @@ export function analysis(ctx: Ctx, from: string, to: string) {
     upiMatched += r.matchedPaise; upiUnsettled += r.unsettledPaise; upiMismatch += r.mismatches;
   }
 
+  // ---------------- who was at the POS ----------------
+  const posSessions = posSessionReport(ctx, start, end);
+  const billsWithoutSignIn = one("SELECT COUNT(*) n FROM sale WHERE business_day BETWEEN ? AND ? AND pos_session_id IS NULL", from, to).n as number;
+
   // ---------------- people ----------------
   const people = userActivity(ctx, from, to).users.map((u) => ({
     name: u.fullName, bills: u.bills, netSalesPaise: u.netSalesPaise, discountsGivenPaise: u.discountsGivenPaise, billsCancelled: u.billsCancelled,
@@ -189,7 +194,7 @@ export function analysis(ctx: Ctx, from: string, to: string) {
       topItems: items.slice(0, 10), slowItems: [...items].reverse().slice(0, 5),
       cancelled: { count: voided.n as number, paise: voided.t as number }, discounted: { count: discounted.n as number, paise: discounted.t as number },
     },
-    pos: { itemsOnCounter: catalog.length, notOffered, outOfStock, noSalesInPeriod: noSales, upi: { matchedPaise: upiMatched, unsettledPaise: upiUnsettled, mismatches: upiMismatch } },
+    pos: { sessions: posSessions, billsWithoutSignIn, itemsOnCounter: catalog.length, notOffered, outOfStock, noSalesInPeriod: noSales, upi: { matchedPaise: upiMatched, unsettledPaise: upiUnsettled, mismatches: upiMismatch } },
     inventory: {
       byStorage, unassigned, totalValuePaise: val.totalPaise, expiredPaise: val.expiredPaise, alerts: { low: lowIds.size, expired: expiredCount, expiring: expiringCount },
       movement, wastage: { totalCostPaise: waste.totalCostPaise, byType: waste.byType, byStorage: wasteByStorage }, openVariances: variancesOpen, deadStock,

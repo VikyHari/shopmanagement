@@ -39,6 +39,10 @@ const H = { "x-requested-with": "cipl" };
 export async function actor(env: Env, username: string): Promise<AuthUser> {
   const u = authenticate(env.ctx, await signIn(env, username));
   if (!u) throw new Error("auth failed");
+  // people who can take orders are signed in to the POS too, as they would be at the counter (pos-session tests do this by hand)
+  if (u.permissions.has("pos.sell") && !env.db.prepare("SELECT 1 FROM pos_session WHERE user_id = ? AND ended_at IS NULL").get(u.id)) {
+    env.db.prepare("INSERT INTO pos_session (id, user_id, app_session_id, started_at) VALUES (?,?,?,?)").run(`ps-${u.id}`, u.id, u.sessionId, env.ctx.now());
+  }
   return u;
 }
 

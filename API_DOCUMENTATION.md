@@ -103,3 +103,6 @@ Read-only. Returns period, sales, pos, inventory (byStorage dry/chiller/freezer/
 
 ## Product storageType
 POST /products accepts `storageType` ("dry" | "chiller" | "freezer"); PATCH accepts it too (null clears). GET /products and /stock return `storage_type` (null = not set).
+
+## POS sign-in
+GET /pos/session -> { current, mine }. POST /pos/session/start { password } (401 wrong password, 409 counter_busy). POST /pos/session/end { sessionId?, note? } (note of 5+ chars needed to sign out someone else). GET /pos/sessions?from&to (reports.business, reports.finance or audit.view). POST /sales returns 409 pos_not_signed_in without a POS sign-in.

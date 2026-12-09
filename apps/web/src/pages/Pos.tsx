@@ -10,6 +10,8 @@ interface ShiftNow { open?: false; shiftId?: string; shiftNo?: string }
 interface Pay { method: "cash" | "upi" | "card"; amount: string; reference: string }
 interface MyApproval { id: string; actionType: string; amountPaise: number | null; status: string; reason: string }
 interface Done { billNo: string; totalPaise: number }
+interface PosNow { current: { id: string; userId: string; userName: string; startedAt: string } | null; mine: boolean }
+const hhmm = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", timeStyle: "short" }).format(new Date(iso));
 interface Receipt {
   billNo: string; at: Date; seller: string;
   lines: { name: string; label: string | null; qty: number; unitPaise: number; totalPaise: number }[];
@@ -53,6 +55,7 @@ export default function Pos() {
   const catalog = useFetch<Item[]>("/pos/catalog", 20000);
   const shift = useFetch<ShiftNow>("/shifts/current", 20000);
   const mine = useFetch<MyApproval[]>("/approvals?scope=mine");
+  const posNow = useFetch<PosNow>("/pos/session", 15000);
   const billing = useFetch<{ current: Gst }>("/billing-config");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [search, setSearch] = useState("");
@@ -67,6 +70,9 @@ export default function Pos() {
   const [copies, setCopies] = useState(0);
   const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem("cipl.autoprint") === "1");
   const printNow = useRef(false);
+  const [pw, setPw] = useState("");
+  const [forceNote, setForceNote] = useState("");
+  const [signedOut, setSignedOut] = useState<string | null>(null);
   const [float, setFloat] = useState("");
   const saleKey = useRef(newKey()); // one key per ticket: a double tap or retry cannot ring it twice
 
@@ -99,6 +105,20 @@ export default function Pos() {
   const print = () => { setCopies((c) => c + 1); printNow.current = true; setReceipt((r) => (r ? { ...r } : r)); };
   const reset = () => { setCart({}); setPays([{ method: "cash", amount: "", reference: "" }]); setDiscText(""); setDiscApproval(null); setDiscReason(""); saleKey.current = newKey(); };
 
+  async function posSignIn() {
+    try {
+      await api("POST", "/pos/session/start", { password: pw });
+      setPw(""); setMsg(null); setSignedOut(null); await posNow.reload();
+    } catch (e) { setMsg({ kind: "bad", text: errText(e) }); }
+  }
+  async function posSignOut(sessionId?: string) {
+    try {
+      const r = await api<{ summary: { bills: number; netPaise: number } | null }>("POST", "/pos/session/end", sessionId ? { sessionId, note: forceNote } : {});
+      setForceNote(""); setReceipt(null); reset();
+      setSignedOut(sessionId ? "They have been signed out of the POS." : `Signed out of the POS. ${r.summary?.bills ?? 0} bill${r.summary?.bills === 1 ? "" : "s"}, ${rupees(r.summary?.netPaise ?? 0)} while you were signed in.`);
+      setMsg(null); await posNow.reload();
+    } catch (e) { setMsg({ kind: "bad", text: errText(e) }); }
+  }
   async function openShift() {
     const p = parseRupees(float || "0");
     if (p === null) return setMsg({ kind: "bad", text: "Enter the opening cash as rupees, e.g. 1000" });
@@ -138,7 +158,11 @@ export default function Pos() {
   const shiftOpen = shift.data && shift.data.open !== false;
   return (
     <>
-      <PageHeader title="POS" sub={shiftOpen ? `Day ${shift.data?.shiftNo?.replace("DAY-", "")} open` : "Day not started"} />
+      <PageHeader title="POS" sub={shiftOpen ? `Day ${shift.data?.shiftNo?.replace("DAY-", "")} open` : "Day not started"}>
+        {posNow.data?.mine && <button type="button" onClick={() => void posSignOut()}>Sign out of POS</button>}
+      </PageHeader>
+      {posNow.data?.mine && <p className="sub" role="status">Order taker: <b>{posNow.data.current!.userName}</b>, signed in at {hhmm(posNow.data.current!.startedAt)}. Every bill you ring is recorded against you.</p>}
+      {signedOut && <Notice kind="ok">{signedOut}</Notice>}
       <Loading error={catalog.error ?? shift.error} loading={catalog.loading} />
       {done && <Notice kind="ok">Bill {done.billNo} · {rupees(done.totalPaise)} recorded.</Notice>}
       {receipt && (
@@ -154,7 +178,25 @@ export default function Pos() {
         </div>
       )}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-      {!shiftOpen && shift.data && (
+      {posNow.data && !posNow.data.mine && (
+        <div className="card sec" aria-label="POS sign-in">
+          <h2>POS sign-in</h2>
+          {posNow.data.current ? (
+            <>
+              <p><span className="chip warn"><span aria-hidden="true">⚠</span> {posNow.data.current.userName} is signed in</span> since {hhmm(posNow.data.current.startedAt)}. They must sign out before you can take orders.</p>
+              <div className="row">
+                <Field label="Or sign them out (reason)"><input value={forceNote} onChange={(e) => setForceNote(e.target.value)} placeholder="e.g. left the counter" /></Field>
+                <button type="button" disabled={forceNote.trim().length < 5} onClick={() => void posSignOut(posNow.data!.current!.id)}>Sign {posNow.data.current.userName} out</button>
+              </div>
+            </>
+          ) : <p className="sub">Nobody is signed in to the POS. Sign in with your own password to take orders; the bills are recorded against you.</p>}
+          <form className="row" onSubmit={(e) => { e.preventDefault(); void posSignIn(); }}>
+            <Field label="Your password"><input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+            <button type="submit" className="btn-p" disabled={pw === "" || !!posNow.data.current}>Sign in to POS</button>
+          </form>
+        </div>
+      )}
+      {!shiftOpen && shift.data && posNow.data?.mine && (
         <div className="card" style={{ marginBottom: 14 }}>
           <h2>Open the till</h2>
           <p className="sub">Cash sales need the day to be started (opening cash entered once). UPI and card sales can be taken without it. There is one cash register per day.</p>
@@ -164,7 +206,7 @@ export default function Pos() {
           </div>
         </div>
       )}
-      <div className="pos">
+      {posNow.data?.mine && <div className="pos">
         <section aria-label="Items">
           <input type="search" placeholder="Search items" aria-label="Search items" value={search} onChange={(e) => setSearch(e.target.value)} className="search" />
           <div className="tiles">
@@ -236,7 +278,7 @@ export default function Pos() {
           <button className="btn-p big" type="button" disabled={!ready || busy} onClick={() => void charge()}>{busy ? "Saving…" : `Charge ${rupees(Math.max(payable, 0))}`}</button>
           {lines.length > 0 && <button type="button" onClick={reset} style={{ marginTop: 8 }}>Clear bill</button>}
         </aside>
-      </div>
+      </div>}
     </>
   );
 }

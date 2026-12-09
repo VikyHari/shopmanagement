@@ -4,7 +4,7 @@ import { z } from "zod";
 import { decideApproval, getApproval, requestApproval } from "./approvals.js";
 import { audit, verifyChain } from "./audit.js";
 import { type AuthUser, authenticate, createUser, deactivateUser, login, logout } from "./auth.js";
-import { AppError, type Ctx, defaultNow } from "./core.js";
+import { AppError, type Ctx, businessDayRange, defaultNow } from "./core.js";
 import type { Db } from "./db.js";
 import { createProduct, updateProduct, createRecipeVersion, currentPrice, getProduct, recipeCost, setPrice } from "./catalog.js";
 import { withIdempotency } from "./idempotency.js";
@@ -19,6 +19,7 @@ import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, exp
 import { dashboard, listApprovals, posCatalog } from "./views.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, voidSale } from "./sales.js";
+import { currentPosSession, endPosSession, posSessionReport, startPosSession } from "./possession.js";
 import { applyVarianceAdjustment, listVariances, progressVariance, recordCount, requestVarianceAdjustment, startCount } from "./stockcount.js";
 import {
   approvePurchaseOrder, createPurchaseOrder, createSupplier, poProgress, poStatus, receiveGoods, recordSupplierInvoice,
@@ -299,6 +300,24 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   });
 
   // ---- point of sale ----
+  app.get("/pos/session", { preHandler: need("pos.sell") }, async (req) => {
+    const cur = currentPosSession(ctx);
+    return { current: cur, mine: cur !== null && cur.userId === me(req).id };
+  });
+  app.post("/pos/session/start", { preHandler: need("pos.sell") }, async (req) => {
+    const b = z.object({ password: z.string().min(1) }).parse(req.body);
+    return startPosSession(ctx, me(req), b.password);
+  });
+  app.post("/pos/session/end", { preHandler: need("pos.sell") }, async (req) => {
+    const b = z.object({ sessionId: z.string().optional(), note: z.string().optional() }).parse(req.body ?? {});
+    return { summary: endPosSession(ctx, me(req), b) };
+  });
+  app.get("/pos/sessions", async (req) => {
+    const u = me(req);
+    if (!u.permissions.has("reports.business") && !u.permissions.has("reports.finance") && !u.permissions.has("audit.view")) throw new AppError("forbidden", 403, "You do not have permission for this");
+    const q = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(req.query);
+    return posSessionReport(ctx, businessDayRange(q.from).start, businessDayRange(q.to).end);
+  });
   app.post("/sales", { preHandler: need("pos.sell") }, async (req, reply) => {
     const b = z.object({
       lines: z.array(z.object({ productId: z.string(), qtyMilli: z.number().int().positive() })),

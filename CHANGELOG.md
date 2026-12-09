@@ -32,3 +32,7 @@
 ## 2026-12-08 - Printable bill at the POS
 - After each sale the bill is shown on the POS with a Print bill button (80 mm till-roll layout; only the bill prints). Optional "Print automatically after each bill". Reprints are marked DUPLICATE COPY n.
 - Responsive layout pass: phone menu, scrollable filters and tabs, tables scroll inside their card.
+
+## 2026-12-09 - POS sign-in and sign-out (D-020)
+- Taking orders needs a POS sign-in with the person's own password; Sign out of POS ends it. One person at a time; forced sign-out needs a reason. App logout/expiry also ends it. Every bill stores its POS sign-in (migration 0010).
+- Analysis > POS lists who was at the POS, when, how it ended, bills and sales.

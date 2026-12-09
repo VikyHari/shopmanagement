@@ -18,7 +18,7 @@ interface Data {
     topItems: { name: string; line: string; qtyMilli: number; revenueGrossPaise: number; marginPaise: number }[]; slowItems: { name: string; revenueGrossPaise: number }[];
     cancelled: { count: number; paise: number }; discounted: { count: number; paise: number };
   };
-  pos: { itemsOnCounter: number; notOffered: { name: string; reason: string }[]; outOfStock: string[]; noSalesInPeriod: string[]; upi: { matchedPaise: number; unsettledPaise: number; mismatches: number } };
+  pos: { sessions: { id: string; person: string; startedAt: string; endedAt: string | null; endReason: string | null; forceNote: string | null; endedBy: string | null; bills: number; netPaise: number }[]; billsWithoutSignIn: number; itemsOnCounter: number; notOffered: { name: string; reason: string }[]; outOfStock: string[]; noSalesInPeriod: string[]; upi: { matchedPaise: number; unsettledPaise: number; mismatches: number } };
   inventory: {
     byStorage: Store[]; unassigned: string[]; totalValuePaise: number; expiredPaise: number; alerts: { low: number; expired: number; expiring: number };
     movement: { type: string; movements: number; costPaise: number }[]; wastage: { totalCostPaise: number; byType: Record<string, { lines: number; costPaise: number }>; byStorage: { storage: string; costPaise: number }[] };
@@ -39,6 +39,7 @@ type Tab = (typeof TABS)[number];
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const pct = (a: number, b: number) => (b === 0 ? "—" : `${Math.round((a / b) * 100)}%`);
 const change = (now: number, before: number) => (before === 0 ? (now === 0 ? "no change" : "no earlier sales to compare") : `${now >= before ? "▲" : "▼"} ${Math.abs(Math.round(((now - before) / before) * 100))}% vs earlier period`);
+const stamp = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
 const label = (s: string) => s.replaceAll("_", " ");
 const SEV: Record<Flag["severity"], [string, string, string]> = { ok: ["ok", "✓", "OK"], warn: ["warn", "⚠", "Check"], bad: ["bad", "✕", "Problem"] };
 
@@ -183,6 +184,12 @@ function Pos({ d }: { d: Data }) {
         <KpiCard label="Menu items it cannot sell" value={d.pos.notOffered.length} note="no price or recipe" />
         <KpiCard label="UPI matched / unsettled" value={`${rupees(d.pos.upi.matchedPaise)} / ${rupees(d.pos.upi.unsettledPaise)}`} note={`${d.pos.upi.mismatches} mismatch(es)`} />
       </section>
+      <Card title="Who was at the POS (order takers)">
+        <Tbl head={["Person", "Signed in", "Signed out", "How it ended", "Bills", "Sales"]} num={[4, 5]}
+          rows={d.pos.sessions.map((x) => [x.person, stamp(x.startedAt), x.endedAt ? stamp(x.endedAt) : <span key={x.id} className="chip warn"><span aria-hidden="true">●</span> Still signed in</span>,
+            x.endReason === "forced" ? `Signed out by ${x.endedBy}: ${x.forceNote ?? ""}` : x.endReason === "app_logout" ? "Logged out of the app" : x.endReason === "expired" ? "Login expired" : x.endReason === "signed_out" ? "Signed out" : "", x.bills, rupees(x.netPaise)])} />
+        {d.pos.billsWithoutSignIn > 0 && <p className="sub">{d.pos.billsWithoutSignIn} bill(s) in this period were rung before POS sign-in existed, so they are tied to the seller only.</p>}
+      </Card>
       <Card title="Out of stock at the counter"><List items={d.pos.outOfStock} empty="Nothing is out of stock." /></Card>
       <Card title="On the menu but the counter cannot sell"><Tbl head={["Item", "Why"]} rows={d.pos.notOffered.map((n) => [n.name, n.reason])} /></Card>
       <Card title="Sales by hour (when the counter is busy)">{d.sales.byHour.length === 0 ? <p className="sub">No sales.</p> : <ColumnBars label="Bills by hour" data={d.sales.byHour.map((h) => ({ label: h.hour.slice(0, 2), value: h.bills }))} format={(v) => `${v} bills`} />}</Card>

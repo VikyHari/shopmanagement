@@ -33,6 +33,7 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
     const key = `${method} ${path.split("?")[0]}`;
     if (key in overrides) return reply(200, overrides[key]);
     if (key === "GET /me") return user ? reply(200, { id: "u1", username: "x", fullName: "Test User", roles: ["managing_partner"], permissions: user.permissions }) : reply(401, { code: "unauthenticated", message: "Sign in required" });
+    if (key === "GET /pos/session") return reply(200, { current: { id: "p1", userId: "u1", userName: "Test User", startedAt: "2026-12-10T04:00:00.000Z" }, mine: true });
     if (key === "GET /analysis") return reply(200, ANALYSIS);
     if (key === "GET /dashboard") return reply(200, DASH);
     if (key === "GET /pos/catalog") return reply(200, CATALOG);
@@ -72,7 +73,7 @@ const TOT = { bills: 0, grossPaise: 0, discountPaise: 0, netPaise: 0, taxPaise: 
 const ANALYSIS = {
   period: { from: "2026-12-01", to: "2026-12-07", days: 7, previousFrom: "2026-11-24", previousTo: "2026-11-30", generatedAt: "2026-12-08T00:00:00Z" },
   sales: { totals: TOT, previous: TOT, byDay: [], byHour: [], byWeekday: [], byPayment: [], bySeller: [], byCategory: [], topItems: [], slowItems: [], cancelled: { count: 0, paise: 0 }, discounted: { count: 0, paise: 0 } },
-  pos: { itemsOnCounter: 0, notOffered: [], outOfStock: [], noSalesInPeriod: [], upi: { matchedPaise: 0, unsettledPaise: 0, mismatches: 0 } },
+  pos: { sessions: [], billsWithoutSignIn: 0, itemsOnCounter: 0, notOffered: [], outOfStock: [], noSalesInPeriod: [], upi: { matchedPaise: 0, unsettledPaise: 0, mismatches: 0 } },
   inventory: { byStorage: ["dry", "chiller", "freezer", "unset"].map((storage) => ({ storage, items: 0, itemsWithStock: 0, valuePaise: 0, expiredPaise: 0, lowStock: 0, outOfStock: [] })), unassigned: [], totalValuePaise: 0, expiredPaise: 0, alerts: { low: 0, expired: 0, expiring: 0 }, movement: [], wastage: { totalCostPaise: 0, byType: {}, byStorage: [] }, openVariances: [], deadStock: [] },
   purchasing: { receivedPaise: 0, notInvoiced: 0, invoiceDifferences: 0, bySupplier: [], payments: [], openOrders: 0, ordersAwaitingApproval: 0, totalOutstandingPaise: 0 },
   money: { cashDays: [], totalCashVariancePaise: 0, expenses: { totalPaise: 0, byCategory: {}, byPaidVia: {} }, supplierPaymentsPaise: 0, owners: { capitalInPaise: 0, loansInPaise: 0, loansRepaidPaise: 0, withdrawalsPaise: 0, distributionsPaise: 0, reserveHeldPaise: 0 } },
@@ -230,6 +231,54 @@ describe("POS with GST and counted items", () => {
     await user.click(screen.getByRole("button", { name: /Charge ₹105/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/sales")).toBe(true));
     expect(calls.find((c) => c.method === "POST" && c.path === "/sales")!.body).toMatchObject({ lines: [{ productId: "n1", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 10500 }] });
+  });
+});
+
+describe("POS sign-in and sign-out", () => {
+  const CAT = [{ id: "n1", sku: "N", name: "Chicken Nuggets", category: "chicken", line: "prepared", pricePaise: 5000, availableMilli: 10000, unitMilli: 4000, unitLabel: "4 pcs" }];
+  it("keeps the till locked until the person signs in with their password", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, {
+      "GET /shifts/current": { shiftId: "sh1", shiftNo: "DAY-2026-12-10", status: "open" }, "GET /pos/catalog": CAT,
+      "GET /pos/session": { current: null, mine: false }, "POST /pos/session/start": { id: "p1" },
+    });
+    renderAt("/pos");
+    expect(await screen.findByLabelText("POS sign-in")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add Chicken Nuggets" })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Your password"), "my-own-password");
+    await user.click(screen.getByRole("button", { name: "Sign in to POS" }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/pos/session/start")).toBe(true));
+    expect(calls.find((c) => c.path === "/pos/session/start")!.body).toEqual({ password: "my-own-password" });
+  });
+
+  it("shows who is at the POS and blocks a second person, who can only sign them out with a reason", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, {
+      "GET /shifts/current": { shiftId: "sh1", shiftNo: "DAY-2026-12-10", status: "open" }, "GET /pos/catalog": CAT,
+      "GET /pos/session": { current: { id: "p9", userId: "u9", userName: "Lakshman", startedAt: "2026-12-10T04:00:00.000Z" }, mine: false },
+      "POST /pos/session/end": { summary: null },
+    });
+    renderAt("/pos");
+    expect(await screen.findByText(/Lakshman is signed in/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in to POS" })).toBeDisabled();
+    const out = screen.getByRole("button", { name: /Sign Lakshman out/ });
+    expect(out).toBeDisabled();
+    await user.type(screen.getByLabelText(/Or sign them out/), "left the counter");
+    await user.click(out);
+    await waitFor(() => expect(calls.some((c) => c.path === "/pos/session/end")).toBe(true));
+    expect(calls.find((c) => c.path === "/pos/session/end")!.body).toEqual({ sessionId: "p9", note: "left the counter" });
+  });
+
+  it("shows the order taker and signs out with a summary", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, {
+      "GET /shifts/current": { shiftId: "sh1", shiftNo: "DAY-2026-12-10", status: "open" }, "GET /pos/catalog": CAT,
+      "POST /pos/session/end": { summary: { bills: 3, netPaise: 21000 } },
+    });
+    renderAt("/pos");
+    expect(await screen.findByText(/Order taker:/)).toHaveTextContent("Test User");
+    await user.click(screen.getByRole("button", { name: "Sign out of POS" }));
+    expect(await screen.findByText(/3 bills, ₹210/)).toBeInTheDocument();
   });
 });
 

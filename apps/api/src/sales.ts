@@ -1,3 +1,4 @@
+import { openSessionFor } from "./possession.js";
 import { getApproval } from "./approvals.js";
 import { audit } from "./audit.js";
 import type { AuthUser } from "./auth.js";
@@ -41,6 +42,8 @@ const need = (u: AuthUser, p: string) => {
  */
 export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
   need(actor, "pos.sell");
+  const posSessionId = openSessionFor(ctx, actor.id);
+  if (!posSessionId) throw new AppError("pos_not_signed_in", 409, "Sign in to the POS before taking orders, so the bill is tied to you");
   if (s.lines.length === 0) throw new AppError("bad_sale", 400, "A sale needs at least one item");
   if (s.payments.length === 0) throw new AppError("bad_sale", 400, "A sale needs at least one payment");
   const seen = new Set<string>();
@@ -104,8 +107,8 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
       const n = (ctx.db.prepare("SELECT COUNT(*) c FROM sale").get() as { c: number }).c + 1;
       const billNo = `BILL-${String(n).padStart(6, "0")}`;
       ctx.db
-        .prepare("INSERT INTO sale (id, bill_no, business_day, subtotal_paise, discount_paise, total_paise, discount_approval_id, sold_by, sold_at, shift_id, tax_mode, tax_rate_bp, tax_paise) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
-        .run(id, billNo, businessDay(ctx.now()), subtotal, discount, subtotal - discount, s.discountApprovalId ?? null, actor.id, ctx.now(), shiftId, gst.gstMode, gst.gstRateBp, taxPaise);
+        .prepare("INSERT INTO sale (id, bill_no, business_day, subtotal_paise, discount_paise, total_paise, discount_approval_id, sold_by, sold_at, shift_id, tax_mode, tax_rate_bp, tax_paise, pos_session_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(id, billNo, businessDay(ctx.now()), subtotal, discount, subtotal - discount, s.discountApprovalId ?? null, actor.id, ctx.now(), shiftId, gst.gstMode, gst.gstRateBp, taxPaise, posSessionId);
       let cogsTotal = 0;
       for (const l of priced) {
         const lineId = newId();

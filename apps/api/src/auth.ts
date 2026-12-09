@@ -134,7 +134,14 @@ export function authenticate(ctx: Ctx, token: string | undefined): AuthUser | nu
 }
 
 export function logout(ctx: Ctx, user: AuthUser): void {
-  ctx.db.prepare("UPDATE session SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(ctx.now(), user.sessionId);
+  const now = ctx.now();
+  // logging out of the app also signs the person out of the POS
+  const open = ctx.db.prepare("SELECT id FROM pos_session WHERE user_id = ? AND ended_at IS NULL").all(user.id) as { id: string }[];
+  for (const o of open) {
+    ctx.db.prepare("UPDATE pos_session SET ended_at = ?, ended_by = ?, end_reason = 'app_logout' WHERE id = ?").run(now, user.id, o.id);
+    audit(ctx, { userId: user.id, action: "pos.session.end", entityType: "pos_session", entityId: o.id, newValue: { reason: "app_logout" } });
+  }
+  ctx.db.prepare("UPDATE session SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(now, user.sessionId);
 }
 
 export function deactivateUser(ctx: Ctx, actor: AuthUser, userId: string, reason: string): void {
