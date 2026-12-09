@@ -3,6 +3,7 @@ import { api, newKey, parseRupees, useFetch } from "../api";
 import { useAuth } from "../auth";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 import { rupees } from "../format";
+import { businessDayNow } from "./Finance";
 
 interface Item { id: string; sku: string; name: string; category: string; line: string; pricePaise: number; availableMilli: number; unitMilli?: number; unitLabel?: string | null }
 interface Gst { gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number }
@@ -10,10 +11,11 @@ interface ShiftNow { open?: false; shiftId?: string; shiftNo?: string }
 interface Pay { method: "cash" | "upi" | "card"; amount: string; reference: string }
 interface MyApproval { id: string; actionType: string; amountPaise: number | null; status: string; reason: string }
 interface Done { billNo: string; totalPaise: number }
+interface BillRow { id: string; billNo: string; soldAt: string; seller: string; payablePaise: number; status: string; prints: number }
 interface PosNow { current: { id: string; userId: string; userName: string; startedAt: string } | null; mine: boolean }
 const hhmm = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", timeStyle: "short" }).format(new Date(iso));
 interface Receipt {
-  billNo: string; at: Date; seller: string;
+  saleId: string; copyNo: number | null; status?: string; billNo: string; at: Date; seller: string;
   lines: { name: string; label: string | null; qty: number; unitPaise: number; totalPaise: number }[];
   subtotalPaise: number; discountPaise: number; taxPaise: number; gstMode: Gst["gstMode"]; gstRateBp: number; payablePaise: number;
   payments: { method: string; amountPaise: number; reference?: string }[];
@@ -21,11 +23,13 @@ interface Receipt {
 const istStamp = (d: Date) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(d);
 
 /** 80 mm till-roll bill. Only this block prints (see .receipt in app.css). Reprints are marked so a copy is never mistaken for the original. */
-function ReceiptView({ r, copy }: { r: Receipt; copy: number }) {
+function ReceiptView({ r }: { r: Receipt }) {
+  const copy = r.copyNo ?? 0;
   return (
     <div className="receipt" aria-label={`Bill ${r.billNo}`}>
       <div className="r-c"><b>CIPL Outlet</b></div>
       {copy > 0 && <div className="r-c"><b>*** DUPLICATE COPY {copy} ***</b></div>}
+      {r.status === "voided" && <div className="r-c"><b>*** CANCELLED BILL ***</b></div>}
       <div className="r-c">Bill {r.billNo}</div>
       <div className="r-c">{istStamp(r.at)}</div>
       <div className="r-c">Served by {r.seller}</div>
@@ -67,7 +71,7 @@ export default function Pos() {
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const [copies, setCopies] = useState(0);
+  const bills = useFetch<BillRow[]>("/sales?day=" + businessDayNow(), 30000);
   const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem("cipl.autoprint") === "1");
   const printNow = useRef(false);
   const [pw, setPw] = useState("");
@@ -102,7 +106,17 @@ export default function Pos() {
       window.addEventListener("afterprint", () => document.body.classList.remove("printing-bill"), { once: true });
       window.print();
     } }, [receipt]);
-  const print = () => { setCopies((c) => c + 1); printNow.current = true; setReceipt((r) => (r ? { ...r } : r)); };
+  /** Print (or reprint) a bill. The server records the print and numbers it: the first is the original, later ones are DUPLICATE copies. */
+  async function printBill(saleId: string) {
+    try {
+      const x = await api<{ copyNo: number; billNo: string; soldAt: string; seller: string; status: string; lines: { name: string; qty: number; unitPaise: number; totalPaise: number }[];
+        subtotalPaise: number; discountPaise: number; taxPaise: number; gstMode: Gst["gstMode"]; gstRateBp: number; payablePaise: number; payments: Receipt["payments"] }>("POST", `/sales/${saleId}/print`, {});
+      printNow.current = true;
+      setReceipt({ saleId, copyNo: x.copyNo, status: x.status, billNo: x.billNo, at: new Date(x.soldAt), seller: x.seller, lines: x.lines.map((l) => ({ ...l, label: null })),
+        subtotalPaise: x.subtotalPaise, discountPaise: x.discountPaise, taxPaise: x.taxPaise, gstMode: x.gstMode, gstRateBp: x.gstRateBp, payablePaise: x.payablePaise, payments: x.payments });
+      void bills.reload();
+    } catch (e) { setMsg({ kind: "bad", text: errText(e) }); }
+  }
   const reset = () => { setCart({}); setPays([{ method: "cash", amount: "", reference: "" }]); setDiscText(""); setDiscApproval(null); setDiscReason(""); saleKey.current = newKey(); };
 
   async function posSignIn() {
@@ -139,16 +153,16 @@ export default function Pos() {
         payments: pays.filter((p) => (parseRupees(p.amount) ?? 0) > 0).map((p) => ({ method: p.method, amountPaise: parseRupees(p.amount)!, reference: p.reference || undefined })),
         ...(discount > 0 ? { discountPaise: discount, discountApprovalId: discApproval! } : {}),
       };
-      const r = await api<Done & { totalPaise: number; subtotalPaise?: number; discountPaise?: number; taxPaise?: number; payablePaise?: number }>("POST", "/sales", body, saleKey.current);
+      const r = await api<Done & { id: string; totalPaise: number; subtotalPaise?: number; discountPaise?: number; taxPaise?: number; payablePaise?: number }>("POST", "/sales", body, saleKey.current);
       setDone({ billNo: r.billNo, totalPaise: r.payablePaise ?? r.totalPaise });
       setReceipt({
-        billNo: r.billNo, at: new Date(), seller: me?.fullName ?? "",
+        saleId: r.id, copyNo: null, billNo: r.billNo, at: new Date(), seller: me?.fullName ?? "",
         lines: lines.map((l) => ({ name: l.item.name, label: l.item.unitLabel ?? null, qty: l.qty, unitPaise: l.item.pricePaise, totalPaise: l.item.pricePaise * l.qty })),
         subtotalPaise: r.subtotalPaise ?? subtotal, discountPaise: r.discountPaise ?? discount, taxPaise: r.taxPaise ?? tax, gstMode: gst.gstMode, gstRateBp: gst.gstRateBp, payablePaise: r.payablePaise ?? r.totalPaise,
         payments: body.payments,
       });
-      setCopies(0);
-      if (autoPrint) { printNow.current = true; }
+      void bills.reload();
+      if (autoPrint) void printBill(r.id);
       setMsg(null); reset(); await catalog.reload(); await shift.reload();
     } catch (e) { setMsg({ kind: "bad", text: errText(e) }); } finally { setBusy(false); }
   }
@@ -168,13 +182,13 @@ export default function Pos() {
       {receipt && (
         <div className="card sec no-print-receipt" aria-label="Last bill">
           <h2>Last bill</h2>
-          <div className="receipt-wrap"><ReceiptView r={receipt} copy={copies} /></div>
+          <div className="receipt-wrap"><ReceiptView r={receipt} /></div>
           <div className="row">
-            <button type="button" className="btn-p" onClick={print}>Print bill</button>
+            <button type="button" className="btn-p" onClick={() => void printBill(receipt.saleId)}>{receipt.copyNo === null ? "Print bill" : "Print another copy"}</button>
             <button type="button" onClick={() => setReceipt(null)}>Done</button>
             <label className="inline"><input type="checkbox" checked={autoPrint} onChange={(e) => { setAutoPrint(e.target.checked); localStorage.setItem("cipl.autoprint", e.target.checked ? "1" : "0"); }} /> Print automatically after each bill</label>
           </div>
-          {copies > 0 && <p className="sub">Printed {copies} time{copies > 1 ? "s" : ""}. Copies after the first are marked DUPLICATE.</p>}
+          {receipt.copyNo !== null && <p className="sub">{receipt.copyNo === 0 ? "Original printed and recorded." : `Duplicate copy ${receipt.copyNo} printed and recorded.`} Every print is recorded against you.</p>}
         </div>
       )}
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
@@ -279,6 +293,23 @@ export default function Pos() {
           {lines.length > 0 && <button type="button" onClick={reset} style={{ marginTop: 8 }}>Clear bill</button>}
         </aside>
       </div>}
+      {posNow.data?.mine && (
+        <details className="card sec" aria-label="Today's bills">
+          <summary>Today's bills ({bills.data?.length ?? 0}): find a bill to print again</summary>
+          <div className="scroll"><table>
+            <thead><tr><th>Bill</th><th>Time</th><th>Taken by</th><th className="n">Total</th><th>Status</th><th className="n">Prints</th><th /></tr></thead>
+            <tbody>{(bills.data ?? []).map((b) => (
+              <tr key={b.id}>
+                <td>{b.billNo}</td><td>{hhmm(b.soldAt)}</td><td>{b.seller}</td><td className="n">{rupees(b.payablePaise)}</td>
+                <td>{b.status === "voided" ? <span className="chip bad"><span aria-hidden="true">✕</span> Cancelled</span> : <span className="chip ok"><span aria-hidden="true">✓</span> Paid</span>}</td>
+                <td className="n">{b.prints}</td>
+                <td><button type="button" onClick={() => void printBill(b.id)} aria-label={`Reprint ${b.billNo}`}>{b.prints === 0 ? "Print" : "Reprint"}</button></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+          {bills.data && bills.data.length === 0 && <p className="sub">No bills yet today.</p>}
+        </details>
+      )}
     </>
   );
 }

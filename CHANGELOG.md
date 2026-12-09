@@ -39,3 +39,6 @@
 
 ## 2026-12-09 - Automatic backups (D-021)
 - Server backs up every 6 h, verifies, keeps 30, optional second copy (BACKUP_COPY_DIR), AUTO_BACKUP=off to disable. Migration 0011 backup_run records each attempt; Analysis check "Automatic backups are running and verified".
+
+## 2026-12-09 - Reprint any bill (D-022)
+- POS: Today's bills list with Print/Reprint; prints are recorded and numbered by the server (original, then DUPLICATE COPY n), audited as sale.print / sale.reprint. Migration 0012 bill_print.

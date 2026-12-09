@@ -106,3 +106,6 @@ POST /products accepts `storageType` ("dry" | "chiller" | "freezer"); PATCH acce
 
 ## POS sign-in
 GET /pos/session -> { current, mine }. POST /pos/session/start { password } (401 wrong password, 409 counter_busy). POST /pos/session/end { sessionId?, note? } (note of 5+ chars needed to sign out someone else). GET /pos/sessions?from&to (reports.business, reports.finance or audit.view). POST /sales returns 409 pos_not_signed_in without a POS sign-in.
+
+## Bills and printing
+GET /sales?day=YYYY-MM-DD (pos.sell) lists the day's bills. POST /sales/:id/print records a print and returns the bill to print with copyNo (0 = original).

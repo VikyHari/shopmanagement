@@ -33,6 +33,11 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
     const key = `${method} ${path.split("?")[0]}`;
     if (key in overrides) return reply(200, overrides[key]);
     if (key === "GET /me") return user ? reply(200, { id: "u1", username: "x", fullName: "Test User", roles: ["managing_partner"], permissions: user.permissions }) : reply(401, { code: "unauthenticated", message: "Sign in required" });
+    if (method === "POST" && /^\/sales\/[^/]+\/print$/.test(path)) {
+      return reply(200, { saleId: "s1", copyNo: printCount++, billNo: "B-000007", soldAt: "2026-12-10T06:00:00.000Z", seller: "Test User", status: "completed",
+        lines: [{ name: "Chicken Nuggets", qty: 1, unitPaise: 5000, totalPaise: 5000 }], subtotalPaise: 5000, discountPaise: 0, taxPaise: 0, gstMode: "none", gstRateBp: 0, payablePaise: 5000, payments: [{ method: "cash", amountPaise: 5000 }] });
+    }
+    if (key === "GET /sales") return reply(200, [{ id: "s1", billNo: "B-000007", soldAt: "2026-12-10T06:00:00.000Z", seller: "Test User", totalPaise: 5000, payablePaise: 5000, status: "completed", prints: 0 }]);
     if (key === "GET /pos/session") return reply(200, { current: { id: "p1", userId: "u1", userName: "Test User", startedAt: "2026-12-10T04:00:00.000Z" }, mine: true });
     if (key === "GET /analysis") return reply(200, ANALYSIS);
     if (key === "GET /dashboard") return reply(200, DASH);
@@ -69,6 +74,7 @@ describe("sign in and access", () => {
   });
 });
 
+let printCount = 0;
 const TOT = { bills: 0, grossPaise: 0, discountPaise: 0, netPaise: 0, taxPaise: 0, cogsPaise: 0, marginPaise: 0, avgBillPaise: 0, itemsPerBill: 0 };
 const ANALYSIS = {
   period: { from: "2026-12-01", to: "2026-12-07", days: 7, previousFrom: "2026-11-24", previousTo: "2026-11-30", generatedAt: "2026-12-08T00:00:00Z" },
@@ -285,6 +291,7 @@ describe("POS sign-in and sign-out", () => {
 describe("printing the bill", () => {
   it("shows the bill after a sale, prints it, and marks a reprint as a duplicate", async () => {
     const user = userEvent.setup();
+    printCount = 0;
     const print = vi.fn();
     vi.stubGlobal("print", print);
     mockApi({ permissions: CASHIER }, {
@@ -303,8 +310,16 @@ describe("printing the bill", () => {
     expect(bill).toHaveTextContent("TOTAL");
     expect(bill).not.toHaveTextContent("DUPLICATE");
     await user.click(screen.getByRole("button", { name: "Print bill" }));
-    expect(print).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("Bill B-000007")).not.toHaveTextContent("DUPLICATE");
+    expect(calls.some((c) => c.method === "POST" && c.path === "/sales/s1/print")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Print another copy" }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(2));
     expect(await screen.findByLabelText("Bill B-000007")).toHaveTextContent("DUPLICATE COPY 1");
+    // any of today's bills can be printed again from the list
+    await user.click(screen.getByText(/Today's bills/));
+    await user.click(screen.getByRole("button", { name: "Reprint B-000007" }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(3));
   });
 });
 

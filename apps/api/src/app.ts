@@ -18,7 +18,7 @@ import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement
 import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, expenseReport, wastageAndFreeIssues, discountsAndCancellations, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
 import { dashboard, listApprovals, posCatalog } from "./views.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
-import { createSale, dailySales, getSale, voidSale } from "./sales.js";
+import { createSale, dailySales, getSale, listBills, recordBillPrint, voidSale } from "./sales.js";
 import { currentPosSession, endPosSession, posSessionReport, startPosSession } from "./possession.js";
 import { applyVarianceAdjustment, listVariances, progressVariance, recordCount, requestVarianceAdjustment, startCount } from "./stockcount.js";
 import {
@@ -328,6 +328,11 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const out = withIdempotency(ctx, `sale.create:${user.id}`, idemKey(req), b, () => ({ status: 201, body: createSale(ctx, user, b) }));
     return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
   });
+  app.get("/sales", { preHandler: need("pos.sell") }, async (req) => {
+    const q = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(req.query);
+    return listBills(ctx, q.day);
+  });
+  app.post("/sales/:id/print", { preHandler: need("pos.sell") }, async (req) => recordBillPrint(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id));
   app.get("/sales/:id", async (req) => {
     const u = me(req);
     if (!u.permissions.has("pos.sell") && !u.permissions.has("reports.business")) throw new AppError("forbidden", 403, "You do not have permission for this");

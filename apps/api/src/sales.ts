@@ -212,3 +212,36 @@ export function dailySales(ctx: Ctx, date: string): DailySales {
     .all(date) as { seller: string; bills: number; net: number; disc: number }[]).map((r) => ({ seller: r.seller, bills: r.bills, netPaise: r.net, discountPaise: r.disc }));
   return { date, billCount: ok.n, grossPaise: ok.g, discountPaise: ok.d, netPaise: ok.t, taxPaise: ok.x, cogsPaise: cogs, marginPaise: ok.t - cogs, byMethod, voidedCount: voided.n, voidedPaise: voided.t, bySeller };
 }
+
+export interface BillRow { id: string; billNo: string; soldAt: string; seller: string; totalPaise: number; payablePaise: number; status: string; prints: number }
+
+/** Bills for one business day, newest first, for finding one to reprint. */
+export function listBills(ctx: Ctx, day: string): BillRow[] {
+  return (ctx.db.prepare(
+    `SELECT s.id, s.bill_no billNo, s.sold_at soldAt, u.full_name seller, s.total_paise totalPaise,
+            CASE WHEN s.tax_mode = 'exclusive' THEN s.total_paise + s.tax_paise ELSE s.total_paise END payablePaise, s.status,
+            (SELECT COUNT(*) FROM bill_print p WHERE p.sale_id = s.id) prints
+     FROM v_sale_status s JOIN user u ON u.id = s.sold_by WHERE s.business_day = ? ORDER BY s.sold_at DESC`).all(day)) as BillRow[];
+}
+
+/** Record one print of a bill and return what to print. Copy 0 is the original; every later print is a numbered duplicate. */
+export function recordBillPrint(ctx: Ctx, actor: AuthUser, saleId: string) {
+  need(actor, "pos.sell");
+  const sale = getSale(ctx, saleId) as Record<string, unknown> & { lines: { name: string; qty_milli: number; unit_price_paise: number; line_total_paise: number }[]; payments: { method: string; amount_paise: number; reference: string | null }[] };
+  const seller = (ctx.db.prepare("SELECT full_name n FROM user WHERE id = ?").get(sale.sold_by as string) as { n: string }).n;
+  let copyNo = 0;
+  ctx.db.transaction(() => {
+    copyNo = (ctx.db.prepare("SELECT COUNT(*) c FROM bill_print WHERE sale_id = ?").get(saleId) as { c: number }).c;
+    ctx.db.prepare("INSERT INTO bill_print (id, sale_id, copy_no, printed_by, printed_at) VALUES (?,?,?,?,?)").run(newId(), saleId, copyNo, actor.id, ctx.now());
+    audit(ctx, { userId: actor.id, action: copyNo === 0 ? "sale.print" : "sale.reprint", entityType: "sale", entityId: saleId, newValue: { billNo: sale.bill_no, copyNo }, relatedTxnId: saleId });
+  })();
+  const tax = (sale.tax_paise as number) ?? 0;
+  const mode = sale.tax_mode as "none" | "inclusive" | "exclusive";
+  return {
+    saleId, copyNo, billNo: sale.bill_no as string, soldAt: sale.sold_at as string, seller, status: sale.status as string,
+    lines: sale.lines.map((l) => ({ name: l.name, qty: l.qty_milli / 1000, unitPaise: l.unit_price_paise, totalPaise: l.line_total_paise })),
+    subtotalPaise: sale.subtotal_paise as number, discountPaise: sale.discount_paise as number, taxPaise: tax, gstMode: mode, gstRateBp: sale.tax_rate_bp as number,
+    payablePaise: mode === "exclusive" ? (sale.total_paise as number) + tax : (sale.total_paise as number),
+    payments: sale.payments.map((p) => ({ method: p.method, amountPaise: p.amount_paise, reference: p.reference ?? undefined })),
+  };
+}
