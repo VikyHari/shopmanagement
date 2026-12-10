@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, newKey, useFetch } from "../api";
 import { useAuth } from "../auth";
 import { StatusChip, type Tone } from "../components/StatusChip";
@@ -7,33 +7,37 @@ import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 import { rupees } from "../format";
 
 interface Line { name: string; qty: number; totalPaise: number; partnerItemId: string | null; matched: boolean }
-interface Order { id: string; orderNo: string; source: "qr" | "staff" | "partner"; orderType: string; where: string; partner: string | null; partnerOrderId: string | null; told: { kind: string; told: boolean; detail: string | null }[]; takenBy: string | null; phone: string | null; name: string | null; note: string | null; payablePaise: number; placedAt: string; status: string; statusNote: string | null; statusBy: string | null; billNo: string | null; lines: Line[] }
+interface Order { id: string; orderNo: string; source: "qr" | "staff" | "partner" | "pos"; orderType: string; where: string; partner: string | null; partnerOrderId: string | null; told: { kind: string; told: boolean; detail: string | null }[]; takenBy: string | null; phone: string | null; name: string | null; note: string | null; payablePaise: number; placedAt: string; status: string; statusNote: string | null; statusBy: string | null; billNo: string | null; lines: Line[] }
+interface PosBill { id: string; billNo: string; totalPaise: number; soldAt: string; soldBy: string | null; lines: { name: string; qty: number; totalPaise: number }[] }
+/** A POS bill is already paid, so it is shown as a finished order with no buttons. */
+const asOrder = (b: PosBill): Order => ({ id: `pos-${b.id}`, orderNo: b.billNo, source: "pos", orderType: "pos", where: "POS", partner: null, partnerOrderId: null, told: [], takenBy: b.soldBy, phone: null, name: null, note: null, payablePaise: b.totalPaise, placedAt: b.soldAt, status: "billed", statusNote: null, statusBy: null, billNo: null, lines: b.lines.map((l) => ({ name: l.name, qty: l.qty, totalPaise: l.totalPaise, partnerItemId: null, matched: true })) });
 interface Table { id: string; label: string; token: string; active: boolean }
 interface Partner { code: string; name: string; enabled: boolean; storeRef: string | null; webhook: string; secretSet: boolean; pushUrlSet: boolean; ordersReceived: number; notTold: number }
 interface Item { id: string; name: string; category: string; pricePaise: number; availableMilli: number; unitLabel?: string | null }
 const TONE: Record<string, [Tone, string, string]> = { placed: ["warn", "●", "New"], accepted: ["lav", "◐", "Accepted"], ready: ["ok", "✓", "Ready"], served: ["ok", "✓", "Served"], billed: ["ok", "✓", "Billed"], rejected: ["bad", "✕", "Rejected"], cancelled: ["bad", "✕", "Cancelled"] };
 const mins = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
 /** The label on every order: the table, TAKEAWAY, COUNTER, or the delivery partner's short code. Always words, never colour alone. */
-const labelOf = (o: Order) => (o.orderType === "dine_in" ? o.where.toUpperCase() : o.orderType === "takeaway" ? "TAKEAWAY" : o.orderType === "delivery" ? (o.partner ?? "DELIVERY") : "COUNTER");
+const labelOf = (o: Order) => (o.orderType === "pos" ? "POS" : o.orderType === "dine_in" ? o.where.toUpperCase() : o.orderType === "takeaway" ? "TAKEAWAY" : o.orderType === "delivery" ? (o.partner ?? "DELIVERY") : "COUNTER");
 
 export default function Orders() {
   return (
     <>
-      <PageHeader title="Orders" sub="Every order in one list: customers' QR orders, orders you take, and orders from delivery apps. Each has a label: its table, TAKEAWAY, COUNTER, or the app (SWG, ZMT). Owners connect the apps and print the QR on the Logins & setup page." />
+      <PageHeader title="Orders" sub="Every order in one list: POS bills, customers' table QR orders, and delivery-app orders. Each has a label: its table, POS, or the app (SWG, ZMT). Owners connect the apps and print the QR on the Logins & setup page." />
       <Board />
     </>
   );
 }
 
 function Board() {
-  const { data, error, loading, reload } = useFetch<Order[]>("/orders", 8000);
+  const { data: open, error, loading, reload } = useFetch<Order[]>("/orders", 8000);
+  const pos = useFetch<PosBill[]>("/orders/pos", 8000);
+  const data = open && [...open, ...(pos.data ?? []).map(asOrder)].sort((a, b) => Date.parse(b.placedAt) - Date.parse(a.placedAt));
   const cat = useFetch<Item[]>("/pos/catalog", 60000);
   const { can } = useAuth();
   const [msg, setMsg] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
   const [pay, setPay] = useState<Record<string, { method: "cash" | "upi" | "card"; reference: string }>>({});
   const [reject, setReject] = useState<Record<string, string>>({});
   const [match, setMatch] = useState<Record<string, string>>({});
-  const [adding, setAdding] = useState(false);
   useEffect(() => { const f = () => void reload(); window.addEventListener("cipl-orders-changed", f); return () => window.removeEventListener("cipl-orders-changed", f); }, [reload]);
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ kind: "ok", text: ok }); await reload(); } catch (e) { setMsg({ kind: "bad", text: errText(e) }); } };
   const step = (o: Order, status: string, note?: string) => run(() => api("POST", `/orders/${o.id}/status`, { status, note }), `${o.orderNo}: ${status}`);
@@ -43,10 +47,8 @@ function Board() {
   return (
     <Card title="Orders">
       <div className="row">
-        <button type="button" className="btn-p" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Close new order" : "+ New order"}</button>
         {untold > 0 && <button type="button" onClick={() => void run(async () => { await api("POST", "/delivery/send"); }, "Tried to tell the delivery apps")}>Tell delivery apps now ({untold} waiting)</button>}
       </div>
-      {adding && <NewOrder items={cat.data ?? []} onDone={(t) => { setMsg({ kind: "ok", text: t }); setAdding(false); void reload(); }} />}
       <Loading error={error} loading={loading && !data} />
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
       {data && data.length === 0 && <p className="sub">No open orders. New ones appear here by themselves.</p>}
@@ -62,7 +64,7 @@ function Board() {
                 <span className="olabel" aria-label={`Label ${labelOf(o)}`}>{labelOf(o)}</span>
                 <StatusChip tone={tone} icon={icon} text={text} />
                 <b>{o.orderNo}</b>
-                <span className="sub">{mins(o.placedAt)} min ago · {o.source === "qr" ? "customer QR" : o.source === "partner" ? `from ${o.partner}` : `taken by ${o.takenBy}`}{o.name ? ` · ${o.name}` : ""}{o.phone ? <> · <a href={`tel:${o.phone}`}>{o.phone}</a></> : null}</span>
+                <span className="sub">{mins(o.placedAt)} min ago · {o.source === "qr" ? "customer QR" : o.source === "pos" ? `rung up by ${o.takenBy}` : o.source === "partner" ? `from ${o.partner}` : `taken by ${o.takenBy}`}{o.name ? ` · ${o.name}` : ""}{o.phone ? <> · <a href={`tel:${o.phone}`}>{o.phone}</a></> : null}</span>
                 <b style={{ marginLeft: "auto" }}>{rupees(o.payablePaise)}{o.billNo ? ` · ${o.billNo}` : ""}</b>
               </div>
               <div>{o.lines.map((l, i) => <span key={i} className="sub">{i > 0 ? ", " : ""}{l.qty} × {l.name}</span>)}{o.note ? <span> · <b>Note:</b> {o.note}</span> : null}</div>
@@ -100,48 +102,3 @@ function Board() {
 }
 
 /** Take an order yourself. The type is chosen from a list, and the order lands in the same list, already accepted. */
-function NewOrder({ items, onDone }: { items: Item[]; onDone: (text: string) => void }) {
-  const tables = useFetch<Table[]>("/tables");
-  const [type, setType] = useState<"dine_in" | "takeaway" | "counter">("dine_in");
-  const [table, setTable] = useState(""), [phone, setPhone] = useState(""), [name, setName] = useState(""), [note, setNote] = useState("");
-  const [cart, setCart] = useState<Record<string, number>>({});
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const key = useRef(newKey());
-  const open = tables.data?.filter((t) => t.active) ?? [];
-  const total = useMemo(() => items.reduce((a, i) => a + (cart[i.id] ?? 0) * i.pricePaise, 0), [items, cart]);
-  const count = Object.values(cart).reduce((a, n) => a + n, 0);
-  const change = (i: Item, d: number) => setCart((c) => { const n = Math.max(0, Math.min((c[i.id] ?? 0) + d, Math.floor(i.availableMilli / 1000))); const { [i.id]: _, ...rest } = c; return n ? { ...rest, [i.id]: n } : rest; });
-  const ready = count > 0 && (type !== "dine_in" || table !== "");
-  async function send() {
-    setBusy(true); setErr(null);
-    try {
-      const r = await api<{ orderNo: string }>("POST", "/orders", { orderType: type, table: type === "dine_in" ? table : undefined, phone: phone || undefined, name: name || undefined, note: note || undefined, clientKey: key.current, lines: Object.entries(cart).map(([productId, qty]) => ({ productId, qty })) });
-      key.current = newKey();
-      onDone(`Order ${r.orderNo} sent. It is in the list below.`);
-    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
-  }
-  return (
-    <div className="card" aria-label="New order">
-      <div className="row">
-        <Field label="Order for"><select aria-label="Order type" value={type} onChange={(e) => setType(e.target.value as "dine_in")}><option value="dine_in">A table</option><option value="takeaway">Takeaway</option><option value="counter">Counter</option></select></Field>
-        {type === "dine_in" && <Field label="Table"><select aria-label="Table" value={table} onChange={(e) => setTable(e.target.value)}><option value="">Choose the table</option>{open.map((t) => <option key={t.id} value={t.label}>{t.label}</option>)}</select></Field>}
-        <Field label="Customer name (optional)"><input aria-label="Customer name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Phone (optional)"><input aria-label="Customer phone" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
-        <Field label="Note for the kitchen"><input aria-label="Order note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></Field>
-      </div>
-      <div className="grid cols3">
-        {items.map((i) => {
-          const left = Math.floor(i.availableMilli / 1000);
-          return (
-            <div key={i.id} className="cust-item"><div><b>{i.name}</b>{i.unitLabel ? <span className="sub"> · {i.unitLabel}</span> : null}<div className="sub">{rupees(i.pricePaise)} · {left > 0 ? `${left} available` : "Sold out"}</div></div>
-              <div className="row"><button type="button" aria-label={`Remove one ${i.name}`} disabled={!cart[i.id]} onClick={() => change(i, -1)}>−</button><span style={{ minWidth: 22, textAlign: "center" }}>{cart[i.id] ?? 0}</span><button type="button" aria-label={`Add one ${i.name}`} disabled={left <= (cart[i.id] ?? 0)} onClick={() => change(i, 1)}>+</button></div></div>
-          );
-        })}
-      </div>
-      {err && <Notice kind="bad">{err}</Notice>}
-      <div className="row"><b>{count} item(s) · {rupees(total)}</b><button type="button" className="btn-p" disabled={!ready || busy} onClick={() => void send()}>{busy ? "Sending…" : "Send order"}</button></div>
-      {type === "dine_in" && count > 0 && !table && <p className="sub">Choose the table first.</p>}
-    </div>
-  );
-}

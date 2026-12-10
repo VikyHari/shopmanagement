@@ -5,7 +5,7 @@ import { computeTax, getBillingConfig } from "./billing.js";
 import { currentPrice } from "./catalog.js";
 import { assertFoodSaleAllowed } from "./compliance.js";
 import { getTargets } from "./advisor.js";
-import { AppError, type Ctx, newId } from "./core.js";
+import { AppError, type Ctx, businessDay, newId } from "./core.js";
 import { enqueue, mappedProduct, toldAbout } from "./delivery.js";
 import { type PayMethod, createSale } from "./sales.js";
 import { posCatalog } from "./views.js";
@@ -299,4 +299,16 @@ export function billOrder(ctx: Ctx, actor: AuthUser, orderId: string, payments: 
     audit(ctx, { userId: actor.id, action: "table_order.billed", entityType: "table_order", entityId: orderId, newValue: { billNo: sale.billNo } });
   })();
   return { saleId: sale.id, billNo: sale.billNo };
+}
+
+/** Bills rung up on the POS today. They are already paid, so they appear on the Orders list as read-only rows labelled POS. Bills made from a table or delivery order are left out (they already show as orders). */
+export function listPosBills(ctx: Ctx, actor: AuthUser) {
+  need(actor, "pos.sell");
+  const day = businessDay(ctx.now());
+  return rows<{ id: string; bill_no: string; total_paise: number; sold_at: string; by: string | null }>(ctx,
+    "SELECT s.id, s.bill_no, s.total_paise, s.sold_at, u.full_name by FROM sale s LEFT JOIN user u ON u.id = s.sold_by WHERE s.business_day = ? AND s.id NOT IN (SELECT sale_id FROM table_order_event WHERE sale_id IS NOT NULL) ORDER BY s.rowid DESC LIMIT 50", day)
+    .map((b) => ({
+      id: b.id, billNo: b.bill_no, totalPaise: b.total_paise, soldAt: b.sold_at, soldBy: b.by,
+      lines: rows<{ name: string; qty_milli: number; line_total_paise: number }>(ctx, "SELECT p.name, l.qty_milli, l.line_total_paise FROM sale_line l JOIN product p ON p.id = l.product_id WHERE l.sale_id = ?", b.id).map((l) => ({ name: l.name, qty: l.qty_milli / 1000, totalPaise: l.line_total_paise })),
+    }));
 }

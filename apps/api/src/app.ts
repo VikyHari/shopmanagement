@@ -26,7 +26,7 @@ import { existingByClientId } from "./sales.js";
 import { exportCsv } from "./exports.js";
 import { recordReview, reviewPack, reviewPlan } from "./reviews.js";
 import { addPartner, configurePartner, listPartners, mapItem, partnerEvent, receiveOrder, sendPending, type Sender, verifySignature } from "./delivery.js";
-import { LIMITS, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, placeStaffOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
+import { LIMITS, listPosBills, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, placeStaffOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
 import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
 import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
@@ -490,6 +490,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const r = placeStaffOrder(ctx, me(req), b);
     return reply.status(r.repeated ? 200 : 201).send(r);
   });
+  app.get("/orders/pos", async (req) => listPosBills(ctx, me(req)));
   app.get("/orders", async (req) => listOrders(ctx, me(req), (req.query as { all?: string } | undefined)?.all === "1"));
   app.post("/orders/:id/status", async (req) => { const b = z.object({ status: z.string(), note: z.string().optional() }).parse(req.body); setOrderStatus(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id, b.status, b.note); return { ok: true }; });
   app.post("/orders/:id/bill", async (req) => {

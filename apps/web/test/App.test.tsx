@@ -754,7 +754,7 @@ describe("the Orders board", () => {
       { ...base, id: "a", orderNo: "T5-AAAA", source: "qr", orderType: "dine_in", partner: null, told: [], where: "Table T5", takenBy: null, table: "T5", status: "placed" },
       { ...base, id: "b", orderNo: "TA-BBBB", source: "staff", orderType: "takeaway", partner: null, told: [], where: "Takeaway", takenBy: "Test User", table: null, status: "accepted" },
       { ...base, id: "d", orderNo: "SWG-DDDD", source: "partner", orderType: "delivery", partner: "SWG", partnerOrderId: "SW-9", told: [{ kind: "accepted", told: false, detail: "not set up" }], where: "SWG", takenBy: null, table: null, status: "placed", lines: [{ name: "Swiggy Cola", qty: 1, totalPaise: 4000, partnerItemId: "X1", matched: false }] }],
-      "POST /orders": { id: "c", orderNo: "TA-CCCC", repeated: false } });
+      "GET /orders/pos": [{ id: "s1", billNo: "B-0001", totalPaise: 4000, soldAt: new Date().toISOString(), soldBy: "Test User", lines: [{ name: "Cola", qty: 1, totalPaise: 4000 }] }] });
     renderAt("/orders");
     expect(await screen.findByLabelText("Order T5-AAAA")).toHaveTextContent("customer QR");
     expect(screen.getByLabelText("Order TA-BBBB")).toHaveTextContent("taken by Test User");
@@ -765,13 +765,9 @@ describe("the Orders board", () => {
     expect(swg).toHaveTextContent("SWG NOT told yet: accepted");
     expect(screen.getByLabelText("Label TABLE T5")).toBeInTheDocument();
     expect(screen.getByLabelText("Label TAKEAWAY")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "+ New order" }));
-    expect(screen.getByRole("button", { name: "Send order" })).toBeDisabled();
-    await user.selectOptions(screen.getByLabelText("Order type"), "takeaway");
-    await user.click(await screen.findByRole("button", { name: "Add one Cola" }));
-    await user.click(screen.getByRole("button", { name: "Send order" }));
-    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === "/orders")?.body).toMatchObject({ orderType: "takeaway", lines: [{ productId: "cola", qty: 1 }], clientKey: expect.stringMatching(/^[0-9a-f-]{36}$/) }));
-    expect(await screen.findByText(/Order TA-CCCC sent/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New order/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Order B-0001")).toHaveTextContent("rung up by Test User");
+    expect(screen.getByLabelText("Label POS")).toBeInTheDocument();
   });
 });
 
@@ -790,7 +786,8 @@ describe("logins and setup page", () => {
   it("the Orders page shows orders only", async () => {
     mockApi({ permissions: ["billing.config", "pos.sell"] }, { "GET /orders": [] });
     renderAt("/orders");
-    expect(await screen.findByRole("button", { name: "+ New order" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Orders", level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New order/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Food delivery apps")).not.toBeInTheDocument();
     expect(screen.queryByText(/The shop QR code/)).not.toBeInTheDocument();
   });
