@@ -79,3 +79,4 @@
 
 ## 2026-12-10 - Delivery apps and the Orders list
 - Orders is one labelled list; delivery apps (SWG, ZMT) via signed webhook, item matching, outbox, partner payment method (migration 0023). 209 API and 46 web tests.
+- Logins & setup page for delivery-app connections, shop QR and tables; Orders now shows orders only. 209 API and 48 web tests.

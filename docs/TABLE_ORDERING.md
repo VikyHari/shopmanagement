@@ -15,7 +15,7 @@ A customer scans the QR on their table, picks items, enters a mobile number and 
 - **Bill**: choose cash, UPI or card, give the UPI/card reference, press Bill. This makes a normal POS sale in the staff member's name (they must be signed in to the POS; cash needs the open register). The server prices again and **refuses if the price changed** since the customer ordered, so the customer is never charged a different total than shown.
 - An order becomes only one bill (unique sale id per order).
 
-## Owners
+## Owners (Logins & setup page)
 - Print **one** shop QR for all tables. Add the table names customers may choose, switch a table off, switch ordering off, or **rotate** the QR (the old printed one stops working at once). Each change is in the audit log.
 - Because one QR serves every table, a customer could choose a table they are not at. Staff confirm by the phone number and by looking at the table before serving.
 

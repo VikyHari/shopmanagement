@@ -10,7 +10,7 @@ Orders from a delivery app appear on the **Orders** list with the app's short co
 ## Setting up one app (owners and whoever runs the server)
 1. Get partner access and documentation from the app. Note the **restaurant id** it gives you.
 2. On the server set `DELIVERY_SECRET_<CODE>` (the shared secret, for example `DELIVERY_SECRET_SWG`) and, for replies, `DELIVERY_PUSH_URL_<CODE>` (where we send accepted / rejected / food-ready). Restart the server.
-3. On the Orders screen (owners) open **Food delivery apps**, enter the restaurant id, press **Switch on**. An app cannot be switched on until its secret is set.
+3. On the **Logins & setup** page (owners), under **Food delivery apps**, enter the restaurant id, press **Switch on**. An app cannot be switched on until its secret is set.
 4. Give the app the order address shown there: `/api/public/delivery/<CODE>/orders` on the shop's public address. It must be reachable from the internet (Q-32 and Q-33).
 
 ## Messages in (the app calls us). Signed with HMAC-SHA256 of the exact body, hex, in the `x-signature` header

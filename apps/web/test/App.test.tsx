@@ -774,3 +774,24 @@ describe("the Orders board", () => {
     expect(await screen.findByText(/Order TA-CCCC sent/)).toBeInTheDocument();
   });
 });
+
+describe("logins and setup page", () => {
+  it("is for owners, holds the delivery apps and shop QR, and the Orders page does not", async () => {
+    const user = userEvent.setup();
+    const partners = [{ code: "SWG", name: "Swiggy", enabled: false, storeRef: null, webhook: "/api/public/delivery/SWG/orders", secretSet: false, pushUrlSet: false, ordersReceived: 0, notTold: 0 }];
+    mockApi({ permissions: ["billing.config", "pos.sell"] }, { "GET /delivery/partners": partners, "GET /shop-qr": { token: "abc", active: true }, "GET /tables": [{ id: "t1", label: "T5", token: "x", active: true }], "GET /orders": [], "POST /delivery/partners/SWG": { ok: true } });
+    renderAt("/connections");
+    const app = await screen.findByLabelText("Delivery app SWG");
+    expect(app).toHaveTextContent("Secret not set on server");
+    expect(await screen.findByText(/The shop QR code/)).toBeInTheDocument();
+    await user.click(within(app).getByRole("button", { name: "Switch on" }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/delivery/partners/SWG")?.body).toEqual({ enabled: true }));
+  });
+  it("the Orders page shows orders only", async () => {
+    mockApi({ permissions: ["billing.config", "pos.sell"] }, { "GET /orders": [] });
+    renderAt("/orders");
+    expect(await screen.findByRole("button", { name: "+ New order" })).toBeInTheDocument();
+    expect(screen.queryByText("Food delivery apps")).not.toBeInTheDocument();
+    expect(screen.queryByText(/The shop QR code/)).not.toBeInTheDocument();
+  });
+});
