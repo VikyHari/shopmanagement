@@ -20,7 +20,7 @@ Method: read the source, migrations and tests, not only the trackers. `PROJECT_S
 - **Recipe consumption:** deducts from the recipe version at sale time. No production batches (deferred: needs owner recipes and a prepared-stock model) with expected vs actual yield for prepared items; `yield_qty` and expected wastage exist on the recipe only.
 - **Alerts (phase 4 done 2026-12-10):** one alert feed with sources and next actions covers safety, expiring/expired stock, voids, discounts, free issues, adjustments, cash variances, overdue reconciliation, open count differences, backups, failed sign-ins. Not covered: duplicate attempts (not recorded).
 - **Packaged goods:** FEFO and expiry are enforced; a price above the MRP needs an approved price change (found on review: this was already built).
-- **Reports:** screens exist; CSV/PDF export is not built. Day 30/45/60/75/100 reviews are not built.
+- **Reports:** screens exist; CSV export and the 30/45/60/75/100-day reviews were built 2026-12-10 (D-029). PDF export is not built.
 - **Shift handover:** cash close and verify exist; no handover note record.
 
 ## 3. Missing

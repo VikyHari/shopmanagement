@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, fmtQty, parseRupees, useFetch } from "../api";
 import { useAuth } from "../auth";
+import { Exports, Reviews } from "../components/ReviewsAndExports";
 import { SafetyPanel } from "../components/SafetyPanel";
 import { KpiCard } from "../components/KpiCard";
 import { Card, Tbl } from "../components/Tbl";
@@ -26,7 +27,7 @@ interface Safety { day: string; items: SafetyItem[]; dailyDone: number; dailyTot
 interface Section { id: string; title: string; icon: string; summary: string; dos: string[]; donts: string[]; mistakes?: string[]; rules?: { name: string; rule: string }[]; howSystemHelps: string[]; verify?: string[] }
 interface Targets { targets: { key: string; label: string; value: number; unit: "bp" | "paise" | "days" | "flag"; isDefault: boolean; guideline: string; setBy: string | null; reason: string | null }[]; expenseClasses: { category: string; class: string | null; suggested: string | null }[] }
 
-const TABS = ["Scorecard", "Pricing", "Costs and stock", "Food safety", "Playbook", "Setup"] as const;
+const TABS = ["Scorecard", "Pricing", "Costs and stock", "Food safety", "Playbook", "Reviews", "Setup"] as const;
 type Tab = (typeof TABS)[number];
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const pct = (bp: number) => `${(bp / 100).toFixed(1)}%`;
@@ -52,7 +53,7 @@ export default function Advisor() {
         <div className="tabs" role="tablist" aria-label="Advisor sections">
           {TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "btn-p" : undefined} onClick={() => setTab(t)}>{t}</button>)}
         </div>
-        {(tab === "Scorecard" || tab === "Pricing") && (
+        {(tab === "Scorecard" || tab === "Pricing" || tab === "Reviews") && (
           <div className="presets" aria-label="Period">
             {[[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([n, l]) => <button key={n} type="button" className={days === n ? "btn-p" : undefined} onClick={() => setDays(n as number)}>{l}</button>)}
           </div>
@@ -63,6 +64,7 @@ export default function Advisor() {
       {tab === "Costs and stock" && <CostsStockTab />}
       {tab === "Food safety" && <SafetyPanel />}
       {tab === "Playbook" && <PlaybookTab />}
+      {tab === "Reviews" && <><Reviews /><Exports from={from} to={to} /></>}
       {tab === "Setup" && <SetupTab canEdit={can("billing.config")} />}
     </>
   );

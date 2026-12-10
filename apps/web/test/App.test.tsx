@@ -644,3 +644,25 @@ describe("helpers", () => {
     expect(fmtQty(42_000, "pcs")).toBe("42 pcs");
   });
 });
+
+describe("reviews and exports", () => {
+  it("shows the review checkpoints, records a due review with findings and decisions, and offers CSV downloads", async () => {
+    const user = userEvent.setup();
+    const plan = { firstTradingDay: "2026-11-09", today: "2026-12-10", dayNumber: 32, checkpoints: [
+      { day: 30, dueOn: "2026-12-08", status: "due", daysToGo: 0, reviews: [] }, { day: 45, dueOn: "2026-12-23", status: "upcoming", daysToGo: 13, reviews: [] }] };
+    mockApi({ permissions: ["reports.business", "billing.config"] }, { "GET /reviews": plan, "GET /reviews/30/pack": { scorecard: { kpis: [{ key: "food_cost", label: "Food cost", valueText: "38.0%", status: "warn" }] } }, "POST /reviews/30": { id: "r1" } });
+    renderAt("/advisor");
+    await user.click(await screen.findByRole("tab", { name: "Reviews" }));
+    expect(await screen.findByText(/Today is day 32/)).toBeInTheDocument();
+    expect(screen.getByText("Due now")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Expenses" })).toHaveAttribute("href", expect.stringMatching(/^\/api\/exports\/expenses\?from=\d{4}-\d{2}-\d{2}&to=/));
+    await user.click(screen.getByRole("button", { name: "Review day 30" }));
+    expect(await screen.findByText(/Food cost:/)).toHaveTextContent("38.0%");
+    const rec = screen.getByRole("button", { name: "Record review" });
+    expect(rec).toBeDisabled();
+    await user.type(screen.getByLabelText("Findings for day 30"), "Food cost high");
+    await user.type(screen.getByLabelText("Decisions for day 30"), "Check nugget price");
+    await user.click(rec);
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === "/reviews/30")?.body).toEqual({ findings: "Food cost high", decisions: "Check nugget price" }));
+  });
+});

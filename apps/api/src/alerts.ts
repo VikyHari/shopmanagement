@@ -4,6 +4,7 @@ import type { AuthUser } from "./auth.js";
 import { type Ctx, businessDay, businessDayRange } from "./core.js";
 import { safetyStatus } from "./compliance.js";
 import { stockAlerts } from "./inventory.js";
+import { reviewPlan } from "./reviews.js";
 import { listConflicts } from "./offline.js";
 import { pendingDispositions } from "./voiddisposition.js";
 
@@ -76,6 +77,9 @@ export function alerts(ctx: Ctx, actor: AuthUser, openingGate = false): { day: s
     const overdue = one<{ n: number; id: string | null }>(ctx, `SELECT COUNT(*) n, MIN(r.id) id FROM approval_request r WHERE r.requested_at < ? AND NOT EXISTS (SELECT 1 FROM approval_decision d WHERE d.request_id = r.id AND d.decision = 'rejected')
       AND (SELECT COUNT(*) FROM approval_decision d WHERE d.request_id = r.id AND d.decision = 'approved') < r.required_approvals`, new Date(Date.parse(ctx.now()) - 86_400_000).toISOString())!;
     if (overdue.n > 0) out.push({ id: "control:approvals", severity: "warning", category: "control", title: `${overdue.n} approval request(s) waiting more than a day`, detail: "Someone is waiting for a decision.", sourceType: "approval_request", sourceId: overdue.id, nextAction: "Approve or reject them.", link: "/approvals" });
+    const dueReview = reviewPlan(ctx).checkpoints.find((c) => c.status === "due");
+    if (dueReview) out.push({ id: `control:review:${dueReview.day}`, severity: "info", category: "control", title: `Day ${dueReview.day} business review is due`, detail: "The owners agreed to review the numbers at this point and write down what they decided.",
+      sourceType: "business_review", sourceId: String(dueReview.day), nextAction: "Open the review, read the scorecard, then record what you found and decided.", link: "/advisor" });
     const conflicts = listConflicts(ctx);
     if (conflicts.length > 0) out.push({ id: "sales:offline-conflicts", severity: "critical", category: "sales", title: `${conflicts.length} offline sale(s) the server could not take`, detail: `For example: ${conflicts[0]!.message}`, sourceType: "offline_conflict", sourceId: conflicts[0]!.id,
       nextAction: "Check the paper bill and the goods, then settle each one with a written decision.", link: "/pos" });

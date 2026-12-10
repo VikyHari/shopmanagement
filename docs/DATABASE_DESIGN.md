@@ -64,3 +64,6 @@ pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_rea
 
 ## 0018 offline sales
 - sale + client_sale_id (unique), offline, client_at; offline_conflict and offline_conflict_resolution (append-only).
+
+## 0019 business reviews
+- business_review (append-only): checkpoint_day, period, snapshot_json, findings, decisions, reviewed_by.

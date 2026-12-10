@@ -63,3 +63,6 @@
 
 ## 2026-12-10 - Offline POS
 - Unique till sale ids, /sales/offline-sync, conflict records and owner settlement, durable local queue, provisional slips, offline catalogue cache, service worker, cached sign-in for offline reload (migration 0018). 181 API and 39 web tests.
+
+## 2026-12-10 - Exports and reviews
+- CSV exports with formula-injection protection and audit, 30/45/60/75/100-day business reviews with a due alert (migration 0019).

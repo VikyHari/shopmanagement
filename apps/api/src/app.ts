@@ -23,6 +23,8 @@ import { costWatch, expenseClasses, getTargets, pricingAdvice, scorecard, setExp
 import { pendingDispositions, recordDisposition } from "./voiddisposition.js";
 import { listConflicts, resolveConflict, syncOfflineSale } from "./offline.js";
 import { existingByClientId } from "./sales.js";
+import { exportCsv } from "./exports.js";
+import { recordReview, reviewPack, reviewPlan } from "./reviews.js";
 import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
 import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
@@ -412,6 +414,21 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const { id } = z.object({ id: z.string() }).parse(req.params);
     const b = z.object({ decision: z.string(), note: z.string() }).parse(req.body);
     return resolveConflict(ctx, me(req), id, b.decision, b.note);
+  });
+  // read-only CSV copies of reports; cells that could run as spreadsheet formulas are neutralised
+  app.get("/exports/:name", async (req, reply) => {
+    const { name } = z.object({ name: z.string() }).parse(req.params);
+    const q = range.parse(req.query);
+    const u = me(req);
+    const out = exportCsv(ctx, u, name, q.from, q.to);
+    audit(ctx, { userId: u.id, action: "report.export", entityType: "export", entityId: name, newValue: { from: q.from, to: q.to, rows: out.rows } });
+    return reply.header("Content-Type", "text/csv; charset=utf-8").header("Content-Disposition", `attachment; filename="${out.filename}"`).send(out.body);
+  });
+  app.get("/reviews", { preHandler: need("reports.business") }, async () => reviewPlan(ctx));
+  app.get("/reviews/:day/pack", { preHandler: need("reports.business") }, async (req) => reviewPack(ctx, z.coerce.number().parse((req.params as { day: string }).day)));
+  app.post("/reviews/:day", { preHandler: need("reports.business") }, async (req) => {
+    const b = z.object({ findings: z.string(), decisions: z.string() }).parse(req.body);
+    return recordReview(ctx, me(req), z.coerce.number().parse((req.params as { day: string }).day), b.findings, b.decisions);
   });
   app.get("/void-dispositions/pending", async (req) => { me(req); return pendingDispositions(ctx); });
   app.post("/void-dispositions", async (req, reply) => {
