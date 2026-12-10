@@ -25,7 +25,7 @@ import { listConflicts, resolveConflict, syncOfflineSale } from "./offline.js";
 import { existingByClientId } from "./sales.js";
 import { exportCsv } from "./exports.js";
 import { recordReview, reviewPack, reviewPlan } from "./reviews.js";
-import { LIMITS, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
+import { LIMITS, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, placeStaffOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
 import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
 import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
@@ -452,9 +452,15 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.post("/tables", async (req) => addTable(ctx, me(req), z.object({ label: z.string() }).parse(req.body).label));
   app.post("/tables/:id/rotate", async (req) => rotateTable(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id));
   app.post("/tables/:id/active", async (req) => { setTableActive(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id, z.object({ active: z.boolean() }).parse(req.body).active); return { ok: true }; });
-  app.get("/table-orders", async (req) => listOrders(ctx, me(req), (req.query as { all?: string } | undefined)?.all === "1"));
-  app.post("/table-orders/:id/status", async (req) => { const b = z.object({ status: z.string(), note: z.string().optional() }).parse(req.body); setOrderStatus(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id, b.status, b.note); return { ok: true }; });
-  app.post("/table-orders/:id/bill", async (req) => {
+  app.post("/orders", async (req, reply) => {
+    const b = z.object({ orderType: z.enum(["dine_in", "takeaway", "counter"]), table: z.string().max(12).optional(), phone: z.string().max(20).optional(), name: z.string().max(60).optional(), note: z.string().max(400).optional(), clientKey: z.string().max(64),
+      lines: z.array(z.object({ productId: z.string().max(64), qty: z.number().int() })).max(60) }).parse(req.body);
+    const r = placeStaffOrder(ctx, me(req), b);
+    return reply.status(r.repeated ? 200 : 201).send(r);
+  });
+  app.get("/orders", async (req) => listOrders(ctx, me(req), (req.query as { all?: string } | undefined)?.all === "1"));
+  app.post("/orders/:id/status", async (req) => { const b = z.object({ status: z.string(), note: z.string().optional() }).parse(req.body); setOrderStatus(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id, b.status, b.note); return { ok: true }; });
+  app.post("/orders/:id/bill", async (req) => {
     const b = z.object({ payments: z.array(z.object({ method: z.enum(["cash", "upi", "card"]), amountPaise: z.number().int(), reference: z.string().optional() })).min(1) }).parse(req.body);
     return billOrder(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id, b.payments);
   });

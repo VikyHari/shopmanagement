@@ -1,4 +1,4 @@
-# Table QR ordering
+# Orders board and table QR ordering
 
 A customer scans the QR on their table, picks items, enters a mobile number and sends the order. Staff accept it, serve it and bill it. **Payment is taken by staff at the counter or table** (the owners chose this; no payment happens on the page).
 
@@ -9,7 +9,8 @@ A customer scans the QR on their table, picks items, enters a mobile number and 
 4. The page shows progress: Order sent, Kitchen accepted, Ready, Served, Paid. The order is found again by the same phone if the page is reopened.
 5. The customer can cancel only until the kitchen accepts. After that, ask the staff.
 
-## Staff (Table orders screen, needs the POS permission)
+## Staff (Orders screen, needs the POS permission)
+- **Take a new order**: choose At a table, Takeaway or Counter, add items (name and phone optional), Send order. It lands on the board already accepted, in your name. Orders from customers' phones appear on the same board marked "Customer QR".
 - New orders appear by themselves (refresh every 8 s). Accept, reject (with a reason the customer sees), mark ready, mark served.
 - **Bill**: choose cash, UPI or card, give the UPI/card reference, press Bill. This makes a normal POS sale in the staff member's name (they must be signed in to the POS; cash needs the open register). The server prices again and **refuses if the price changed** since the customer ordered, so the customer is never charged a different total than shown.
 - An order becomes only one bill (unique sale id per order).

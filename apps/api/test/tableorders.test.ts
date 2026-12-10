@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { logTemperature } from "../src/compliance.js";
-import { rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, listOrders, makeLimiter, phoneOf, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "../src/tableorders.js";
+import { placeStaffOrder, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, listOrders, makeLimiter, phoneOf, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "../src/tableorders.js";
 import { code, stocked } from "./fixtures.js";
 
 async function cafe() {
@@ -129,6 +129,49 @@ describe("table QR ordering: staff side", () => {
   });
 });
 
+describe("one Orders board for staff and customer orders", () => {
+  it("staff take dine-in, takeaway and counter orders on the same board; they are accepted at once, need no phone, and bill like any other", async () => {
+    const s = await cafe();
+    const line = [{ productId: s.cola, qty: 1 }];
+    const qr = s.order(); // a customer's own order
+    const d = placeStaffOrder(s.env.ctx, s.cash, { orderType: "dine_in", table: "t5", lines: line, clientKey: "staff-key-0001" });
+    const t = placeStaffOrder(s.env.ctx, s.cash, { orderType: "takeaway", name: "Ravi", lines: line, clientKey: "staff-key-0002" });
+    const c = placeStaffOrder(s.env.ctx, s.cash, { orderType: "counter", phone: "98765 11111", lines: line, clientKey: "staff-key-0003" });
+    expect(d.orderNo).toMatch(/^T5-/); expect(t.orderNo).toMatch(/^TA-/); expect(c.orderNo).toMatch(/^CT-/);
+    const board = listOrders(s.env.ctx, s.cash);
+    expect(board).toHaveLength(4);
+    const by = (n: string) => board.find((o) => o.orderNo === n)!;
+    expect(by(qr.orderNo)).toMatchObject({ source: "qr", status: "placed", where: "Table T5", takenBy: null });
+    expect(by(d.orderNo)).toMatchObject({ source: "staff", status: "accepted", where: "Table T5", takenBy: "cash" });
+    expect(by(t.orderNo)).toMatchObject({ source: "staff", where: "Takeaway", phone: null, name: "Ravi", table: null });
+    expect(by(c.orderNo)).toMatchObject({ where: "Counter", phone: "9876511111" });
+    const r = billOrder(s.env.ctx, s.cash, t.id, [{ method: "upi", amountPaise: 4000, reference: "U55" }]);
+    expect(r.billNo).toMatch(/^BILL-/);
+    expect(listOrders(s.env.ctx, s.cash)).toHaveLength(3);
+  });
+  it("sending the same staff order twice makes one order; bad tables, empty and unavailable orders are refused; only people who may sell can place one", async () => {
+    const s = await cafe();
+    const line = [{ productId: s.cola, qty: 1 }];
+    const a = placeStaffOrder(s.env.ctx, s.cash, { orderType: "counter", lines: line, clientKey: "staff-key-0010" });
+    expect(placeStaffOrder(s.env.ctx, s.cash, { orderType: "counter", lines: line, clientKey: "staff-key-0010" })).toMatchObject({ orderNo: a.orderNo, repeated: true });
+    expect(s.env.db.prepare("SELECT COUNT(*) c FROM table_order").get()).toEqual({ c: 1 });
+    expect(await code(() => placeStaffOrder(s.env.ctx, s.owner, { orderType: "counter", lines: line, clientKey: "staff-key-0010" }))).toBe("bad_client_key");
+    expect(await code(() => placeStaffOrder(s.env.ctx, s.cash, { orderType: "dine_in", table: "T99", lines: line, clientKey: "staff-key-0011" }))).toBe("bad_table");
+    expect(await code(() => placeStaffOrder(s.env.ctx, s.cash, { orderType: "dine_in", lines: line, clientKey: "staff-key-0012" }))).toBe("bad_table");
+    expect(await code(() => placeStaffOrder(s.env.ctx, s.cash, { orderType: "counter", lines: [], clientKey: "staff-key-0013" }))).toBe("bad_order");
+    expect(await code(() => placeStaffOrder(s.env.ctx, s.cash, { orderType: "counter", lines: [{ productId: s.cola, qty: 21 }], clientKey: "staff-key-0014" }))).toBe("bad_qty");
+    expect(await code(() => placeStaffOrder(s.env.ctx, s.cash, { orderType: "counter", phone: "123", lines: line, clientKey: "staff-key-0015" }))).toBe("bad_phone");
+    expect(await code(() => placeStaffOrder(s.env.ctx, { permissions: new Set() } as never, { orderType: "counter", lines: line, clientKey: "staff-key-0016" }))).toBe("forbidden");
+  });
+  it("food cannot be taken as an order while food sales are stopped for safety", async () => {
+    const s = await cafe();
+    s.env.db.prepare("UPDATE product SET perishable = 1 WHERE id = ?").run(s.cola);
+    logTemperature(s.env.ctx, s.cash, { kind: "chiller", place: "Chiller 1", readingC: 9, actionTaken: "Door open" });
+    expect(await code(() => placeStaffOrder(s.env.ctx, s.cash, { orderType: "counter", lines: [{ productId: s.cola, qty: 1 }], clientKey: "staff-key-0020" }))).toBe("stop_sale");
+    expect(s.env.db.prepare("SELECT COUNT(*) c FROM table_order").get()).toEqual({ c: 0 });
+  });
+});
+
 describe("one QR for the whole shop", () => {
   it("the shop QR lists the active tables, the customer chooses theirs, and the order is for that table", async () => {
     const s = await cafe();
@@ -168,7 +211,7 @@ describe("table QR ordering over HTTP", () => {
     const s = await cafe();
     const H = { "x-requested-with": "cipl" };
     expect((await s.env.app.inject({ method: "GET", url: `/public/table/${s.t.token}` })).statusCode).toBe(200);
-    expect((await s.env.app.inject({ method: "GET", url: "/table-orders" })).statusCode).toBe(401); // staff routes still need sign-in
+    expect((await s.env.app.inject({ method: "GET", url: "/orders" })).statusCode).toBe(401); // staff routes still need sign-in
     const body = { phone: "9876543210", clientKey: "http-key-0001", lines: [{ productId: s.cola, qty: 1 }] };
     expect((await s.env.app.inject({ method: "POST", url: `/public/table/${s.t.token}/orders`, payload: body })).statusCode).toBe(403);
     const ok = await s.env.app.inject({ method: "POST", url: `/public/table/${s.t.token}/orders`, headers: H, payload: body });

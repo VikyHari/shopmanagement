@@ -73,3 +73,6 @@ pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_rea
 
 ## 0021 shop QR
 - shop_qr: one row (token, active). Customers choose the table on the page.
+
+## 0022 orders board
+- table_order gains source (qr|staff), order_type (dine_in|takeaway|counter), placed_by; table_id and phone become optional for staff orders. Lines and events rebuilt with the same append-only triggers.

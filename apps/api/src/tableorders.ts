@@ -187,18 +187,66 @@ export function cancelOrder(ctx: Ctx, orderNo: string, rawPhone: string) {
   return viewOrder(ctx, orderNo, rawPhone);
 }
 
-// ---------------------------------------------------------------- staff side
+// ---------------------------------------------------------------- staff side: one board for every order
+const where = (type: string, table: string | null) => (type === "dine_in" ? `Table ${table}` : type === "takeaway" ? "Takeaway" : "Counter");
 export function listOrders(ctx: Ctx, actor: AuthUser, includeClosed = false) {
   need(actor, "pos.sell");
   const all = rows<{ id: string }>(ctx, "SELECT id FROM table_order ORDER BY rowid DESC LIMIT 200");
   return all.map((r) => {
-    const o = one<{ id: string; order_no: string; table: string; phone: string; name: string | null; note: string | null; payable_paise: number; created_at: string }>(ctx,
-      "SELECT o.id, o.order_no, t.label `table`, o.phone, o.customer_name name, o.note, o.payable_paise, o.created_at FROM table_order o JOIN dining_table t ON t.id = o.table_id WHERE o.id = ?", r.id)!;
+    const o = one<{ id: string; order_no: string; source: string; order_type: string; table: string | null; phone: string | null; name: string | null; note: string | null; payable_paise: number; created_at: string; by: string | null }>(ctx,
+      "SELECT o.id, o.order_no, o.source, o.order_type, t.label `table`, o.phone, o.customer_name name, o.note, o.payable_paise, o.created_at, u.full_name by FROM table_order o LEFT JOIN dining_table t ON t.id = o.table_id LEFT JOIN user u ON u.id = o.placed_by WHERE o.id = ?", r.id)!;
     const ev = one<{ status: string; note: string | null; at: string; by: string | null }>(ctx, "SELECT e.status, e.note, e.at, u.full_name by FROM table_order_event e LEFT JOIN user u ON u.id = e.by_user WHERE e.order_id = ? ORDER BY e.rowid DESC LIMIT 1", r.id)!;
     const sale = one<{ bill_no: string }>(ctx, "SELECT s.bill_no FROM table_order_event e JOIN sale s ON s.id = e.sale_id WHERE e.order_id = ? AND e.status = 'billed'", r.id);
-    return { id: o.id, orderNo: o.order_no, table: o.table, phone: o.phone, name: o.name, note: o.note, payablePaise: o.payable_paise, placedAt: o.created_at, status: ev.status, statusNote: ev.note, statusBy: ev.by, statusAt: ev.at, billNo: sale?.bill_no ?? null,
+    return { id: o.id, orderNo: o.order_no, source: o.source, orderType: o.order_type, table: o.table, where: where(o.order_type, o.table), takenBy: o.by, phone: o.phone, name: o.name, note: o.note, payablePaise: o.payable_paise, placedAt: o.created_at, status: ev.status, statusNote: ev.note, statusBy: ev.by, statusAt: ev.at, billNo: sale?.bill_no ?? null,
       lines: rows<{ name: string; qty_milli: number; line_total_paise: number }>(ctx, "SELECT name, qty_milli, line_total_paise FROM table_order_line WHERE order_id = ? ORDER BY rowid", r.id).map((l) => ({ name: l.name, qty: l.qty_milli / 1000, totalPaise: l.line_total_paise })) };
   }).filter((o) => includeClosed || openStatuses.includes(o.status));
+}
+
+export interface StaffOrder { orderType: "dine_in" | "takeaway" | "counter"; table?: string; phone?: string; name?: string; note?: string; lines: { productId: string; qty: number }[]; clientKey: string }
+/** An order the staff take themselves. It goes on the same board as customer orders and follows the same steps; the taker has already accepted it. */
+export function placeStaffOrder(ctx: Ctx, actor: AuthUser, o: StaffOrder) {
+  need(actor, "pos.sell");
+  if (!["dine_in", "takeaway", "counter"].includes(o.orderType)) throw new AppError("bad_order", 400, "Choose dine-in, takeaway or counter");
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(o.clientKey ?? "")) throw new AppError("bad_client_key", 400, "Order could not be identified. Reload the page and try again.");
+  const again = one<{ id: string; order_no: string; placed_by: string | null }>(ctx, "SELECT id, order_no, placed_by FROM table_order WHERE client_key = ?", o.clientKey);
+  if (again) { if (again.placed_by !== actor.id) throw new AppError("bad_client_key", 400, "Reload the page and try again."); return { id: again.id, orderNo: again.order_no, repeated: true }; }
+  let tableId: string | null = null, tableLabel: string | null = null;
+  if (o.orderType === "dine_in") {
+    const t = one<{ id: string; label: string }>(ctx, "SELECT id, label FROM dining_table WHERE active = 1 AND lower(label) = lower(?)", (o.table ?? "").trim());
+    if (!t) throw new AppError("bad_table", 400, "Choose the table");
+    tableId = t.id; tableLabel = t.label;
+  }
+  const phone = o.phone?.trim() ? phoneOf(o.phone) : null;
+  if (o.lines.length === 0 || o.lines.length > LIMITS.linesPerOrder) throw new AppError("bad_order", 400, `Choose between 1 and ${LIMITS.linesPerOrder} items`);
+  const catalog = new Map(posCatalog(ctx).map((p) => [p.id, p]));
+  const perishable = new Set(rows<{ id: string }>(ctx, "SELECT id FROM product WHERE perishable = 1").map((p) => p.id));
+  const seen = new Set<string>();
+  let food = false;
+  const lines = o.lines.map((l) => {
+    const m = catalog.get(l.productId);
+    if (!m) throw new AppError("bad_order", 400, "One of the items cannot be sold right now. Reload the page.");
+    if (seen.has(l.productId)) throw new AppError("bad_order", 400, "Each item can appear once; change its quantity instead");
+    seen.add(l.productId);
+    if (!Number.isInteger(l.qty) || l.qty < 1 || l.qty > LIMITS.qtyPerLine) throw new AppError("bad_qty", 400, `Quantity must be 1 to ${LIMITS.qtyPerLine}`);
+    if (Math.floor(m.availableMilli / 1000) < l.qty) throw new AppError("not_available", 409, `Only ${Math.floor(m.availableMilli / 1000)} of ${m.name} left`);
+    if (m.line === "prepared" || perishable.has(l.productId)) food = true;
+    return { productId: l.productId, name: m.name, qtyMilli: l.qty * 1000, unitPaise: m.pricePaise, totalPaise: m.pricePaise * l.qty };
+  });
+  if (food) assertFoodSaleAllowed(ctx, getTargets(ctx).find((t) => t.key === "gate_opening")!.value === 1);
+  const subtotal = lines.reduce((a, l) => a + l.totalPaise, 0);
+  const payable = computeTax(getBillingConfig(ctx), subtotal).payablePaise;
+  const id = newId();
+  let orderNo = "";
+  const prefix = o.orderType === "dine_in" ? tableLabel! : o.orderType === "takeaway" ? "TA" : "CT";
+  ctx.db.transaction(() => {
+    for (let i = 0; i < 10; i++) { orderNo = `${prefix}-${code()}`; if (!one(ctx, "SELECT 1 x FROM table_order WHERE order_no = ?", orderNo)) break; }
+    ctx.db.prepare("INSERT INTO table_order (id, order_no, source, order_type, table_id, phone, customer_name, note, client_key, placed_by, subtotal_paise, payable_paise, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(id, orderNo, "staff", o.orderType, tableId, phone, (o.name ?? "").trim().slice(0, 40) || null, (o.note ?? "").trim().slice(0, LIMITS.noteChars) || null, o.clientKey, actor.id, subtotal, payable, ctx.now());
+    for (const l of lines) ctx.db.prepare("INSERT INTO table_order_line (id, order_id, product_id, name, qty_milli, unit_price_paise, line_total_paise) VALUES (?,?,?,?,?,?,?)").run(newId(), id, l.productId, l.name, l.qtyMilli, l.unitPaise, l.totalPaise);
+    for (const st of ["placed", "accepted"]) ctx.db.prepare("INSERT INTO table_order_event (id, order_id, status, by_user, note, sale_id, at) VALUES (?,?,?,?,?,?,?)").run(newId(), id, st, actor.id, null, null, ctx.now());
+    audit(ctx, { userId: actor.id, action: "order.place_staff", entityType: "table_order", entityId: id, newValue: { orderNo, orderType: o.orderType, table: tableLabel, payablePaise: payable } });
+  })();
+  return { id, orderNo, repeated: false };
 }
 
 const NEXT: Record<string, string[]> = { placed: ["accepted", "rejected"], accepted: ["ready", "rejected"], ready: ["served"], served: [] };

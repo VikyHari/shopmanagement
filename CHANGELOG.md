@@ -72,3 +72,6 @@
 
 ## 2026-12-10 - One shop QR
 - A single QR for all tables; the customer chooses their table on the page (migration 0021). 198 API and 45 web tests.
+
+## 2026-12-10 - Orders board
+- Table orders renamed Orders: customer QR orders and staff-taken orders (table, takeaway, counter) on one board (migration 0022). 201 API and 46 web tests.

@@ -129,3 +129,5 @@ GET /sales?day=YYYY-MM-DD (pos.sell) lists the day's bills. POST /sales/:id/prin
 - Public (no sign-in, rate limited): GET /public/table/:token, POST /public/table/:token/orders { phone, name?, note?, clientKey, lines[{productId, qty}] }, POST /public/orders/view { orderNo, phone }, POST /public/orders/cancel. Staff: GET /table-orders, POST /table-orders/:id/status { status, note? }, POST /table-orders/:id/bill { payments }, GET/POST /tables, POST /tables/:id/rotate, POST /tables/:id/active.
 
 - Shop QR: GET /public/table/:token?table= (a shop token returns the list of tables), POST /public/table/:token/orders accepts `table`. Owners: GET /shop-qr, POST /shop-qr/rotate, POST /shop-qr/active.
+
+- Orders board (staff): GET /orders, POST /orders { orderType: dine_in|takeaway|counter, table?, phone?, name?, note?, clientKey, lines[{productId, qty}] }, POST /orders/:id/status, POST /orders/:id/bill. These replace /table-orders.
