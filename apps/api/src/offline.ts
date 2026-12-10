@@ -6,7 +6,7 @@ import { type NewSale, createSale } from "./sales.js";
 const one = <T>(ctx: Ctx, sql: string, ...a: (string | number)[]) => ctx.db.prepare(sql).get(...a) as T | undefined;
 const rows = <T>(ctx: Ctx, sql: string, ...a: (string | number)[]) => ctx.db.prepare(sql).all(...a) as T[];
 
-export interface OfflineSale { clientSaleId: string; clientAt: string; expectedPayablePaise: number; lines: NewSale["lines"]; payments: NewSale["payments"] }
+export interface OfflineSale { clientSaleId: string; clientAt: string; expectedPayablePaise: number; lines: NewSale["lines"]; payments: NewSale["payments"]; service?: NewSale["service"]; tableLabel?: string }
 export type SyncResult =
   | { clientSaleId: string; status: "synced" | "duplicate"; saleId: string; billNo: string }
   | { clientSaleId: string; status: "conflict"; conflictId: string; code: string; message: string; resolved: boolean }
@@ -53,7 +53,7 @@ export function syncOfflineSale(ctx: Ctx, actor: AuthUser, s: OfflineSale): Sync
   if (day !== businessDay(ctx.now())) return conflict("day_closed", `This sale was rung on business day ${day}, which is over. It cannot be added to a closed day; an owner must decide how to record it.`);
   if (!Number.isInteger(s.expectedPayablePaise) || s.expectedPayablePaise < 0) throw new AppError("bad_sale", 400, "The total the customer was told is required");
   try {
-    const r = createSale(ctx, actor, { lines: s.lines, payments: s.payments, clientSaleId: s.clientSaleId, offline: true, clientAt: new Date(at).toISOString(), expectedPayablePaise: s.expectedPayablePaise });
+    const r = createSale(ctx, actor, { lines: s.lines, payments: s.payments, clientSaleId: s.clientSaleId, offline: true, clientAt: new Date(at).toISOString(), expectedPayablePaise: s.expectedPayablePaise, service: s.service, tableLabel: s.tableLabel });
     return { clientSaleId: s.clientSaleId, status: "synced", saleId: r.id, billNo: r.billNo };
   } catch (e) {
     if (!(e instanceof AppError)) throw e;

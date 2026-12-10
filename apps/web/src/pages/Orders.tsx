@@ -8,21 +8,21 @@ import { rupees } from "../format";
 
 interface Line { name: string; qty: number; totalPaise: number; partnerItemId: string | null; matched: boolean }
 interface Order { id: string; orderNo: string; source: "qr" | "staff" | "partner" | "pos"; orderType: string; where: string; partner: string | null; partnerOrderId: string | null; told: { kind: string; told: boolean; detail: string | null }[]; takenBy: string | null; phone: string | null; name: string | null; note: string | null; payablePaise: number; placedAt: string; status: string; statusNote: string | null; statusBy: string | null; billNo: string | null; lines: Line[] }
-interface PosBill { id: string; billNo: string; totalPaise: number; soldAt: string; soldBy: string | null; lines: { name: string; qty: number; totalPaise: number }[] }
+interface PosBill { service: string | null; table: string | null; id: string; billNo: string; totalPaise: number; soldAt: string; soldBy: string | null; lines: { name: string; qty: number; totalPaise: number }[] }
 /** A POS bill is already paid, so it is shown as a finished order with no buttons. */
-const asOrder = (b: PosBill): Order => ({ id: `pos-${b.id}`, orderNo: b.billNo, source: "pos", orderType: "pos", where: "POS", partner: null, partnerOrderId: null, told: [], takenBy: b.soldBy, phone: null, name: null, note: null, payablePaise: b.totalPaise, placedAt: b.soldAt, status: "billed", statusNote: null, statusBy: null, billNo: null, lines: b.lines.map((l) => ({ name: l.name, qty: l.qty, totalPaise: l.totalPaise, partnerItemId: null, matched: true })) });
+const asOrder = (b: PosBill): Order => ({ id: `pos-${b.id}`, orderNo: b.billNo, source: "pos", orderType: b.service === "dine_in" ? "dine_in" : b.service === "takeaway" ? "takeaway" : "counter", where: b.table ? `Table ${b.table}` : "Counter", partner: null, partnerOrderId: null, told: [], takenBy: b.soldBy, phone: null, name: null, note: null, payablePaise: b.totalPaise, placedAt: b.soldAt, status: "billed", statusNote: null, statusBy: null, billNo: null, lines: b.lines.map((l) => ({ name: l.name, qty: l.qty, totalPaise: l.totalPaise, partnerItemId: null, matched: true })) });
 interface Table { id: string; label: string; token: string; active: boolean }
 interface Partner { code: string; name: string; enabled: boolean; storeRef: string | null; webhook: string; secretSet: boolean; pushUrlSet: boolean; ordersReceived: number; notTold: number }
 interface Item { id: string; name: string; category: string; pricePaise: number; availableMilli: number; unitLabel?: string | null }
 const TONE: Record<string, [Tone, string, string]> = { placed: ["warn", "●", "New"], accepted: ["lav", "◐", "Accepted"], ready: ["ok", "✓", "Ready"], served: ["ok", "✓", "Served"], billed: ["ok", "✓", "Billed"], rejected: ["bad", "✕", "Rejected"], cancelled: ["bad", "✕", "Cancelled"] };
 const mins = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
 /** The label on every order: the table, TAKEAWAY, COUNTER, or the delivery partner's short code. Always words, never colour alone. */
-const labelOf = (o: Order) => (o.orderType === "pos" ? "POS" : o.orderType === "dine_in" ? o.where.toUpperCase() : o.orderType === "takeaway" ? "TAKEAWAY" : o.orderType === "delivery" ? (o.partner ?? "DELIVERY") : "COUNTER");
+const labelOf = (o: Order) => (o.orderType === "dine_in" ? o.where.toUpperCase() : o.orderType === "takeaway" ? "TAKEAWAY" : o.orderType === "delivery" ? (o.partner ?? "DELIVERY") : "COUNTER");
 
 export default function Orders() {
   return (
     <>
-      <PageHeader title="Orders" sub="Every order in one list: POS bills, customers' table QR orders, and delivery-app orders. Each has a label: its table, POS, or the app (SWG, ZMT). Owners connect the apps and print the QR on the Logins & setup page." />
+      <PageHeader title="Orders" sub="Every order in one list: orders from the POS, customers' table QR orders, and delivery-app orders. Each has a label: its table, TAKEAWAY, or the app (SWG, ZMT). Owners connect the apps and print the QR on the Logins & setup page." />
       <Board />
     </>
   );

@@ -324,6 +324,7 @@ describe("POS with GST and counted items", () => {
     expect(screen.getByText(/GST 5%/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Charge ₹105/ })).toBeDisabled(); // 2 orders = 100 + 5 GST
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
+    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹105/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/sales")).toBe(true));
     expect(calls.find((c) => c.method === "POST" && c.path === "/sales")!.body).toMatchObject({ lines: [{ productId: "n1", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 10500 }] });
@@ -397,6 +398,7 @@ describe("offline till", () => {
     await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
     down = ["POST /sales"]; // the network drops just as the sale is charged
+    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹50/ }));
     const slip = await screen.findByLabelText(/Bill OFF-0001/);
     expect(slip).toHaveTextContent("PROVISIONAL: NOT A FINAL BILL");
@@ -441,6 +443,7 @@ describe("offline till", () => {
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
     down = ["POST /sales"];
     vi.spyOn(Storage.prototype, "setItem").mockImplementation((k: string) => { if (k.startsWith("cipl.offline")) throw new Error("quota"); });
+    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹50/ }));
     expect(await screen.findByText(/could not save the sale. Do NOT take it on the till/)).toBeInTheDocument();
     vi.restoreAllMocks();
@@ -464,6 +467,7 @@ describe("printing the bill", () => {
     await screen.findByText("4 pcs per order");
     await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
+    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹50/ }));
     const bill = await screen.findByLabelText("Bill B-000007");
     expect(bill).toHaveTextContent("Chicken Nuggets");
@@ -520,10 +524,11 @@ describe("POS", () => {
     expect(screen.getByRole("button", { name: /Charge ₹80/ })).toBeDisabled();
     await user.clear(screen.getByLabelText("Payment 1 amount"));
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
+    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹80/ }));
     expect(await screen.findByText(/BILL-000001 · /)).toBeInTheDocument();
     const sale = calls.find((c) => c.method === "POST" && c.path === "/sales")!;
-    expect(sale.body).toEqual({ lines: [{ productId: "cola", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 8000 }], clientSaleId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(sale.body).toEqual({ lines: [{ productId: "cola", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 8000 }], service: "takeaway", clientSaleId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(sale.headers["Idempotency-Key"]).toMatch(/.{8,}/);
     expect(sale.headers["X-Requested-With"]).toBe("cipl");
   });
@@ -754,7 +759,7 @@ describe("the Orders board", () => {
       { ...base, id: "a", orderNo: "T5-AAAA", source: "qr", orderType: "dine_in", partner: null, told: [], where: "Table T5", takenBy: null, table: "T5", status: "placed" },
       { ...base, id: "b", orderNo: "TA-BBBB", source: "staff", orderType: "takeaway", partner: null, told: [], where: "Takeaway", takenBy: "Test User", table: null, status: "accepted" },
       { ...base, id: "d", orderNo: "SWG-DDDD", source: "partner", orderType: "delivery", partner: "SWG", partnerOrderId: "SW-9", told: [{ kind: "accepted", told: false, detail: "not set up" }], where: "SWG", takenBy: null, table: null, status: "placed", lines: [{ name: "Swiggy Cola", qty: 1, totalPaise: 4000, partnerItemId: "X1", matched: false }] }],
-      "GET /orders/pos": [{ id: "s1", billNo: "B-0001", totalPaise: 4000, soldAt: new Date().toISOString(), soldBy: "Test User", lines: [{ name: "Cola", qty: 1, totalPaise: 4000 }] }] });
+      "GET /orders/pos": [{ id: "s1", billNo: "B-0001", totalPaise: 4000, soldAt: new Date().toISOString(), soldBy: "Test User", service: "dine_in", table: "T7", lines: [{ name: "Cola", qty: 1, totalPaise: 4000 }] }] });
     renderAt("/orders");
     expect(await screen.findByLabelText("Order T5-AAAA")).toHaveTextContent("customer QR");
     expect(screen.getByLabelText("Order TA-BBBB")).toHaveTextContent("taken by Test User");
@@ -767,7 +772,8 @@ describe("the Orders board", () => {
     expect(screen.getByLabelText("Label TAKEAWAY")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /New order/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Order B-0001")).toHaveTextContent("rung up by Test User");
-    expect(screen.getByLabelText("Label POS")).toBeInTheDocument();
+    expect(screen.getByLabelText("Label TABLE T7")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Label POS")).not.toBeInTheDocument();
   });
 });
 
@@ -790,5 +796,19 @@ describe("logins and setup page", () => {
     expect(screen.queryByRole("button", { name: /New order/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Food delivery apps")).not.toBeInTheDocument();
     expect(screen.queryByText(/The shop QR code/)).not.toBeInTheDocument();
+  });
+});
+
+describe("POS asks how the order is served", () => {
+  it("will not charge until dine-in (with a table) or takeaway is chosen, then sends it", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: ["pos.sell"] }, {});
+    renderAt("/pos");
+    await user.click(await screen.findByRole("button", { name: /Add .*Cola/ }));
+    await user.click(screen.getByRole("button", { name: "Dine-in" }));
+    expect(screen.getByRole("button", { name: /Charge/ })).toBeDisabled();
+    await user.type(screen.getByLabelText("Table"), "T5");
+    expect(screen.getByRole("button", { name: "Dine-in" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Table")).toHaveValue("T5");
   });
 });

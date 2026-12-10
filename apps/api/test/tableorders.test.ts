@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { logTemperature } from "../src/compliance.js";
 import { placeStaffOrder, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, listOrders, makeLimiter, phoneOf, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "../src/tableorders.js";
+import { createSale } from "../src/sales.js";
+import { listPosBills } from "../src/tableorders.js";
 import { code, stocked } from "./fixtures.js";
 
 async function cafe() {
@@ -221,5 +223,19 @@ describe("table QR ordering over HTTP", () => {
     let last = 201;
     for (let i = 0; i < 12; i++) last = (await s.env.app.inject({ method: "POST", url: `/public/table/${s.t.token}/orders`, headers: H, payload: { ...body, phone: `90000000${10 + i}`, clientKey: `flood-key-${i}-abc` } })).statusCode;
     expect(last).toBe(429);
+  });
+});
+
+describe("POS bills carry how they were served", () => {
+  it("stores dine-in with its table or takeaway, refuses a dine-in with no table, and lists them with that label", async () => {
+    const s = await cafe();
+    const pay = [{ method: "upi" as const, amountPaise: 4000, reference: "U1" }];
+    const items = [{ productId: s.cola, qtyMilli: 1000 }];
+    expect(await code(() => createSale(s.env.ctx, s.cash, { lines: items, payments: pay, service: "dine_in" }))).toBe("bad_sale");
+    createSale(s.env.ctx, s.cash, { lines: items, payments: pay, service: "dine_in", tableLabel: "T7" });
+    createSale(s.env.ctx, s.cash, { lines: items, payments: [{ method: "upi", amountPaise: 4000, reference: "U2" }], service: "takeaway" });
+    const bills = listPosBills(s.env.ctx, s.cash);
+    expect(bills.map((b) => [b.service, b.table]).sort()).toEqual([["dine_in", "T7"], ["takeaway", null]]);
+    expect(() => s.env.db.prepare("UPDATE sale_service SET service = 'takeaway'").run()).toThrow(/append-only/);
   });
 });

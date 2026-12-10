@@ -68,6 +68,8 @@ export default function Pos() {
   const billing = useFetch<{ current: Gst }>("/billing-config");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [search, setSearch] = useState("");
+  const [service, setService] = useState<"" | "dine_in" | "takeaway">("");
+  const [tableNo, setTableNo] = useState("");
   const [pays, setPays] = useState<Pay[]>([{ method: "cash", amount: "", reference: "" }]);
   const [discText, setDiscText] = useState("");
   const [discApproval, setDiscApproval] = useState<string | null>(null);
@@ -101,7 +103,9 @@ export default function Pos() {
   const payable = gst.gstMode === "exclusive" ? total + tax : total;
   const paid = pays.reduce((a, p) => a + (parseRupees(p.amount) ?? 0), 0);
   const approval = mine.data?.find((a) => a.id === discApproval);
-  const ready = lines.length > 0 && paid === payable && total >= 0 && (discount === 0 || approval?.status === "approved");
+  const serviceOk = service === "takeaway" || (service === "dine_in" && tableNo.trim().length > 0);
+  const serviceBody = service ? { service, ...(service === "dine_in" ? { tableLabel: tableNo.trim() } : {}) } : {};
+  const ready = lines.length > 0 && serviceOk && paid === payable && total >= 0 && (discount === 0 || approval?.status === "approved");
   const shown = items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()));
 
   const add = (i: Item, d: number) =>
@@ -126,7 +130,7 @@ export default function Pos() {
       void bills.reload();
     } catch (e) { setMsg({ kind: "bad", text: errText(e) }); }
   }
-  const reset = () => { setCart({}); setPays([{ method: "cash", amount: "", reference: "" }]); setDiscText(""); setDiscApproval(null); setDiscReason(""); saleKey.current = newKey(); };
+  const reset = () => { setCart({}); setPays([{ method: "cash", amount: "", reference: "" }]); setDiscText(""); setDiscApproval(null); setDiscReason(""); setService(""); setTableNo(""); saleKey.current = newKey(); };
 
   async function posSignIn() {
     try {
@@ -161,6 +165,7 @@ export default function Pos() {
         lines: lines.map((l) => ({ productId: l.item.id, qtyMilli: l.qty * 1000 })),
         payments: pays.filter((p) => (parseRupees(p.amount) ?? 0) > 0).map((p) => ({ method: p.method, amountPaise: parseRupees(p.amount)!, reference: p.reference || undefined })),
         ...(discount > 0 ? { discountPaise: discount, discountApprovalId: discApproval! } : {}),
+        ...serviceBody,
         clientSaleId: saleKey.current, // the same id is used if the reply is lost and the sale is sent again from the offline queue
       };
       const r = await api<Done & { id: string; totalPaise: number; subtotalPaise?: number; discountPaise?: number; taxPaise?: number; payablePaise?: number }>("POST", "/sales", body, saleKey.current);
@@ -183,7 +188,7 @@ export default function Pos() {
     if (discount > 0) { setMsg({ kind: "bad", text: "Discounts need another owner's approval, which needs the server. Take this order without a discount, or use the paper bill book." }); return; }
     if (safety.data?.stopSale) { setMsg({ kind: "bad", text: "Food sales were stopped for safety when this till last connected. Do not sell. Use the paper bill book only for items the owners allow." }); return; }
     const entry = enqueue({
-      clientSaleId: saleKey.current, userId: me!.id, userName: me!.fullName, clientAt: new Date().toISOString(), expectedPayablePaise: payable,
+      ...serviceBody, clientSaleId: saleKey.current, userId: me!.id, userName: me!.fullName, clientAt: new Date().toISOString(), expectedPayablePaise: payable,
       lines: lines.map((l) => ({ productId: l.item.id, qtyMilli: l.qty * 1000, name: l.item.name, unitPaise: l.item.pricePaise })),
       payments: pays.filter((p) => (parseRupees(p.amount) ?? 0) > 0).map((p) => ({ method: p.method, amountPaise: parseRupees(p.amount)!, reference: p.reference || undefined })),
     });
@@ -290,6 +295,12 @@ export default function Pos() {
               <span className="n">{rupees(l.item.pricePaise * l.qty)}</span>
             </div>
           ))}
+          <div className="row" role="group" aria-label="How is this order served?">
+            <button type="button" className={service === "dine_in" ? "btn-p" : ""} aria-pressed={service === "dine_in"} onClick={() => setService("dine_in")}>Dine-in</button>
+            <button type="button" className={service === "takeaway" ? "btn-p" : ""} aria-pressed={service === "takeaway"} onClick={() => setService("takeaway")}>Takeaway</button>
+            {service === "dine_in" && <Field label="Table"><input aria-label="Table" value={tableNo} maxLength={20} placeholder="e.g. T5" onChange={(e) => setTableNo(e.target.value)} /></Field>}
+          </div>
+          {lines.length > 0 && !serviceOk && <p className="sub" role="status">Choose Dine-in (with the table) or Takeaway to charge.</p>}
           <div className="totals">
             <div><span>Subtotal</span><span>{rupees(subtotal)}</span></div>
             {discount > 0 && <div><span>Discount</span><span>−{rupees(discount)}</span></div>}

@@ -337,6 +337,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
       discountPaise: z.number().int().min(0).optional(), discountApprovalId: z.string().optional(),
       payments: z.array(z.object({ method: z.enum(["cash", "upi", "card"]), amountPaise: z.number().int().positive(), reference: z.string().optional() })),
       clientSaleId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
+      service: z.enum(["dine_in", "takeaway"]).optional(), tableLabel: z.string().max(20).optional(),
     }).parse(req.body);
     const user = me(req);
     const prior = b.clientSaleId ? existingByClientId(ctx, user.id, b.clientSaleId) : null;
@@ -406,6 +407,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.post("/sales/offline-sync", async (req) => {
     const b = z.object({ sales: z.array(z.object({
       clientSaleId: z.string(), clientAt: z.string(), expectedPayablePaise: z.number().int().min(0),
+      service: z.enum(["dine_in", "takeaway"]).optional(), tableLabel: z.string().max(20).optional(),
       lines: z.array(z.object({ productId: z.string(), qtyMilli: z.number().int() })).min(1),
       payments: z.array(z.object({ method: z.enum(["cash", "upi", "card"]), amountPaise: z.number().int(), reference: z.string().optional() })).min(1),
     })).min(1).max(50) }).parse(req.body);

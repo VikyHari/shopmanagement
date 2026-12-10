@@ -21,6 +21,9 @@ export interface NewSale {
   payments: { method: PayMethod; amountPaise: number; reference?: string }[];
   /** Offline sales only: the id the till made, the time it was rung, and the total the customer was told. The server still prices the bill itself. */
   clientSaleId?: string;
+  /** How the order was served: dine-in needs the table, takeaway needs none. Shown as the label on the Orders list. */
+  service?: "dine_in" | "takeaway";
+  tableLabel?: string;
   /** True when the sale was rung offline and sent later. */
   offline?: boolean;
   clientAt?: string;
@@ -59,6 +62,9 @@ export function existingByClientId(ctx: Ctx, userId: string, clientSaleId: strin
 
 export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
   need(actor, "pos.sell");
+  if (s.service === "dine_in" && !s.tableLabel?.trim()) throw new AppError("bad_sale", 400, "Enter the table for a dine-in order");
+  if (s.service && !["dine_in", "takeaway"].includes(s.service)) throw new AppError("bad_sale", 400, "Choose dine-in or takeaway");
+  if ((s.tableLabel ?? "").trim().length > 20) throw new AppError("bad_sale", 400, "Table name is too long");
   const posSessionId = openSessionFor(ctx, actor.id);
   if (!posSessionId) throw new AppError("pos_not_signed_in", 409, "Sign in to the POS before taking orders, so the bill is tied to you");
   if (s.lines.length === 0) throw new AppError("bad_sale", 400, "A sale needs at least one item");
@@ -130,6 +136,7 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
       ctx.db
         .prepare("INSERT INTO sale (id, bill_no, business_day, subtotal_paise, discount_paise, total_paise, discount_approval_id, sold_by, sold_at, shift_id, tax_mode, tax_rate_bp, tax_paise, pos_session_id, client_sale_id, offline, client_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
         .run(id, billNo, businessDay(ctx.now()), subtotal, discount, subtotal - discount, s.discountApprovalId ?? null, actor.id, ctx.now(), shiftId, gst.gstMode, gst.gstRateBp, taxPaise, posSessionId, s.clientSaleId ?? null, s.offline ? 1 : 0, s.clientAt ?? null);
+      if (s.service) ctx.db.prepare("INSERT INTO sale_service (sale_id, service, table_label) VALUES (?, ?, ?)").run(id, s.service, s.service === "dine_in" ? s.tableLabel!.trim() : null);
       let cogsTotal = 0;
       for (const l of priced) {
         const lineId = newId();
