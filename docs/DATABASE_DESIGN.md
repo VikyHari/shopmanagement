@@ -52,3 +52,6 @@ pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_rea
 
 ## 0013-0014 advisor and food safety
 - business_target, expense_class (append-only); temp_log, checklist_done, licence (append-only).
+
+## 0015 safety gate
+- checklist_def (append-only, versioned); checklist_done + result, corrective_action, def_version, corrects_id; licence + required.

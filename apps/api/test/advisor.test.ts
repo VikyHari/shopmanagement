@@ -182,7 +182,7 @@ describe("food safety records", () => {
     const t = complianceToday(ctx);
     expect(t.tempsToday).toBe(2);
     expect(t.outOfRangeToday).toBe(1);
-    expect(t.problems[0]).toMatch(/Freezer 1 was -12 degrees C/);
+    expect(t.problems[0]).toMatch(/Freezer 1 last read -12/);
     expect(() => s.env.db.prepare("UPDATE temp_log SET reading_c10 = 0").run()).toThrow(/append-only/);
   });
 
@@ -213,7 +213,7 @@ describe("food safety records", () => {
     const l = licences(ctx);
     expect(l.find((x) => x.name === "FSSAI licence")!.status).toBe("expiring");
     expect(l.find((x) => x.name === "Trade licence")!.status).toBe("expired");
-    expect(complianceToday(ctx).problems.join(" ")).toMatch(/Trade licence expired.*Renew immediately/);
+    expect(complianceToday(ctx).problems.join(" ")).toMatch(/Trade licence expired.*Renew it/);
     addLicence(ctx, s.owner, { name: "FSSAI licence", number: "10020001", expiresOn: "2027-12-30" });
     expect(licences(ctx).find((x) => x.name === "FSSAI licence")!.status).toBe("valid");
   });

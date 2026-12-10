@@ -1,3 +1,5 @@
+import { getTargets } from "./advisor.js";
+import { assertFoodSaleAllowed } from "./compliance.js";
 import { openSessionFor } from "./possession.js";
 import { getApproval } from "./approvals.js";
 import { audit } from "./audit.js";
@@ -61,9 +63,11 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
     ctx.db.transaction(() => {
       // 1. price every line from the price list
       const priced = s.lines.map((l) => {
-        const p = ctx.db.prepare("SELECT id, name, product_line, base_uom, active, tax_rate_bp, sale_unit_milli FROM product WHERE id = ?").get(l.productId) as
-          | { id: string; name: string; product_line: string; base_uom: string; active: number; tax_rate_bp: number; sale_unit_milli: number } | undefined;
+        const p = ctx.db.prepare("SELECT id, name, product_line, base_uom, active, tax_rate_bp, sale_unit_milli, perishable FROM product WHERE id = ?").get(l.productId) as
+          | { id: string; name: string; product_line: string; base_uom: string; active: number; tax_rate_bp: number; sale_unit_milli: number; perishable: number } | undefined;
         if (!p || p.active !== 1) throw new AppError("bad_sale", 400, `Unknown or inactive product ${l.productId}`);
+        // server-side safety gate: prepared and perishable food cannot be sold while a critical safety issue is open
+        if (p.product_line === "prepared" || p.perishable === 1) assertFoodSaleAllowed(ctx, getTargets(ctx).find((t) => t.key === "gate_opening")!.value === 1);
         if (p.product_line === "input") throw new AppError("not_sellable", 400, `${p.name} is an ingredient and cannot be sold`);
         if (p.base_uom === "pcs" && l.qtyMilli % 1000 !== 0) throw new AppError("bad_qty", 400, `${p.name} is sold in whole pieces`);
         const price = currentPrice(ctx, l.productId);

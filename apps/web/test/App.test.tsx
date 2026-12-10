@@ -39,6 +39,8 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
     }
     if (key === "GET /sales") return reply(200, [{ id: "s1", billNo: "B-000007", soldAt: "2026-12-10T06:00:00.000Z", seller: "Test User", totalPaise: 5000, payablePaise: 5000, status: "completed", prints: 0 }]);
     if (key === "GET /advisor/scorecard") return reply(200, SCORECARD);
+    if (key === "GET /safety/today") return reply(200, { day: "2026-12-10", items: [], dailyDone: 0, dailyTotal: 0, stopSale: false, issues: [], openingGate: false, temps: [], notes: [], licences: [] });
+    if (key === "GET /safety/status") return reply(200, { day: "2026-12-10", stopSale: false, issues: [] });
     if (key === "GET /pos/session") return reply(200, { current: { id: "p1", userId: "u1", userName: "Test User", startedAt: "2026-12-10T04:00:00.000Z" }, mine: true });
     if (key === "GET /analysis") return reply(200, ANALYSIS);
     if (key === "GET /dashboard") return reply(200, DASH);
@@ -71,7 +73,7 @@ describe("sign in and access", () => {
     expect(await screen.findByText(/Your role cannot open this page/)).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = [...nav.querySelectorAll("a")].map((a) => a.textContent?.replace(/[^\p{L} ]/gu, "").trim());
-    expect(names).toEqual(["POS", "Inventory", "Finance", "Approvals"]);
+    expect(names).toEqual(["Safety check", "POS", "Inventory", "Finance", "Approvals"]);
   });
 });
 
@@ -100,8 +102,9 @@ describe("business advisor", () => {
     const user = userEvent.setup();
     mockApi({ permissions: PARTNER }, {
       "GET /playbook": { note: "This is guidance only.", checklists: [], sections: [{ id: "cost", title: "Cost and financial control", icon: "💰", summary: "Know your numbers.", dos: ["Cost every recipe", "b", "c", "d"], donts: ["Do not guess prices", "b", "c", "d"], howSystemHelps: ["Advisor > Pricing"] }] },
-      "GET /safety/today": { day: "2026-12-10", items: [{ key: "open_handwash", label: "Handwash station has soap", section: "opening", needsReading: false, done: false, doneBy: null, doneAt: null, readingC: null }], dailyDone: 0, dailyTotal: 1,
-        temps: [], problems: ["Freezer 1 was -12 degrees C"], notes: [], licences: [] },
+      "GET /safety/today": { day: "2026-12-10", items: [{ key: "open_handwash", label: "Handwash station has soap", section: "opening", needsReading: false, readingKind: null, critical: false, responsibleRole: "any staff", passRule: "Done", correctiveAction: "Fix it", version: 1, state: "todo", done: false, failed: false, doneBy: null, doneAt: null, readingC: null, actionTaken: null, isCorrection: false }], dailyDone: 0, dailyTotal: 1,
+        temps: [], notes: [], licences: [], stopSale: true, openingGate: false,
+        issues: [{ type: "temperature", severity: "critical", sourceId: "t1", text: "Freezer 1 last read -12 °C.", nextAction: "Record a new freezer reading." }] },
       "POST /safety/checklist": { id: "c1", already: false, inRange: true },
     });
     renderAt("/advisor");
@@ -115,9 +118,9 @@ describe("business advisor", () => {
     expect(await screen.findByText("Cost every recipe")).toBeInTheDocument();
     expect(screen.getByText("Do not guess prices")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Food safety" }));
-    expect(await screen.findByText(/Freezer 1 was -12/)).toBeInTheDocument();
+    expect(await screen.findByText(/Freezer 1 last read -12/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Done: Handwash/ }));
-    await waitFor(() => expect(calls.find((c) => c.path === "/safety/checklist")?.body).toEqual({ itemKey: "open_handwash" }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/safety/checklist")?.body).toEqual({ itemKey: "open_handwash", result: "pass" }));
   });
 });
 

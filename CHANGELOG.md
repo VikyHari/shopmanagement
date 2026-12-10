@@ -48,3 +48,6 @@
 
 ## 2026-12-10 - Business advisor
 - Added Business advisor page: Scorecard, Pricing (menu engineering), Costs and stock, Food safety, Playbook, Setup. Migrations 0013 (targets, expense classes) and 0014 (temperature log, checklists, licences). 153 API and 28 web tests.
+
+## 2026-12-10 - Safety gate
+- Server-side stop-sale gate, versioned checklist definitions, pass/fail with corrective action, linked corrections, required licences (migration 0015). New Safety check screen shown after sign-in when something is open; POS banner. docs/GAP_REPORT.md added. 159 API and 28 web tests.

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, fmtQty, parseRupees, useFetch } from "../api";
 import { useAuth } from "../auth";
+import { SafetyPanel } from "../components/SafetyPanel";
 import { KpiCard } from "../components/KpiCard";
 import { Card, Tbl } from "../components/Tbl";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
@@ -23,7 +24,7 @@ interface SafetyItem { key: string; label: string; section: string; needsReading
 interface Safety { day: string; items: SafetyItem[]; dailyDone: number; dailyTotal: number; temps: { id: string; kind: string; place: string; readingC: number; inRange: boolean; actionTaken: string | null; at: string; by: string }[];
   problems: string[]; notes: string[]; licences: { id: string; name: string; number: string; authority: string | null; expiresOn: string; daysLeft: number; status: string }[] }
 interface Section { id: string; title: string; icon: string; summary: string; dos: string[]; donts: string[]; mistakes?: string[]; rules?: { name: string; rule: string }[]; howSystemHelps: string[]; verify?: string[] }
-interface Targets { targets: { key: string; label: string; value: number; unit: "bp" | "paise" | "days"; isDefault: boolean; guideline: string; setBy: string | null; reason: string | null }[]; expenseClasses: { category: string; class: string | null; suggested: string | null }[] }
+interface Targets { targets: { key: string; label: string; value: number; unit: "bp" | "paise" | "days" | "flag"; isDefault: boolean; guideline: string; setBy: string | null; reason: string | null }[]; expenseClasses: { category: string; class: string | null; suggested: string | null }[] }
 
 const TABS = ["Scorecard", "Pricing", "Costs and stock", "Food safety", "Playbook", "Setup"] as const;
 type Tab = (typeof TABS)[number];
@@ -60,7 +61,7 @@ export default function Advisor() {
       {tab === "Scorecard" && <ScorecardTab from={from} to={to} setTab={setTab} />}
       {tab === "Pricing" && <PricingTab from={from} to={to} />}
       {tab === "Costs and stock" && <CostsStockTab />}
-      {tab === "Food safety" && <SafetyTab />}
+      {tab === "Food safety" && <SafetyPanel />}
       {tab === "Playbook" && <PlaybookTab />}
       {tab === "Setup" && <SetupTab canEdit={can("billing.config")} />}
     </>
@@ -161,84 +162,6 @@ function CostsStockTab() {
   );
 }
 
-function SafetyTab() {
-  const { can } = useAuth();
-  const { data: d, error, loading, reload } = useFetch<Safety>("/safety/today", 30000);
-  const [msg, setMsg] = useState<{ kind: "ok" | "bad" | "warn"; text: string } | null>(null);
-  const [t, setT] = useState({ kind: "chiller" as keyof typeof SAFE, place: "", reading: "", action: "" });
-  const [lic, setLic] = useState({ name: "", number: "", authority: "", expiresOn: "" });
-  const [rd, setRd] = useState<Record<string, { reading: string; action: string }>>({});
-  const reading = t.reading.trim() === "" ? null : Number(t.reading);
-  const bad = reading !== null && Number.isFinite(reading) && outOfRange(t.kind, reading);
-  const run = async (fn: () => Promise<{ message?: string; inRange?: boolean } | void>, okText: string) => {
-    try { const r = await fn(); setMsg(r && r.inRange === false ? { kind: "warn", text: "Recorded as OUT OF RANGE. Act on it now." } : { kind: "ok", text: okText }); await reload(); } catch (e) { setMsg({ kind: "bad", text: errText(e) }); }
-  };
-  if (!d) return <Loading error={error} loading={loading} />;
-  const sec = (name: string, label: string) => {
-    const items = d.items.filter((i) => i.section === name);
-    return (
-      <Card title={label}>
-        {items.map((i) => (
-          <div key={i.key} className="appr">
-            <span>{i.done ? <Chip tone="ok" icon="✓" text="Done" /> : <Chip tone="lav" icon="○" text="To do" />} {i.label}
-              {i.done && <span className="sub"> · {i.doneBy}, {hhmm(i.doneAt!)}{i.readingC !== null ? `, ${i.readingC} °C` : ""}</span>}</span>
-            {!i.done && !i.needsReading && <button type="button" onClick={() => void run(() => api("POST", "/safety/checklist", { itemKey: i.key }), "Ticked.")} aria-label={`Done: ${i.label}`}>Done</button>}
-            {!i.done && i.needsReading && (
-              <span className="row">
-                <Field label="°C"><input inputMode="decimal" aria-label={`Reading for ${i.label}`} style={{ width: 90 }} value={rd[i.key]?.reading ?? ""} onChange={(e) => setRd({ ...rd, [i.key]: { reading: e.target.value, action: rd[i.key]?.action ?? "" } })} /></Field>
-                {rd[i.key]?.reading && Number.isFinite(Number(rd[i.key]!.reading)) && outOfRange(i.key.includes("chiller") ? "chiller" : i.key.includes("freezer") ? "freezer" : "hot_hold", Number(rd[i.key]!.reading)) && (
-                  <Field label="Out of range: what did you do?"><input value={rd[i.key]?.action ?? ""} onChange={(e) => setRd({ ...rd, [i.key]: { reading: rd[i.key]!.reading, action: e.target.value } })} /></Field>)}
-                <button type="button" disabled={!rd[i.key]?.reading} onClick={() => void run(() => api("POST", "/safety/checklist", { itemKey: i.key, readingC: Number(rd[i.key]!.reading), actionTaken: rd[i.key]?.action || undefined }), "Recorded.")}>Record</button>
-              </span>
-            )}
-          </div>
-        ))}
-      </Card>
-    );
-  };
-  return (
-    <>
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-      {d.problems.length > 0 && <div className="card sec" role="alert"><h2>Needs action</h2>{d.problems.map((p) => <p key={p}><Chip tone="bad" icon="✕" text="Act now" /> {p}</p>)}</div>}
-      {d.notes.map((n) => <Notice key={n} kind="warn">{n}</Notice>)}
-      <section className="grid kpis sec">
-        <KpiCard variant="hi" label="Today's routine" value={`${d.dailyDone} / ${d.dailyTotal}`} note="opening, during the day and closing" />
-        <KpiCard label="Temperature readings today" value={d.temps.length} note={d.temps.length === 0 ? "none yet: record at least morning and evening" : `${d.temps.filter((x) => !x.inRange).length} out of range`} />
-      </section>
-      <Card title="Record a temperature">
-        <form className="row" onSubmit={(e) => { e.preventDefault(); void run(() => api("POST", "/safety/temperature", { kind: t.kind, place: t.place, readingC: reading, actionTaken: t.action || undefined }), "Recorded.").then(() => setT({ ...t, reading: "", action: "" })); }}>
-          <Field label="What"><select value={t.kind} onChange={(e) => setT({ ...t, kind: e.target.value as keyof typeof SAFE })}>{Object.entries(SAFE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Field>
-          <Field label="Which one (e.g. Chiller 1)"><input value={t.place} onChange={(e) => setT({ ...t, place: e.target.value })} /></Field>
-          <Field label="Reading (°C)"><input inputMode="decimal" value={t.reading} onChange={(e) => setT({ ...t, reading: e.target.value })} /></Field>
-          {bad && <Field label="Out of range: what did you do?"><input value={t.action} onChange={(e) => setT({ ...t, action: e.target.value })} placeholder="moved stock, called repair, discarded..." /></Field>}
-          <button type="submit" className="btn-p" disabled={!t.place.trim() || reading === null || !Number.isFinite(reading) || (bad && !t.action.trim())}>Record</button>
-        </form>
-        {bad && <p className="chip bad"><span aria-hidden="true">✕</span> {SAFE[t.kind].label}. Take action now and write what you did.</p>}
-        <Tbl head={["Time", "What", "Which", "Reading", "Result", "Action", "By"]} num={[3]} empty="No readings yet today." rows={d.temps.map((x) => [hhmm(x.at), x.kind.replace("_", " "), x.place, `${x.readingC} °C`, x.inRange ? <Chip key="o" tone="ok" icon="✓" text="OK" /> : <Chip key="b" tone="bad" icon="✕" text="Out of range" />, x.actionTaken ?? "", x.by])} />
-      </Card>
-      {sec("opening", "Opening checklist")}
-      {sec("during", "During the day")}
-      {sec("closing", "Closing checklist")}
-      {sec("weekly", "Weekly")}
-      {sec("monthly", "Monthly")}
-      <Card title="Licences and permits">
-        <Tbl head={["Licence", "Number", "Issued by", "Expires", "Status"]} empty="No licences recorded yet." rows={d.licences.map((l) => [l.name, l.number, l.authority ?? "", l.expiresOn,
-          l.status === "valid" ? <Chip key="s" tone="ok" icon="✓" text={`Valid, ${l.daysLeft} days left`} /> : l.status === "expiring" ? <Chip key="s" tone="warn" icon="⚠" text={`Expires in ${l.daysLeft} days`} /> : <Chip key="s" tone="bad" icon="✕" text="EXPIRED" />])} />
-        {can("billing.config") && (
-          <form className="row" onSubmit={(e) => { e.preventDefault(); void run(() => api("POST", "/safety/licences", { name: lic.name, number: lic.number, authority: lic.authority || undefined, expiresOn: lic.expiresOn }), "Licence recorded.").then(() => setLic({ name: "", number: "", authority: "", expiresOn: "" })); }}>
-            <Field label="Licence (e.g. FSSAI licence)"><input value={lic.name} onChange={(e) => setLic({ ...lic, name: e.target.value })} /></Field>
-            <Field label="Number"><input value={lic.number} onChange={(e) => setLic({ ...lic, number: e.target.value })} /></Field>
-            <Field label="Issued by"><input value={lic.authority} onChange={(e) => setLic({ ...lic, authority: e.target.value })} /></Field>
-            <Field label="Expires on"><input type="date" value={lic.expiresOn} onChange={(e) => setLic({ ...lic, expiresOn: e.target.value })} /></Field>
-            <button type="submit" disabled={!lic.name.trim() || !lic.number.trim() || !lic.expiresOn}>Add licence</button>
-          </form>
-        )}
-        <p className="sub">To renew, add the licence again with the new expiry date. The old record stays as history.</p>
-      </Card>
-    </>
-  );
-}
-
 function PlaybookTab() {
   const { data, error, loading } = useFetch<{ note: string; sections: Section[] }>("/playbook");
   const [q, setQ] = useState("");
@@ -277,7 +200,7 @@ function SetupTab({ canEdit }: { canEdit: boolean }) {
   const show = (t: Targets["targets"][number]) => (t.unit === "bp" ? String(t.value / 100) : t.unit === "paise" ? String(t.value / 100) : String(t.value));
   const save = async (t: Targets["targets"][number]) => {
     const e = edit[t.key]!;
-    const n = t.unit === "days" ? Number(e.v) : t.unit === "paise" ? parseRupees(e.v) : Number(e.v) * 100;
+    const n = t.unit === "days" || t.unit === "flag" ? Number(e.v) : t.unit === "paise" ? parseRupees(e.v) : Number(e.v) * 100;
     try { await api("POST", "/advisor/targets", { key: t.key, value: t.unit === "bp" ? Math.round(n as number) : t.unit === "paise" ? n : Math.round(n as number), reason: e.reason }); setMsg({ kind: "ok", text: "Target saved." }); setEdit({ ...edit, [t.key]: undefined as never }); await reload(); }
     catch (er) { setMsg({ kind: "bad", text: errText(er) }); }
   };
@@ -293,7 +216,7 @@ function SetupTab({ canEdit }: { canEdit: boolean }) {
               <div className="sub">{t.guideline}</div>
             </div>
             <div className="row">
-              <Field label={t.unit === "bp" ? "Percent" : t.unit === "paise" ? "Rupees" : "Days"}><input inputMode="decimal" style={{ width: 100 }} disabled={!canEdit} value={edit[t.key]?.v ?? show(t)} onChange={(e) => setEdit({ ...edit, [t.key]: { v: e.target.value, reason: edit[t.key]?.reason ?? "" } })} /></Field>
+              <Field label={t.unit === "bp" ? "Percent" : t.unit === "paise" ? "Rupees" : t.unit === "flag" ? "1 = yes, 0 = no" : "Days"}><input inputMode="decimal" style={{ width: 100 }} disabled={!canEdit} value={edit[t.key]?.v ?? show(t)} onChange={(e) => setEdit({ ...edit, [t.key]: { v: e.target.value, reason: edit[t.key]?.reason ?? "" } })} /></Field>
               {canEdit && edit[t.key] && <><Field label="Reason"><input value={edit[t.key]!.reason} onChange={(e) => setEdit({ ...edit, [t.key]: { ...edit[t.key]!, reason: e.target.value } })} /></Field>
                 <button type="button" className="btn-p" disabled={!edit[t.key]!.reason.trim()} onClick={() => void save(t)}>Save</button></>}
             </div>

@@ -60,6 +60,7 @@ export default function Pos() {
   const shift = useFetch<ShiftNow>("/shifts/current", 20000);
   const mine = useFetch<MyApproval[]>("/approvals?scope=mine");
   const posNow = useFetch<PosNow>("/pos/session", 15000);
+  const safety = useFetch<{ stopSale: boolean; issues: { severity: string; text: string }[] }>("/safety/status", 20000);
   const billing = useFetch<{ current: Gst }>("/billing-config");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [search, setSearch] = useState("");
@@ -175,6 +176,9 @@ export default function Pos() {
       <PageHeader title="POS" sub={shiftOpen ? `Day ${shift.data?.shiftNo?.replace("DAY-", "")} open` : "Day not started"}>
         {posNow.data?.mine && <button type="button" onClick={() => void posSignOut()}>Sign out of POS</button>}
       </PageHeader>
+      {safety.data?.stopSale && (
+        <div className="card stopsale" role="alert"><b>⛔ Food sales are stopped for safety.</b> Prepared and perishable items will be refused until this is fixed: {safety.data.issues.filter((i) => i.severity === "critical").map((i) => i.text).join("; ")}. <a href="/safety-check">Open the safety check</a></div>
+      )}
       {posNow.data?.mine && <p className="sub" role="status">Order taker: <b>{posNow.data.current!.userName}</b>, signed in at {hhmm(posNow.data.current!.startedAt)}. Every bill you ring is recorded against you.</p>}
       {signedOut && <Notice kind="ok">{signedOut}</Notice>}
       <Loading error={catalog.error ?? shift.error} loading={catalog.loading} />

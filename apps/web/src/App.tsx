@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
 import { Sidebar } from "./components/Sidebar";
 import Approvals from "./pages/Approvals";
@@ -15,25 +15,39 @@ import Purchasing from "./pages/Purchasing";
 import Reports from "./pages/Reports";
 import Analysis from "./pages/Analysis";
 import Advisor from "./pages/Advisor";
+import SafetyCheck from "./pages/SafetyCheck";
+import { useFetch } from "./api";
 import { SECTIONS } from "./sections";
 import { useTheme } from "./useTheme";
 
 const PAGES: Record<string, () => ReactElement | null> = {
-  "/": Dashboard, "/pos": Pos, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/advisor": Advisor, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
+  "/": Dashboard, "/pos": Pos, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/advisor": Advisor, "/safety-check": SafetyCheck, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
 };
+
+let sentToSafety: string | null = null;
+/** After sign-in, show the safety and opening check first when anything is open or unsafe. Once per sign-in. */
+function SafetyFirst({ id, children }: { id: string; children: ReactElement }) {
+  const loc = useLocation();
+  const st = useFetch<{ issues: unknown[] }>(sentToSafety === id ? null : "/safety/status");
+  if (sentToSafety !== id && st.data) {
+    sentToSafety = id;
+    if (st.data.issues.length > 0 && loc.pathname !== "/safety-check") return <Navigate to="/safety-check" replace />;
+  }
+  return children;
+}
 
 function Layout() {
   const theme = useTheme();
   const { me, ready } = useAuth();
   if (!ready) return <div className="center" role="status">Loading…</div>;
-  if (!me) return <Login />;
-  return (
+  if (!me) { sentToSafety = null; return <Login />; }
+  return (<SafetyFirst id={me.id}>
     <div className="shell">
       <Sidebar theme={theme} />
       <main>
         <Outlet />
       </main>
-    </div>
+    </div></SafetyFirst>
   );
 }
 

@@ -11,7 +11,7 @@ import { expenseReport, itemSales, wastageAndFreeIssues } from "./reports.js";
  * Targets start from common food-business rules of thumb. They are GUIDELINES, not laws: the owners confirm or change them
  * (each change is kept with a reason). Nothing here changes a price or a record by itself.
  */
-export interface TargetDef { key: string; label: string; defaultValue: number; unit: "bp" | "paise" | "days"; guideline: string; higherIsBetter?: boolean }
+export interface TargetDef { key: string; label: string; defaultValue: number; unit: "bp" | "paise" | "days" | "flag"; guideline: string; higherIsBetter?: boolean }
 
 export const TARGETS: TargetDef[] = [
   { key: "food_cost_bp", label: "Food cost (ingredients) as % of sales", defaultValue: 3000, unit: "bp", guideline: "Restaurants commonly aim for about 28% to 35%. Quick-service items with cheap ingredients can run lower; chicken-heavy items run higher." },
@@ -22,6 +22,7 @@ export const TARGETS: TargetDef[] = [
   { key: "profit_bp", label: "Operating profit as % of sales", defaultValue: 1000, unit: "bp", guideline: "Small food outlets often earn about 5% to 15% before owners' drawings. Treat 10% as a healthy goal.", higherIsBetter: true },
   { key: "discount_bp", label: "Discounts as % of gross sales", defaultValue: 500, unit: "bp", guideline: "Discounts that exceed about 5% usually mean prices are set too high or too loosely controlled." },
   { key: "cancel_bp", label: "Cancelled bills as % of bills", defaultValue: 200, unit: "bp", guideline: "A high cancel rate can mean order mistakes or theft; investigate above about 2%." },
+  { key: "gate_opening", label: "Stop food sales until every opening check is passed (1 = yes, 0 = no)", defaultValue: 0, unit: "flag", guideline: "Off until the owners decide. When on, the server refuses prepared and perishable sales until each opening check has been recorded as passed today. Unsafe temperatures and failed critical checks always stop food sales, whatever this is set to." },
   { key: "price_step_paise", label: "Round suggested prices up to the next", defaultValue: 500, unit: "paise", guideline: "Whole-rupee prices ending in 0 or 5 are easy to pay and easy to bill." },
   { key: "lead_days", label: "Days a supplier takes to deliver", defaultValue: 2, unit: "days", guideline: "Used to suggest minimum stock: daily use x (delivery days + 1 safety day)." },
 ];
@@ -53,7 +54,7 @@ export function setTarget(ctx: Ctx, actor: AuthUser, key: string, value: number,
   if (!actor.permissions.has("billing.config")) throw new AppError("forbidden", 403, "You do not have permission for this");
   const def = TARGETS.find((t) => t.key === key);
   if (!def) throw new AppError("bad_target", 400, "Unknown target");
-  if (!Number.isInteger(value) || value < 0 || (def.unit === "bp" && value > 10000)) throw new AppError("bad_target", 400, "Enter a valid value for this target");
+  if (!Number.isInteger(value) || value < 0 || (def.unit === "bp" && value > 10000) || (def.unit === "flag" && value > 1)) throw new AppError("bad_target", 400, "Enter a valid value for this target");
   if (def.key === "price_step_paise" && value < 100) throw new AppError("bad_target", 400, "The price step must be at least one rupee");
   if (!reason.trim()) throw new AppError("reason_required", 400, "A reason is required");
   const id = newId();

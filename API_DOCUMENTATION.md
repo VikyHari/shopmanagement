@@ -113,3 +113,5 @@ GET /sales?day=YYYY-MM-DD (pos.sell) lists the day's bills. POST /sales/:id/prin
 ## Business advisor
 - GET /playbook; GET /advisor/pricing|scorecard?from&to; GET /advisor/costs|stock|targets; POST /advisor/targets (billing.config); POST /advisor/expense-classes.
 - GET /safety/today|licences; POST /safety/temperature|checklist|licences. Out-of-range temperatures need an action note.
+
+- GET /safety/status, /safety/today, /safety/checklist-defs (any signed-in user); POST /safety/checklist-defs (billing.config, reason required, new version); POST /safety/checklist accepts result pass|fail, correctsId; POST /sales returns 423 stop_sale while a critical safety issue is open.

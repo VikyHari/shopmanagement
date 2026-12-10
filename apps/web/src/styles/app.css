@@ -146,3 +146,5 @@ label.inline input{min-height:0;width:18px;height:18px}
 .plist li{line-height:1.4}
 details.card>summary{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
 details.card>summary b{font-size:16px;color:var(--text)}
+
+.stopsale{border:2px solid var(--error)}

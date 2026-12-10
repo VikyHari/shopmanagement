@@ -20,7 +20,7 @@ import { dashboard, listApprovals, posCatalog } from "./views.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, listBills, recordBillPrint, voidSale } from "./sales.js";
 import { costWatch, expenseClasses, getTargets, pricingAdvice, scorecard, setExpenseClass, setTarget, stockPlanning } from "./advisor.js";
-import { addLicence, complianceToday, licences, logTemperature, tickChecklist } from "./compliance.js";
+import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
 import { CHECKLISTS, PLAYBOOK, PLAYBOOK_NOTE } from "./playbook.js";
 import { currentPosSession, endPosSession, posSessionReport, startPosSession } from "./possession.js";
 import { applyVarianceAdjustment, listVariances, progressVariance, recordCount, requestVarianceAdjustment, startCount } from "./stockcount.js";
@@ -351,14 +351,22 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const b = z.object({ category: z.string().min(1), class: z.string() }).parse(req.body);
     setExpenseClass(ctx, me(req), b.category, b.class); return { ok: true };
   });
-  app.get("/safety/today", async (req) => { advisorView(req); return complianceToday(ctx); });
+  const gateOn = () => getTargets(ctx).find((t) => t.key === "gate_opening")!.value === 1;
+  // any signed-in person may read the safety state: it explains why a sale is refused and what to do
+  app.get("/safety/status", async (req) => { me(req); return safetyStatus(ctx, gateOn()); });
+  app.get("/safety/today", async (req) => { me(req); return complianceToday(ctx, undefined, gateOn()); });
+  app.get("/safety/checklist-defs", async (req) => { me(req); return checklistDefs(ctx, true); });
+  app.post("/safety/checklist-defs", async (req) => {
+    const b = z.object({ itemKey: z.string(), reason: z.string(), label: z.string().optional(), responsibleRole: z.string().optional(), critical: z.boolean().optional(), passRule: z.string().optional(), correctiveAction: z.string().optional(), retired: z.boolean().optional() }).parse(req.body);
+    const { itemKey, reason, ...patch } = b; return setChecklistDef(ctx, me(req), itemKey, patch, reason);
+  });
   app.post("/safety/temperature", async (req, reply) => {
     const b = z.object({ kind: z.string(), place: z.string(), readingC: z.number(), actionTaken: z.string().optional() }).parse(req.body);
     return reply.status(201).send(logTemperature(ctx, me(req), b));
   });
-  app.post("/safety/checklist", async (req) => tickChecklist(ctx, me(req), z.object({ itemKey: z.string(), readingC: z.number().optional(), place: z.string().optional(), actionTaken: z.string().optional(), note: z.string().optional() }).parse(req.body)));
+  app.post("/safety/checklist", async (req) => tickChecklist(ctx, me(req), z.object({ itemKey: z.string(), result: z.enum(["pass", "fail"]).optional(), correctsId: z.string().optional(), readingC: z.number().optional(), place: z.string().optional(), actionTaken: z.string().optional(), note: z.string().optional() }).parse(req.body)));
   app.get("/safety/licences", async (req) => { advisorView(req); return licences(ctx); });
-  app.post("/safety/licences", async (req, reply) => reply.status(201).send(addLicence(ctx, me(req), z.object({ name: z.string(), number: z.string(), authority: z.string().optional(), validFrom: z.string().optional(), expiresOn: z.string() }).parse(req.body))));
+  app.post("/safety/licences", async (req, reply) => reply.status(201).send(addLicence(ctx, me(req), z.object({ name: z.string(), number: z.string(), authority: z.string().optional(), validFrom: z.string().optional(), expiresOn: z.string(), required: z.boolean().optional() }).parse(req.body))));
   app.get("/sales", { preHandler: need("pos.sell") }, async (req) => {
     const q = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(req.query);
     return listBills(ctx, q.day);
