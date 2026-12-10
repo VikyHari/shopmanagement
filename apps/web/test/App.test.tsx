@@ -311,12 +311,12 @@ describe("menu and billing", () => {
 
 async function chooseServe(user: ReturnType<typeof userEvent.setup>, kind = "Takeaway") {
   await user.click(await screen.findByRole("button", { name: kind }));
-  await user.click(screen.getByRole("button", { name: "Next: what would they like?" }));
+  await user.click(screen.getByRole("button", { name: "Next" }));
 }
 async function toPay(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Next: extras" }));
-  await user.click(screen.getByRole("button", { name: "Next: confirm the order" }));
-  await user.click(screen.getByRole("button", { name: "Customer agrees: go to payment" }));
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Yes, go to payment" }));
 }
 
 describe("POS with GST and counted items", () => {
@@ -565,11 +565,11 @@ describe("POS", () => {
     renderAt("/pos");
     await chooseServe(user);
     await user.click(await screen.findByRole("button", { name: "Add Cola" }));
-    await user.click(screen.getByRole("button", { name: "Next: extras" }));
-    await user.click(screen.getByRole("button", { name: "Next: confirm the order" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByText(/Discount \(needs/));
     await user.type(screen.getByLabelText("Discount (₹)"), "10");
-    expect(screen.getByRole("button", { name: "Customer agrees: go to payment" })).toBeDisabled(); // not approved yet
+    expect(screen.getByRole("button", { name: "Yes, go to payment" })).toBeDisabled(); // not approved yet
   });
 });
 
@@ -823,18 +823,18 @@ describe("POS asks how the order is served", () => {
     mockApi({ permissions: ["pos.sell"] }, {});
     renderAt("/pos");
     await user.click(await screen.findByRole("button", { name: "Dine-in" }));
-    expect(screen.getByRole("button", { name: "Next: what would they like?" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     await user.type(screen.getByLabelText("Table"), "T5");
-    await user.click(screen.getByRole("button", { name: "Next: what would they like?" }));
-    expect(screen.getByRole("button", { name: "Next: extras" })).toBeDisabled(); // nothing ordered yet
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled(); // nothing ordered yet
     await user.click(await screen.findByRole("button", { name: /Add .*Cola/ }));
-    await user.click(screen.getByRole("button", { name: "Next: extras" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText(/Note for/), "no ice");
-    await user.click(screen.getByRole("button", { name: "Next: confirm the order" }));
-    expect(screen.getByText(/Dine-in · table T5/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getAllByText(/Dine-in · table T5/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Note: no ice/)).toBeInTheDocument();
     expect(screen.getByText(/Total to pay/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Customer agrees: go to payment" }));
+    await user.click(screen.getByRole("button", { name: "Yes, go to payment" }));
     expect(screen.getByRole("button", { name: /Charge/ })).toBeDisabled();
   });
 });

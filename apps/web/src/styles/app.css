@@ -394,3 +394,18 @@ main>header.top+.grid,main>header.top+section{margin-top:0}
 .pos-flow .totals .grand{font-size:26px}
 @media(max-width:860px){.stepper li{padding:6px 10px;font-size:12px}.choice{height:80px}}
 .row>.choice{flex:1 1 200px;max-width:320px}
+
+/* POS: one sticky bar at the bottom with the order summary and the Back / Next buttons */
+.posbar{position:sticky;bottom:0;z-index:15;display:flex;align-items:center;gap:var(--s2);padding:12px 16px;margin-top:var(--s3);background:var(--card);border:1px solid var(--border);border-radius:var(--r-card);box-shadow:0 -6px 20px rgba(0,0,0,.14)}
+.posbar-sum{margin-right:auto;font-size:16px}
+.posbar-sum b{font-size:20px}
+.posbar button{min-width:110px}
+.posbar .btn-p{min-width:160px;height:48px;font-size:15px}
+.stepper li{padding:6px 12px}
+.tile{min-height:92px}
+.tile b{font-size:15px}
+@media(max-width:480px){.posbar{flex-wrap:wrap}.posbar-sum{flex:1 1 100%;margin:0}.posbar button{flex:1 1 0}}
+.pos{grid-template-columns:minmax(0,1fr) minmax(280px,340px)}
+.pos>*{min-width:0}
+.posbar{max-width:100%}
+@media(max-width:1180px){.pos{grid-template-columns:minmax(0,1fr)}.cart{position:static}}
