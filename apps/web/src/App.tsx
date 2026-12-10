@@ -14,11 +14,12 @@ import Pos from "./pages/Pos";
 import Purchasing from "./pages/Purchasing";
 import Reports from "./pages/Reports";
 import Analysis from "./pages/Analysis";
+import Advisor from "./pages/Advisor";
 import { SECTIONS } from "./sections";
 import { useTheme } from "./useTheme";
 
 const PAGES: Record<string, () => ReactElement | null> = {
-  "/": Dashboard, "/pos": Pos, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
+  "/": Dashboard, "/pos": Pos, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/advisor": Advisor, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
 };
 
 function Layout() {

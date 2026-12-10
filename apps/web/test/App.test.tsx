@@ -38,6 +38,7 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
         lines: [{ name: "Chicken Nuggets", qty: 1, unitPaise: 5000, totalPaise: 5000 }], subtotalPaise: 5000, discountPaise: 0, taxPaise: 0, gstMode: "none", gstRateBp: 0, payablePaise: 5000, payments: [{ method: "cash", amountPaise: 5000 }] });
     }
     if (key === "GET /sales") return reply(200, [{ id: "s1", billNo: "B-000007", soldAt: "2026-12-10T06:00:00.000Z", seller: "Test User", totalPaise: 5000, payablePaise: 5000, status: "completed", prints: 0 }]);
+    if (key === "GET /advisor/scorecard") return reply(200, SCORECARD);
     if (key === "GET /pos/session") return reply(200, { current: { id: "p1", userId: "u1", userName: "Test User", startedAt: "2026-12-10T04:00:00.000Z" }, mine: true });
     if (key === "GET /analysis") return reply(200, ANALYSIS);
     if (key === "GET /dashboard") return reply(200, DASH);
@@ -74,6 +75,14 @@ describe("sign in and access", () => {
   });
 });
 
+const SCORECARD = {
+  from: "2026-11-11", to: "2026-12-10", days: 30, bills: 12, netSalesPaise: 48000, avgBillPaise: 4000, avgSalesPerDayPaise: 1600, breakEvenSalesPerDayPaise: null, breakEvenNote: "Break-even needs enough sales and all expense categories classified.",
+  unclassifiedExpenses: [{ category: "Salary", paise: 12000 }], attention: 1,
+  kpis: [
+    { key: "food_cost", label: "Food cost", valueBp: 6250, valueText: "62.5%", targetText: "30.0% or less", status: "bad", why: "Ingredient cost of what you sold.", action: "Check the Pricing tab." },
+    { key: "labour", label: "Labour", valueBp: null, valueText: "Classify expenses first", targetText: "30.0% or less", status: "unknown", why: "Salaries as a share of sales.", action: "Classify them in the Setup tab." },
+  ],
+};
 let printCount = 0;
 const TOT = { bills: 0, grossPaise: 0, discountPaise: 0, netPaise: 0, taxPaise: 0, cogsPaise: 0, marginPaise: 0, avgBillPaise: 0, itemsPerBill: 0 };
 const ANALYSIS = {
@@ -85,6 +94,32 @@ const ANALYSIS = {
   money: { cashDays: [], totalCashVariancePaise: 0, expenses: { totalPaise: 0, byCategory: {}, byPaidVia: {} }, supplierPaymentsPaise: 0, owners: { capitalInPaise: 0, loansInPaise: 0, loansRepaidPaise: 0, withdrawalsPaise: 0, distributionsPaise: 0, reserveHeldPaise: 0 } },
   people: [], flags: [{ key: "a", label: "Everything balanced", severity: "ok", count: 0, detail: "none" }], integrity: { auditChainOk: true, auditEntries: 3, unbalancedSales: 0, ledgerMismatches: 0 },
 };
+
+describe("business advisor", () => {
+  it("shows the scorecard with status as text, asks to classify expenses, and opens the playbook and food safety", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: PARTNER }, {
+      "GET /playbook": { note: "This is guidance only.", checklists: [], sections: [{ id: "cost", title: "Cost and financial control", icon: "💰", summary: "Know your numbers.", dos: ["Cost every recipe", "b", "c", "d"], donts: ["Do not guess prices", "b", "c", "d"], howSystemHelps: ["Advisor > Pricing"] }] },
+      "GET /safety/today": { day: "2026-12-10", items: [{ key: "open_handwash", label: "Handwash station has soap", section: "opening", needsReading: false, done: false, doneBy: null, doneAt: null, readingC: null }], dailyDone: 0, dailyTotal: 1,
+        temps: [], problems: ["Freezer 1 was -12 degrees C"], notes: [], licences: [] },
+      "POST /safety/checklist": { id: "c1", already: false, inRange: true },
+    });
+    renderAt("/advisor");
+    expect(await screen.findByRole("heading", { name: "Business advisor" })).toBeInTheDocument();
+    const food = await screen.findByLabelText("Food cost");
+    expect(food).toHaveTextContent("62.5%");
+    expect(food).toHaveTextContent("Off target"); // status is words and an icon, not colour alone
+    expect(food).toHaveTextContent("Check the Pricing tab.");
+    expect(screen.getByText(/not classified yet/)).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Playbook" }));
+    expect(await screen.findByText("Cost every recipe")).toBeInTheDocument();
+    expect(screen.getByText("Do not guess prices")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Food safety" }));
+    expect(await screen.findByText(/Freezer 1 was -12/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Done: Handwash/ }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/safety/checklist")?.body).toEqual({ itemKey: "open_handwash" }));
+  });
+});
 
 describe("analysis", () => {
   it("shows tabs, the three storage types and a clear checks result", async () => {

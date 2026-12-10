@@ -49,3 +49,6 @@ capital_entry (owner, kind, amount, cash/gpay/bank, reference, register for cash
 
 ## Migration 0010: pos_session
 pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_reason, force_note). One open row per user; rows are permanent (no delete, closed once). sale.pos_session_id links each bill to the sign-in.
+
+## 0013-0014 advisor and food safety
+- business_target, expense_class (append-only); temp_log, checklist_done, licence (append-only).

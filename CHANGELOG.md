@@ -45,3 +45,6 @@
 
 ## 2026-12-09 - Owner login setup
 - npm run create-owners asks each owner for a username and a hidden, confirmed password (min 10 characters); env-variable mode kept for scripted setup.
+
+## 2026-12-10 - Business advisor
+- Added Business advisor page: Scorecard, Pricing (menu engineering), Costs and stock, Food safety, Playbook, Setup. Migrations 0013 (targets, expense classes) and 0014 (temperature log, checklists, licences). 153 API and 28 web tests.

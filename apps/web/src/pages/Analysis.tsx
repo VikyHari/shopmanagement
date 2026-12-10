@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useFetch } from "../api";
 import { ColumnBars, RankBars } from "../components/Bars";
 import { KpiCard } from "../components/KpiCard";
+import { Card, Tbl } from "../components/Tbl";
 import { Field, Loading, PageHeader } from "../components/ui";
 import { rupees } from "../format";
 import { businessDayNow } from "./Finance";
@@ -43,16 +44,6 @@ const stamp = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asi
 const label = (s: string) => s.replaceAll("_", " ");
 const SEV: Record<Flag["severity"], [string, string, string]> = { ok: ["ok", "✓", "OK"], warn: ["warn", "⚠", "Check"], bad: ["bad", "✕", "Problem"] };
 
-function Tbl({ head, rows, num = [] }: { head: string[]; rows: ReactNode[][]; num?: number[] }) {
-  if (rows.length === 0) return <p className="sub">Nothing in this period.</p>;
-  return (
-    <div className="scroll"><table>
-      <thead><tr>{head.map((h, i) => <th key={h} className={num.includes(i) ? "n" : undefined}>{h}</th>)}</tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={num.includes(j) ? "n" : undefined}>{c}</td>)}</tr>)}</tbody>
-    </table></div>
-  );
-}
-const Card = ({ title, children }: { title: string; children: ReactNode }) => <div className="card sec"><h2>{title}</h2>{children}</div>;
 const List = ({ items, empty }: { items: string[]; empty: string }) => (items.length === 0 ? <p className="sub">{empty}</p> : <p>{items.join(" · ")}</p>);
 
 export default function Analysis() {

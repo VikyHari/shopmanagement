@@ -141,3 +141,8 @@ label.inline input{min-height:0;width:18px;height:18px}
   body.printing-bill .receipt{position:absolute;left:0;top:0;width:80mm;border-radius:0;padding:2mm}
   @page{margin:4mm}
 }
+
+.plist{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
+.plist li{line-height:1.4}
+details.card>summary{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+details.card>summary b{font-size:16px;color:var(--text)}

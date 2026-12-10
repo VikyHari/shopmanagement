@@ -109,3 +109,7 @@ GET /pos/session -> { current, mine }. POST /pos/session/start { password } (401
 
 ## Bills and printing
 GET /sales?day=YYYY-MM-DD (pos.sell) lists the day's bills. POST /sales/:id/print records a print and returns the bill to print with copyNo (0 = original).
+
+## Business advisor
+- GET /playbook; GET /advisor/pricing|scorecard?from&to; GET /advisor/costs|stock|targets; POST /advisor/targets (billing.config); POST /advisor/expense-classes.
+- GET /safety/today|licences; POST /safety/temperature|checklist|licences. Out-of-range temperatures need an action note.

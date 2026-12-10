@@ -19,6 +19,9 @@ import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, exp
 import { dashboard, listApprovals, posCatalog } from "./views.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, listBills, recordBillPrint, voidSale } from "./sales.js";
+import { costWatch, expenseClasses, getTargets, pricingAdvice, scorecard, setExpenseClass, setTarget, stockPlanning } from "./advisor.js";
+import { addLicence, complianceToday, licences, logTemperature, tickChecklist } from "./compliance.js";
+import { CHECKLISTS, PLAYBOOK, PLAYBOOK_NOTE } from "./playbook.js";
 import { currentPosSession, endPosSession, posSessionReport, startPosSession } from "./possession.js";
 import { applyVarianceAdjustment, listVariances, progressVariance, recordCount, requestVarianceAdjustment, startCount } from "./stockcount.js";
 import {
@@ -328,6 +331,34 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const out = withIdempotency(ctx, `sale.create:${user.id}`, idemKey(req), b, () => ({ status: 201, body: createSale(ctx, user, b) }));
     return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
   });
+  // ---- business advisor: pricing, costs, stock planning, scorecard, playbook, food safety ----
+  const advisorView = (req: FastifyRequest) => {
+    const u = me(req);
+    if (!["reports.business", "reports.finance", "product.write", "stock.view"].some((p) => u.permissions.has(p))) throw new AppError("forbidden", 403, "You do not have permission for this");
+  };
+  const dateRange = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
+  app.get("/playbook", async (req) => { me(req); return { note: PLAYBOOK_NOTE, sections: PLAYBOOK, checklists: CHECKLISTS }; });
+  app.get("/advisor/pricing", async (req) => { advisorView(req); const q = dateRange.parse(req.query); return pricingAdvice(ctx, q.from, q.to); });
+  app.get("/advisor/costs", async (req) => { advisorView(req); return costWatch(ctx); });
+  app.get("/advisor/stock", async (req) => { advisorView(req); return stockPlanning(ctx); });
+  app.get("/advisor/scorecard", async (req) => { advisorView(req); const q = dateRange.parse(req.query); return scorecard(ctx, q.from, q.to); });
+  app.get("/advisor/targets", async (req) => { advisorView(req); return { targets: getTargets(ctx), expenseClasses: expenseClasses(ctx) }; });
+  app.post("/advisor/targets", async (req) => {
+    const b = z.object({ key: z.string(), value: z.number().int(), reason: z.string() }).parse(req.body);
+    setTarget(ctx, me(req), b.key, b.value, b.reason); return { ok: true };
+  });
+  app.post("/advisor/expense-classes", async (req) => {
+    const b = z.object({ category: z.string().min(1), class: z.string() }).parse(req.body);
+    setExpenseClass(ctx, me(req), b.category, b.class); return { ok: true };
+  });
+  app.get("/safety/today", async (req) => { advisorView(req); return complianceToday(ctx); });
+  app.post("/safety/temperature", async (req, reply) => {
+    const b = z.object({ kind: z.string(), place: z.string(), readingC: z.number(), actionTaken: z.string().optional() }).parse(req.body);
+    return reply.status(201).send(logTemperature(ctx, me(req), b));
+  });
+  app.post("/safety/checklist", async (req) => tickChecklist(ctx, me(req), z.object({ itemKey: z.string(), readingC: z.number().optional(), place: z.string().optional(), actionTaken: z.string().optional(), note: z.string().optional() }).parse(req.body)));
+  app.get("/safety/licences", async (req) => { advisorView(req); return licences(ctx); });
+  app.post("/safety/licences", async (req, reply) => reply.status(201).send(addLicence(ctx, me(req), z.object({ name: z.string(), number: z.string(), authority: z.string().optional(), validFrom: z.string().optional(), expiresOn: z.string() }).parse(req.body))));
   app.get("/sales", { preHandler: need("pos.sell") }, async (req) => {
     const q = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(req.query);
     return listBills(ctx, q.day);
