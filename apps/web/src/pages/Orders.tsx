@@ -11,7 +11,7 @@ interface Order { id: string; orderNo: string; source: "qr" | "staff" | "partner
 interface Table { id: string; label: string; token: string; active: boolean }
 interface Partner { code: string; name: string; enabled: boolean; storeRef: string | null; webhook: string; secretSet: boolean; pushUrlSet: boolean; ordersReceived: number; notTold: number }
 interface Item { id: string; name: string; category: string; pricePaise: number; availableMilli: number; unitLabel?: string | null }
-const TONE: Record<string, [Tone, string, string]> = { placed: ["warn", "●", "New"], accepted: ["lav", "◐", "Accepted"], ready: ["ok", "✓", "Ready"], served: ["ok", "✓", "Handed over"], billed: ["ok", "✓", "Billed"], rejected: ["bad", "✕", "Rejected"], cancelled: ["bad", "✕", "Cancelled"] };
+const TONE: Record<string, [Tone, string, string]> = { placed: ["warn", "●", "New"], accepted: ["lav", "◐", "Accepted"], ready: ["ok", "✓", "Ready"], served: ["ok", "✓", "Served"], billed: ["ok", "✓", "Billed"], rejected: ["bad", "✕", "Rejected"], cancelled: ["bad", "✕", "Cancelled"] };
 const mins = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
 /** The label on every order: the table, TAKEAWAY, COUNTER, or the delivery partner's short code. Always words, never colour alone. */
 const labelOf = (o: Order) => (o.orderType === "dine_in" ? o.where.toUpperCase() : o.orderType === "takeaway" ? "TAKEAWAY" : o.orderType === "delivery" ? (o.partner ?? "DELIVERY") : "COUNTER");
@@ -52,7 +52,8 @@ function Board() {
       {data && data.length === 0 && <p className="sub">No open orders. New ones appear here by themselves.</p>}
       <ul className="olist" aria-label="Open orders">
         {data?.map((o) => {
-          const [tone, icon, text] = TONE[o.status] ?? TONE.placed!;
+          const [tone, icon, base] = TONE[o.status] ?? TONE.placed!;
+          const text = o.partner && o.status === "served" ? "Handed to rider" : base;
           const canBill = ["accepted", "ready", "served"].includes(o.status);
           const unmatched = o.lines.filter((l) => !l.matched);
           return (

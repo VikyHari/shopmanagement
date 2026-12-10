@@ -168,3 +168,164 @@ html,body,*{scrollbar-width:none;-ms-overflow-style:none}
 .olist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .orow{display:grid;gap:8px;padding:12px;border:1px solid var(--border,rgba(128,128,128,.35));border-radius:var(--radius,8px)}
 .olabel{display:inline-block;min-width:64px;text-align:center;padding:3px 10px;border-radius:6px;font-weight:700;letter-spacing:.04em;background:var(--lavender);color:#202124}
+
+/* =====================================================================================================
+   POLISH PASS: one spacing scale, one control height, calmer cards, aligned forms, compact sidebar.
+   Colours still come only from design-system/tokens.css. Later rules here win over the older ones above.
+   ===================================================================================================== */
+:root{--r-card:14px;--r-ctl:10px;--ctl:44px;--gap:16px;--shadow:0 1px 2px rgba(32,33,36,.06),0 6px 18px rgba(32,33,36,.05)}
+body{line-height:1.5;-webkit-font-smoothing:antialiased}
+h1{font-size:clamp(22px,4.5vw,28px);font-weight:700;letter-spacing:-.01em;line-height:1.2}
+h2{line-height:1.3}
+
+/* page frame */
+main{padding:28px clamp(14px,3vw,36px) 40px;max-width:1360px;width:100%;margin-inline:auto}
+header.top{margin-bottom:22px;align-items:flex-end}
+header.top .sub{margin-top:4px;font-size:13px;max-width:70ch;line-height:1.5}
+main>*+*{margin-top:var(--gap)}
+main>header.top+*{margin-top:0}
+.sec{margin-top:var(--gap)}
+.tools{gap:10px}
+
+/* cards */
+.card{border-radius:var(--r-card);padding:20px;overflow:visible}
+html[data-theme="light"] .card{box-shadow:var(--shadow)}
+.card h2{font-size:12px;letter-spacing:.07em;margin-bottom:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card>h2+.sub{margin-top:-8px;margin-bottom:12px}
+.card>p.sub{margin:6px 0 12px;font-size:12.5px;line-height:1.55;max-width:80ch}
+.card>*+*{margin-top:12px}
+.card>h2{margin-top:0}
+.grid{gap:var(--gap)}
+.cols3{margin-top:0}
+.kpi{display:flex;flex-direction:column;gap:2px}
+.kpi h2{margin-bottom:6px;text-transform:uppercase}
+.kpi .v{font-size:clamp(22px,3vw,30px);line-height:1.15;margin:0}
+.kpis{margin-bottom:0}
+.delta{margin-top:4px}
+
+/* controls: one height, one radius, so everything in a row lines up */
+input,select,textarea{border-radius:var(--r-ctl);padding:0 12px;height:var(--ctl);min-height:var(--ctl);font-size:14px;width:100%}
+textarea{height:auto;padding:10px 12px;min-height:84px;line-height:1.5}
+input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;padding:0;accent-color:var(--lemon)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--lavender);box-shadow:0 0 0 3px color-mix(in srgb,var(--lavender) 30%,transparent)}
+input::placeholder{color:var(--text-muted);opacity:.8}
+button{border-radius:var(--r-ctl);height:var(--ctl);min-height:var(--ctl);padding:0 18px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;line-height:1}
+button:not(:disabled):hover{border-color:var(--lavender)}
+.btn-p{box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.btn-p:not(:disabled):hover{filter:brightness(.96);border-color:var(--lemon)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.45}
+label{gap:6px;font-size:12px;font-weight:500}
+label.field,.field{display:flex;flex-direction:column;gap:6px;min-width:160px;flex:1 1 160px}
+.row>.field,.row>label{margin:0}
+label.inline{font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin:0}
+.row>button,.row>a.btn{flex:0 0 auto}
+.row>input,.row>select{flex:1 1 160px;width:auto}
+form>*+*{margin-top:12px}
+form.row>*+*,.row>*+*{margin-top:0}
+a.btn{display:inline-flex;align-items:center;height:var(--ctl);padding:0 18px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--card);font-weight:600}
+
+/* chips: tinted pill, always icon + words */
+.chip{border:0;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:600;line-height:1.3;background:color-mix(in srgb,currentColor 14%,transparent);gap:5px;text-align:left}
+.chip.ok,.chip.warn,.chip.bad,.chip.lav{background:color-mix(in srgb,currentColor 14%,transparent)}
+.chip.notice{margin:0;display:flex;width:100%;border-radius:var(--r-ctl);padding:10px 14px;font-weight:500}
+
+/* tables */
+table{border-collapse:separate;border-spacing:0}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:10px 10px;border-bottom:1px solid var(--border)}
+td{padding:12px 10px;border-bottom:1px solid var(--border)}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:color-mix(in srgb,var(--lavender) 7%,transparent)}
+.n{font-variant-numeric:tabular-nums}
+
+/* alert and approval rows */
+.appr{align-items:center;padding:14px 0;gap:14px}
+.appr>div:first-child{flex:1 1 280px;min-width:0}
+.appr a,.card a.open{font-weight:600;color:var(--accent-text);text-decoration:underline;text-underline-offset:3px}
+.blk{padding:10px 0}
+details{margin-top:12px}
+
+/* sidebar: compact, nothing hidden */
+.side{width:236px;padding:18px 12px 14px;gap:0;border-right:1px solid color-mix(in srgb,var(--white) 6%,transparent)}
+.brand{font-size:17px;padding:2px 10px 18px;gap:10px;letter-spacing:-.01em}
+.brand i{width:14px;height:14px;border-radius:5px;box-shadow:0 0 0 3px color-mix(in srgb,var(--lemon) 25%,transparent)}
+.side-body{flex:1;min-height:0;gap:10px}
+.nav{flex:1 1 auto;min-height:0;gap:2px;padding-right:2px}
+.nav a{min-height:38px;padding:0 12px;font-size:13.5px;gap:12px;border-radius:10px;color:#c9c9cd}
+.nav a>span:first-child{width:20px;text-align:center;font-size:15px;flex:0 0 20px}
+.nav a:hover:not(.active){background:color-mix(in srgb,var(--white) 7%,transparent);color:var(--white)}
+.nav a.active,.nav a[aria-current="page"]{box-shadow:0 2px 10px color-mix(in srgb,var(--lemon) 25%,transparent)}
+.side-foot{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--white) 10%,transparent)}
+.side-foot .who{grid-column:1/-1;display:flex;flex-direction:column;line-height:1.35;padding:0 4px}
+.side-foot .who .sub{color:#9a9aa0;text-transform:capitalize}
+.side-foot button{height:36px;min-height:36px;padding:0 8px;font-size:12.5px;border-color:color-mix(in srgb,var(--white) 18%,transparent);color:#e6e6e8;background:transparent}
+.side-foot button.btn-s{border-color:var(--lavender);color:var(--lavender)}
+
+/* login */
+.login{padding:28px;gap:14px;box-shadow:var(--shadow)}
+.login>*+*{margin-top:0}
+.login .brand{padding:0 0 4px}
+
+/* the Orders list */
+.olist{gap:12px}
+.orow{padding:16px;border-radius:12px;gap:12px;background:color-mix(in srgb,var(--bg) 55%,var(--card))}
+.orow>*+*{margin-top:0}
+.orow>.row:first-child{align-items:center;gap:8px 12px}
+.orow>.row:first-child>b:last-child{margin-left:auto;font-size:17px}
+.orow>.row:last-child{padding-top:12px;border-top:1px solid var(--border);align-items:flex-end}
+.orow .field{min-width:130px;flex:0 1 150px}
+.orow input[aria-label^="Reason"]{flex:1 1 200px}
+.olabel{min-width:78px;padding:6px 12px;border-radius:8px;font-size:12.5px;letter-spacing:.06em;line-height:1.2}
+.olabel+.chip{margin-left:0}
+
+/* point-of-sale tiles and cart */
+.pos{gap:var(--gap)}
+.tiles{gap:12px}
+.tile{border-radius:12px;padding:14px;min-height:104px;height:auto;justify-content:space-between;align-items:flex-start;white-space:normal;text-align:left}
+.tile .price{font-size:17px}
+.cart{top:20px}
+.cart-line{padding:12px 0}
+.totals{margin-top:12px;padding-top:12px}
+.totals>div{padding:4px 0}
+.big{height:56px;font-size:17px;border-radius:12px}
+.qty button{min-width:40px;padding:0;height:40px;min-height:40px}
+
+/* customer table-ordering page */
+.cust{padding:20px 16px 110px}
+.cust>*+*{margin-top:var(--gap)}
+.cust header.top{margin-bottom:8px}
+.cust .card{padding:18px}
+.cust-item{padding:14px 0;gap:14px}
+.cust-item>div:first-child{min-width:0;flex:1}
+.cust-item .row{gap:6px;flex:0 0 auto}
+.cust-item .row button{width:40px;min-width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;font-size:18px}
+.cust-item .row span{min-width:26px;text-align:center;font-weight:700}
+.cust-bar{padding:14px 18px;gap:14px;box-shadow:0 -8px 24px rgba(0,0,0,.18);backdrop-filter:blur(6px);background:color-mix(in srgb,var(--card) 92%,transparent)}
+.cust-bar>span{font-size:14px}
+.cust-bar button{min-width:150px}
+.steps{gap:10px}
+
+@media(max-width:860px){
+  .side{width:100%;padding:8px 12px;border-right:0;border-bottom:1px solid color-mix(in srgb,var(--white) 8%,transparent)}
+  .brand{padding:6px 2px}
+  .side-body{max-height:calc(100vh - 64px);overflow-y:auto}
+  .nav a{min-height:44px}
+  .side-foot{grid-template-columns:1fr 1fr}
+  main{padding:18px 14px 32px}
+  .card{padding:16px}
+  .orow{padding:14px}
+  .orow>.row:first-child>b:last-child{margin-left:0;flex-basis:100%}
+}
+@media(max-width:480px){
+  .row>*{flex:1 1 100%}
+  .row>button,.row>a.btn{flex:1 1 auto}
+  .cust-item .row{flex:0 0 auto}
+  .cust-item .row>*{flex:0 0 auto}
+  .orow .row>*{flex:1 1 auto}
+}
+.orow .field{min-width:150px;max-width:340px;flex:1 1 200px}
+.olist+.row{margin-top:18px;padding-top:18px;border-top:1px solid var(--border)}
+.orow .sub{line-height:1.5}
+.row[role="group"]>button{flex:0 1 auto;min-width:76px}
+@media(max-width:480px){.row[role="group"]>button{flex:1 1 76px}.cust .row[role="group"]>button{flex:0 1 auto}}

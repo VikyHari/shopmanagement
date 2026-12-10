@@ -34,7 +34,7 @@ export default function Dashboard() {
               note={delta === null ? `${d.sales.billCount} · no comparison yet` : `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)}% vs yesterday · ${d.sales.billCount} ${d.sales.billCount === 1 ? "bill" : "bills"}`} />
             <KpiCard label="Bills · Average bill" value={`${d.sales.billCount} · ${rupees(d.avgBillPaise)}`} note={d.sales.discountPaise > 0 ? `Discounts ${rupees(d.sales.discountPaise)}` : "No discounts"} />
             <KpiCard label="Cash in drawer (expected)" value={d.shift ? rupees(d.shift.expectedCashPaise) : "—"}
-              note={d.shift ? <StatusChip tone="warn" icon="⏳" text={`$Day {d.shift.shiftNo.replace("DAY-", "")} open, not yet counted`} /> : <StatusChip tone="lav" icon="–" text="No shift open" />} />
+              note={d.shift ? <StatusChip tone="warn" icon="⏳" text={`Day ${d.shift.shiftNo.replace("DAY-", "")} open, not yet counted`} /> : <StatusChip tone="lav" icon="–" text="No shift open" />} />
             <KpiCard label="Gross margin (sales − stock cost)" value={rupees(d.sales.marginPaise)} note={`Cost of stock used ${rupees(d.sales.cogsPaise)}`} />
           </section>
 
