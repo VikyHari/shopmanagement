@@ -119,3 +119,5 @@ GET /sales?day=YYYY-MM-DD (pos.sell) lists the day's bills. POST /sales/:id/prin
 - POST /grns lines accept receiptTempC, conditionOk (+qcNote). GET /quarantine; POST /quarantine, /quarantine/release (stock.adjust.approve, different person), /recall. GET/POST /safety/places (billing.config).
 
 - GET /void-dispositions/pending; POST /void-dispositions { saleLineId, qtyMilli, disposition: discard|return_to_shelf, note }.
+
+- GET /alerts: { day, alerts[{ id, severity, category, title, detail, sourceType, sourceId, nextAction, link }], counts, notCovered }. Read-only.

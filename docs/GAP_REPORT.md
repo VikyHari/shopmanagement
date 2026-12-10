@@ -18,7 +18,7 @@ Method: read the source, migrations and tests, not only the trackers. `PROJECT_S
 - **Cancellation / refund:** `voidSale` cancels a whole bill with approval and an immutable `sale_void` record. CORRECTION: a void does not restore stock (earlier text here said it did). Phase 3 added a disposition record per cancelled line (discard, or inspected return-to-shelf via a counted adjustment). Still missing: partial refunds and money-out records (cash refund in the drawer), which need reporting changes.
 - **Receiving checks (phase 2 done 2026-12-10):** arrival temperature and condition pass/fail with automatic hold are built; whether the temperature is mandatory is an owner decision (Q-29).
 - **Recipe consumption:** deducts from the recipe version at sale time. No production batches (deferred: needs owner recipes and a prepared-stock model) with expected vs actual yield for prepared items; `yield_qty` and expected wastage exist on the recipe only.
-- **Alerts:** stock alerts and Analysis data checks exist, plus the new safety issues. Not yet a single alert list with source links for voids, discounts, cash variances, complimentary issues.
+- **Alerts (phase 4 done 2026-12-10):** one alert feed with sources and next actions covers safety, expiring/expired stock, voids, discounts, free issues, adjustments, cash variances, overdue reconciliation, open count differences, backups, failed sign-ins. Not covered: duplicate attempts (not recorded).
 - **Packaged goods:** FEFO and expiry are enforced; MRP is stored but selling above MRP is not blocked.
 - **Reports:** screens exist; CSV/PDF export is not built. Day 30/45/60/75/100 reviews are not built.
 - **Shift handover:** cash close and verify exist; no handover note record.

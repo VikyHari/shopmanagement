@@ -39,6 +39,7 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
     }
     if (key === "GET /sales") return reply(200, [{ id: "s1", billNo: "B-000007", soldAt: "2026-12-10T06:00:00.000Z", seller: "Test User", totalPaise: 5000, payablePaise: 5000, status: "completed", prints: 0 }]);
     if (key === "GET /advisor/scorecard") return reply(200, SCORECARD);
+    if (key === "GET /alerts") return reply(200, ALERTS);
     if (key === "GET /safety/today") return reply(200, { day: "2026-12-10", items: [], dailyDone: 0, dailyTotal: 0, stopSale: false, issues: [], openingGate: false, temps: [], notes: [], licences: [] });
     if (key === "GET /safety/status") return reply(200, { day: "2026-12-10", stopSale: false, issues: [] });
     if (key === "GET /pos/session") return reply(200, { current: { id: "p1", userId: "u1", userName: "Test User", startedAt: "2026-12-10T04:00:00.000Z" }, mine: true });
@@ -77,6 +78,7 @@ describe("sign in and access", () => {
   });
 });
 
+const ALERTS = { day: "2026-12-10", counts: { critical: 1, warning: 0, info: 0 }, notCovered: [], alerts: [{ id: "a1", severity: "critical", category: "safety", title: "Chiller 1 last read 9 °C.", detail: "Food sales are stopped until this is fixed.", sourceType: "temp_log", sourceId: "abcdef123456", nextAction: "Record a new chiller reading.", link: "/safety-check" }] };
 const SCORECARD = {
   from: "2026-11-11", to: "2026-12-10", days: 30, bills: 12, netSalesPaise: 48000, avgBillPaise: 4000, avgSalesPerDayPaise: 1600, breakEvenSalesPerDayPaise: null, breakEvenNote: "Break-even needs enough sales and all expense categories classified.",
   unclassifiedExpenses: [{ category: "Salary", paise: 12000 }], attention: 1,
@@ -121,6 +123,18 @@ describe("business advisor", () => {
     expect(await screen.findByText(/Freezer 1 last read -12/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Done: Handwash/ }));
     await waitFor(() => expect(calls.find((c) => c.path === "/safety/checklist")?.body).toEqual({ itemKey: "open_handwash", result: "pass" }));
+  });
+});
+
+describe("alert feed", () => {
+  it("shows each alert with severity as text, its source and the next step on the dashboard", async () => {
+    mockApi({ permissions: PARTNER });
+    renderAt("/");
+    const box = await screen.findByLabelText("Alerts");
+    expect(box).toHaveTextContent("Critical");
+    expect(box).toHaveTextContent("Chiller 1 last read 9 °C.");
+    expect(box).toHaveTextContent("source: temp_log abcdef12");
+    expect(box).toHaveTextContent("Next: Record a new chiller reading.");
   });
 });
 

@@ -57,3 +57,6 @@
 
 ## 2026-12-10 - Cancelled-bill goods
 - Disposition record for cancelled lines, Analysis flag, Inventory card (migration 0017). 171 API and 30 web tests.
+
+## 2026-12-10 - Alert feed
+- /alerts and an Alerts panel on the Dashboard and Safety check page. 175 API and 31 web tests.

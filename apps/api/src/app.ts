@@ -21,6 +21,7 @@ import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, listBills, recordBillPrint, voidSale } from "./sales.js";
 import { costWatch, expenseClasses, getTargets, pricingAdvice, scorecard, setExpenseClass, setTarget, stockPlanning } from "./advisor.js";
 import { pendingDispositions, recordDisposition } from "./voiddisposition.js";
+import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
 import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
 import { CHECKLISTS, PLAYBOOK, PLAYBOOK_NOTE } from "./playbook.js";
@@ -355,6 +356,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   });
   const gateOn = () => getTargets(ctx).find((t) => t.key === "gate_opening")!.value === 1;
   // any signed-in person may read the safety state: it explains why a sale is refused and what to do
+  app.get("/alerts", async (req) => alerts(ctx, me(req), gateOn()));
   app.get("/safety/status", async (req) => { me(req); return safetyStatus(ctx, gateOn()); });
   app.get("/safety/today", async (req) => { me(req); return complianceToday(ctx, undefined, gateOn()); });
   app.get("/safety/checklist-defs", async (req) => { me(req); return checklistDefs(ctx, true); });

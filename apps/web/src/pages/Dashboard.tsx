@@ -3,6 +3,7 @@ import { useFetch } from "../api";
 import { KpiCard } from "../components/KpiCard";
 import { SalesChart } from "../components/SalesChart";
 import { StatusChip } from "../components/StatusChip";
+import { AlertFeed } from "../components/AlertFeed";
 import { Loading, PageHeader } from "../components/ui";
 import { rupees } from "../format";
 
@@ -24,6 +25,7 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title="Partner dashboard" sub={d ? `Business day ${d.date} · every figure comes from the same ledgers as the reports` : "Business day"} />
+      <AlertFeed limit={5} />
       <Loading error={error} loading={loading} />
       {d && (
         <>
