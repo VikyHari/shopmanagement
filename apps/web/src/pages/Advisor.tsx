@@ -90,7 +90,7 @@ function ScorecardTab({ from, to, setTab }: { from: string; to: string; setTab: 
           return (
             <div key={k.key} className="card" aria-label={k.label}>
               <h2>{k.label}</h2>
-              <div className="v" style={{ fontSize: 26, fontWeight: 700 }}>{k.valueText}</div>
+              <div className="v" style={{ fontSize: 20, fontWeight: 700 }}>{k.valueText}</div>
               <p className="sub">Goal: {k.targetText}</p>
               <p><Chip tone={tone} icon={icon} text={text} /></p>
               <p className="sub">{k.why}</p>

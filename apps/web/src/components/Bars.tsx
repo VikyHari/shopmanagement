@@ -15,8 +15,8 @@ export function ColumnBars({ data, format, label }: { data: { label: string; val
           <g key={`${d.label}-${i}`}>
             <title>{`${d.label}: ${format(d.value)}`}</title>
             <rect x={cx - bar / 2} y={BASE - h} width={bar} height={h} rx={3} fill="var(--lemon)" />
-            {data.length <= 12 && d.value > 0 && <text x={cx} y={BASE - h - 5} textAnchor="middle" fontSize="10" fill="var(--text)">{format(d.value)}</text>}
-            {showLabel && <text x={cx} y={168} textAnchor="middle" fontSize="10" fill="var(--muted)">{d.label}</text>}
+            {data.length <= 12 && d.value > 0 && <text x={cx} y={BASE - h - 5} textAnchor="middle" fontSize="14" fill="var(--text)">{format(d.value)}</text>}
+            {showLabel && <text x={cx} y={168} textAnchor="middle" fontSize="14" fill="var(--muted)">{d.label}</text>}
           </g>
         );
       })}

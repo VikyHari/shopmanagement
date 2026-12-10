@@ -79,6 +79,7 @@
 
 ## 2026-12-10 - Delivery apps and the Orders list
 - Orders is one labelled list; delivery apps (SWG, ZMT) via signed webhook, item matching, outbox, partner payment method (migration 0023). 209 API and 46 web tests.
+- Font sizes: all screen text is 14 to 20px on every page (checked in the browser); the printed bill keeps its paper size.
 - POS simplified: one bottom bar with the total and Back / Next on every step, shorter words, stock count shown only when 5 or fewer are left, single column on small screens.
 - POS is step by step: dine-in or takeaway, order, extras (a note per item and add-ons), confirm (order read back with the total), payment, bill. Notes are stored per line (migration 0025).
 - POS asks Dine-in (with table) or Takeaway before charging; the Orders list labels the bill TABLE Tn or TAKEAWAY (older bills: COUNTER). Migration 0024 sale_service.
