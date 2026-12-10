@@ -131,3 +131,5 @@ GET /sales?day=YYYY-MM-DD (pos.sell) lists the day's bills. POST /sales/:id/prin
 - Shop QR: GET /public/table/:token?table= (a shop token returns the list of tables), POST /public/table/:token/orders accepts `table`. Owners: GET /shop-qr, POST /shop-qr/rotate, POST /shop-qr/active.
 
 - Orders board (staff): GET /orders, POST /orders { orderType: dine_in|takeaway|counter, table?, phone?, name?, note?, clientKey, lines[{productId, qty}] }, POST /orders/:id/status, POST /orders/:id/bill. These replace /table-orders.
+
+- Delivery: POST /public/delivery/:code/orders and /events (HMAC x-signature, no browser header); GET/POST /delivery/partners, POST /delivery/partners/:code { enabled?, storeRef? }, POST /delivery/map { partnerCode, partnerItemId, productId }, POST /delivery/send. Bill a partner order with POST /orders/:id/bill { payments: [] }.

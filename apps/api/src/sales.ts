@@ -10,7 +10,8 @@ import { AppError, type Ctx, businessDay, newId } from "./core.js";
 import { todaysOpenShiftId } from "./cash.js";
 import { issueStock, prorate } from "./inventory.js";
 
-export type PayMethod = "cash" | "upi" | "card";
+/** "partner" is only used internally for a delivery-app order, which the partner pays to the shop; the till and the public routes never offer it. */
+export type PayMethod = "cash" | "upi" | "card" | "partner";
 
 export interface NewSale {
   lines: { productId: string; qtyMilli: number }[];

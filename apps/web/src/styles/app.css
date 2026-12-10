@@ -163,3 +163,8 @@ details.card>summary b{font-size:16px;color:var(--text)}
 /* scroll bars are hidden everywhere, permanently; scrolling by wheel, touch, keys and drag still works */
 html,body,*{scrollbar-width:none;-ms-overflow-style:none}
 *::-webkit-scrollbar{display:none;width:0;height:0}
+
+/* the Orders list: one row per order, with a label that is always words */
+.olist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.orow{display:grid;gap:8px;padding:12px;border:1px solid var(--border,rgba(128,128,128,.35));border-radius:var(--radius,8px)}
+.olabel{display:inline-block;min-width:64px;text-align:center;padding:3px 10px;border-radius:6px;font-weight:700;letter-spacing:.04em;background:var(--lavender);color:#202124}

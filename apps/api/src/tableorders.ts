@@ -6,6 +6,7 @@ import { currentPrice } from "./catalog.js";
 import { assertFoodSaleAllowed } from "./compliance.js";
 import { getTargets } from "./advisor.js";
 import { AppError, type Ctx, newId } from "./core.js";
+import { enqueue, mappedProduct, toldAbout } from "./delivery.js";
 import { type PayMethod, createSale } from "./sales.js";
 import { posCatalog } from "./views.js";
 
@@ -188,17 +189,27 @@ export function cancelOrder(ctx: Ctx, orderNo: string, rawPhone: string) {
 }
 
 // ---------------------------------------------------------------- staff side: one board for every order
-const where = (type: string, table: string | null) => (type === "dine_in" ? `Table ${table}` : type === "takeaway" ? "Takeaway" : "Counter");
+const where = (type: string, table: string | null, partner: string | null) => (type === "dine_in" ? `Table ${table}` : type === "takeaway" ? "Takeaway" : type === "delivery" ? (partner ?? "Delivery") : "Counter");
+/** The order's lines with our item for each. A delivery-app item that is not yet matched to one of ours has productId null. */
+function orderLines(ctx: Ctx, orderId: string) {
+  const partner = one<{ partner_code: string | null }>(ctx, "SELECT partner_code FROM table_order WHERE id = ?", orderId)?.partner_code ?? null;
+  return rows<{ product_id: string | null; partner_item_id: string | null; name: string; qty_milli: number; unit_price_paise: number; line_total_paise: number }>(ctx, "SELECT product_id, partner_item_id, name, qty_milli, unit_price_paise, line_total_paise FROM table_order_line WHERE order_id = ? ORDER BY rowid", orderId)
+    .map((l) => ({ ...l, productId: l.product_id ?? (partner && l.partner_item_id ? mappedProduct(ctx, partner, l.partner_item_id) : null) }));
+}
+function needMapped(ctx: Ctx, orderId: string) {
+  const bad = orderLines(ctx, orderId).filter((l) => !l.productId);
+  if (bad.length) throw new AppError("unmapped_items", 409, `Match ${bad.map((b) => b.name).join(", ")} to your own item${bad.length > 1 ? "s" : ""} first (an owner can do this on the order)`);
+}
 export function listOrders(ctx: Ctx, actor: AuthUser, includeClosed = false) {
   need(actor, "pos.sell");
   const all = rows<{ id: string }>(ctx, "SELECT id FROM table_order ORDER BY rowid DESC LIMIT 200");
   return all.map((r) => {
-    const o = one<{ id: string; order_no: string; source: string; order_type: string; table: string | null; phone: string | null; name: string | null; note: string | null; payable_paise: number; created_at: string; by: string | null }>(ctx,
-      "SELECT o.id, o.order_no, o.source, o.order_type, t.label `table`, o.phone, o.customer_name name, o.note, o.payable_paise, o.created_at, u.full_name by FROM table_order o LEFT JOIN dining_table t ON t.id = o.table_id LEFT JOIN user u ON u.id = o.placed_by WHERE o.id = ?", r.id)!;
+    const o = one<{ id: string; order_no: string; source: string; order_type: string; partner_code: string | null; partner_order_id: string | null; table: string | null; phone: string | null; name: string | null; note: string | null; payable_paise: number; created_at: string; by: string | null }>(ctx,
+      "SELECT o.id, o.order_no, o.source, o.order_type, o.partner_code, o.partner_order_id, t.label `table`, o.phone, o.customer_name name, o.note, o.payable_paise, o.created_at, u.full_name by FROM table_order o LEFT JOIN dining_table t ON t.id = o.table_id LEFT JOIN user u ON u.id = o.placed_by WHERE o.id = ?", r.id)!;
     const ev = one<{ status: string; note: string | null; at: string; by: string | null }>(ctx, "SELECT e.status, e.note, e.at, u.full_name by FROM table_order_event e LEFT JOIN user u ON u.id = e.by_user WHERE e.order_id = ? ORDER BY e.rowid DESC LIMIT 1", r.id)!;
     const sale = one<{ bill_no: string }>(ctx, "SELECT s.bill_no FROM table_order_event e JOIN sale s ON s.id = e.sale_id WHERE e.order_id = ? AND e.status = 'billed'", r.id);
-    return { id: o.id, orderNo: o.order_no, source: o.source, orderType: o.order_type, table: o.table, where: where(o.order_type, o.table), takenBy: o.by, phone: o.phone, name: o.name, note: o.note, payablePaise: o.payable_paise, placedAt: o.created_at, status: ev.status, statusNote: ev.note, statusBy: ev.by, statusAt: ev.at, billNo: sale?.bill_no ?? null,
-      lines: rows<{ name: string; qty_milli: number; line_total_paise: number }>(ctx, "SELECT name, qty_milli, line_total_paise FROM table_order_line WHERE order_id = ? ORDER BY rowid", r.id).map((l) => ({ name: l.name, qty: l.qty_milli / 1000, totalPaise: l.line_total_paise })) };
+    return { id: o.id, orderNo: o.order_no, source: o.source, orderType: o.order_type, table: o.table, where: where(o.order_type, o.table, o.partner_code), partner: o.partner_code, partnerOrderId: o.partner_order_id, told: o.partner_code ? toldAbout(ctx, o.id) : [], takenBy: o.by, phone: o.phone, name: o.name, note: o.note, payablePaise: o.payable_paise, placedAt: o.created_at, status: ev.status, statusNote: ev.note, statusBy: ev.by, statusAt: ev.at, billNo: sale?.bill_no ?? null,
+      lines: orderLines(ctx, r.id).map((l) => ({ name: l.name, qty: l.qty_milli / 1000, totalPaise: l.line_total_paise, partnerItemId: l.partner_item_id, matched: l.productId !== null })) };
   }).filter((o) => includeClosed || openStatuses.includes(o.status));
 }
 
@@ -257,10 +268,13 @@ export function setOrderStatus(ctx: Ctx, actor: AuthUser, orderId: string, statu
   const cur = statusOf(ctx, orderId);
   if (!(NEXT[cur] ?? []).includes(status)) throw new AppError("bad_transition", 409, `An order that is ${cur} cannot become ${status}`);
   if (status === "rejected" && !note?.trim()) throw new AppError("reason_required", 400, "Tell the customer why (for example: sold out)");
-  if (status === "accepted" && one(ctx, "SELECT 1 x FROM table_order_line l JOIN product p ON p.id = l.product_id WHERE l.order_id = ? AND (p.product_line = 'prepared' OR p.perishable = 1)", orderId))
+  if (status === "accepted") needMapped(ctx, orderId);
+  const ids = orderLines(ctx, orderId).map((l) => l.productId!).filter(Boolean);
+  if (status === "accepted" && ids.length && one(ctx, `SELECT 1 x FROM product p WHERE p.id IN (${ids.map(() => "?").join(",")}) AND (p.product_line = 'prepared' OR p.perishable = 1)`, ...ids))
     assertFoodSaleAllowed(ctx, getTargets(ctx).find((t) => t.key === "gate_opening")!.value === 1); // a stopped kitchen cannot accept food orders
   ctx.db.transaction(() => {
     ctx.db.prepare("INSERT INTO table_order_event (id, order_id, status, by_user, note, sale_id, at) VALUES (?,?,?,?,?,?,?)").run(newId(), orderId, status, actor.id, note?.trim() || null, null, ctx.now());
+    if (status === "accepted" || status === "rejected" || status === "ready") enqueue(ctx, orderId, status, note);
     audit(ctx, { userId: actor.id, action: `table_order.${status}`, entityType: "table_order", entityId: orderId, newValue: { status, note: note ?? null } });
   })();
 }
@@ -273,7 +287,11 @@ export function billOrder(ctx: Ctx, actor: AuthUser, orderId: string, payments: 
   const cur = statusOf(ctx, orderId);
   if (cur === "billed") throw new AppError("already_billed", 409, "This order is already billed");
   if (!["accepted", "ready", "served"].includes(cur)) throw new AppError("bad_transition", 409, `An order that is ${cur} cannot be billed. Accept it first.`);
-  const lines = rows<{ product_id: string; qty_milli: number }>(ctx, "SELECT product_id, qty_milli FROM table_order_line WHERE order_id = ?", orderId);
+  needMapped(ctx, orderId);
+  const lines = orderLines(ctx, orderId).map((l) => ({ product_id: l.productId!, qty_milli: l.qty_milli }));
+  const pr = one<{ partner_code: string | null; partner_order_id: string | null }>(ctx, "SELECT partner_code, partner_order_id FROM table_order WHERE id = ?", orderId)!;
+  // a delivery-app order is paid to the shop by the partner for the full amount, so there is nothing for the cashier to take
+  if (pr.partner_code) payments = [{ method: "partner", amountPaise: o.payable_paise, reference: `${pr.partner_code}-${pr.partner_order_id}` }];
   let sale!: { id: string; billNo: string };
   ctx.db.transaction(() => {
     sale = createSale(ctx, actor, { lines: lines.map((l) => ({ productId: l.product_id, qtyMilli: l.qty_milli })), payments, clientSaleId: `table-${o.order_no}`, expectedPayablePaise: o.payable_paise });

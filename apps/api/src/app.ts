@@ -25,6 +25,7 @@ import { listConflicts, resolveConflict, syncOfflineSale } from "./offline.js";
 import { existingByClientId } from "./sales.js";
 import { exportCsv } from "./exports.js";
 import { recordReview, reviewPack, reviewPlan } from "./reviews.js";
+import { addPartner, configurePartner, listPartners, mapItem, partnerEvent, receiveOrder, sendPending, type Sender, verifySignature } from "./delivery.js";
 import { LIMITS, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, placeStaffOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
 import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
@@ -45,7 +46,7 @@ declare module "fastify" {
 const COOKIE = "sid";
 const PUBLIC_ROUTES = new Set(["/health", "/auth/login"]);
 
-export function buildApp(db: Db, opts: { now?: () => string; production?: boolean } = {}): FastifyInstance {
+export function buildApp(db: Db, opts: { now?: () => string; production?: boolean; deliverySend?: Sender } = {}): FastifyInstance {
   const ctx: Ctx = { db, now: opts.now ?? defaultNow };
   const app = Fastify({ logger: false });
   void app.register(cookie);
@@ -62,7 +63,8 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   // authentication + CSRF guard for every route except the public ones
   app.addHook("onRequest", async (req) => {
     const path = req.url.split("?")[0] ?? "";
-    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers["x-requested-with"] !== "cipl") {
+    // a delivery partner's server is checked by its signature, not by a browser cookie, so it cannot send the browser header
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers["x-requested-with"] !== "cipl" && !path.startsWith("/public/delivery/")) {
       throw new AppError("csrf", 403, "Missing X-Requested-With header");
     }
     if (PUBLIC_ROUTES.has(path) || path.startsWith("/public/")) return; // /public/* is the customer's table QR page: no sign-in, narrow routes, rate limited
@@ -445,6 +447,36 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   });
   app.post("/public/orders/view", async (req) => { pubRead(req); const b = z.object({ orderNo: z.string().max(40), phone: z.string().max(20) }).parse(req.body); return viewOrder(ctx, b.orderNo, b.phone); });
   app.post("/public/orders/cancel", async (req) => { pubWrite(req); const b = z.object({ orderNo: z.string().max(40), phone: z.string().max(20) }).parse(req.body); return cancelOrder(ctx, b.orderNo, b.phone); });
+  // ---- food delivery partners: signed webhook in, outbox out ----
+  void app.register(async (scope) => {
+    scope.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => {
+      (req as FastifyRequest & { rawBody?: string }).rawBody = body as string;
+      try { done(null, JSON.parse(body as string)); } catch (e) { done(e as Error, undefined); }
+    });
+    const partner = (req: FastifyRequest) => {
+      const { code } = z.object({ code: z.string().max(6) }).parse(req.params);
+      verifySignature(code, (req as FastifyRequest & { rawBody?: string }).rawBody ?? "", req.headers["x-signature"] as string | undefined);
+      limit(`d:${req.ip}`, 300);
+      return code;
+    };
+    scope.post("/public/delivery/:code/orders", async (req, reply) => {
+      const c = partner(req);
+      const b = z.object({ partnerOrderId: z.string().max(64), customerName: z.string().max(80).optional(), customerPhone: z.string().max(25).optional(), note: z.string().max(400).optional(), totalPaise: z.number().int().min(0),
+        items: z.array(z.object({ partnerItemId: z.string().max(64), name: z.string().max(120), qty: z.number().int(), unitPaise: z.number().int() })).max(60) }).parse(req.body);
+      const r = receiveOrder(ctx, c, b);
+      return reply.status(r.repeated ? 200 : 201).send(r);
+    });
+    scope.post("/public/delivery/:code/events", async (req) => {
+      const c = partner(req);
+      const b = z.object({ partnerOrderId: z.string().max(64), event: z.string().max(20), note: z.string().max(200).optional() }).parse(req.body);
+      return partnerEvent(ctx, c, b.partnerOrderId, b.event, b.note);
+    });
+  });
+  app.get("/delivery/partners", async (req) => { if (!me(req).permissions.has("billing.config") && !me(req).permissions.has("pos.sell")) throw new AppError("forbidden", 403, "You do not have permission for this"); return listPartners(ctx); });
+  app.post("/delivery/partners", async (req) => { const b = z.object({ code: z.string(), name: z.string() }).parse(req.body); addPartner(ctx, me(req), b.code, b.name); return { ok: true }; });
+  app.post("/delivery/partners/:code", async (req) => { const b = z.object({ enabled: z.boolean().optional(), storeRef: z.string().max(60).optional() }).parse(req.body); configurePartner(ctx, me(req), z.object({ code: z.string() }).parse(req.params).code, b); return { ok: true }; });
+  app.post("/delivery/map", async (req) => { const b = z.object({ partnerCode: z.string(), partnerItemId: z.string().max(64), productId: z.string() }).parse(req.body); mapItem(ctx, me(req), b.partnerCode, b.partnerItemId, b.productId); return { ok: true }; });
+  app.post("/delivery/send", { preHandler: need("pos.sell") }, async () => sendPending(ctx, opts.deliverySend));
   app.get("/shop-qr", async (req) => shopQr(ctx, me(req)));
   app.post("/shop-qr/rotate", async (req) => rotateShopQr(ctx, me(req)));
   app.post("/shop-qr/active", async (req) => { setShopQrActive(ctx, me(req), z.object({ active: z.boolean() }).parse(req.body).active); return { ok: true }; });

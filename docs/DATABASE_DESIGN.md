@@ -76,3 +76,6 @@ pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_rea
 
 ## 0022 orders board
 - table_order gains source (qr|staff), order_type (dine_in|takeaway|counter), placed_by; table_id and phone become optional for staff orders. Lines and events rebuilt with the same append-only triggers.
+
+## 0023 delivery partners
+- delivery_partner, delivery_item_map, delivery_outbox + delivery_outbox_attempt (append-only); sale_payment method gains partner; table_order gains partner_code/partner_order_id and source partner, order_type delivery; order lines may be unmatched.

@@ -76,3 +76,6 @@
 ## 2026-12-10 - Orders board
 - Scroll bars are hidden on every screen permanently (CSS only; scrolling still works).
 - Table orders renamed Orders: customer QR orders and staff-taken orders (table, takeaway, counter) on one board (migration 0022). 201 API and 46 web tests.
+
+## 2026-12-10 - Delivery apps and the Orders list
+- Orders is one labelled list; delivery apps (SWG, ZMT) via signed webhook, item matching, outbox, partner payment method (migration 0023). 209 API and 46 web tests.
