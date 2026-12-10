@@ -16,12 +16,14 @@ import Reports from "./pages/Reports";
 import Analysis from "./pages/Analysis";
 import Advisor from "./pages/Advisor";
 import SafetyCheck from "./pages/SafetyCheck";
+import TableOrder from "./pages/TableOrder";
+import TableOrders from "./pages/TableOrders";
 import { useFetch } from "./api";
 import { SECTIONS } from "./sections";
 import { useTheme } from "./useTheme";
 
 const PAGES: Record<string, () => ReactElement | null> = {
-  "/": Dashboard, "/pos": Pos, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/advisor": Advisor, "/safety-check": SafetyCheck, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
+  "/": Dashboard, "/pos": Pos, "/table-orders": TableOrders, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/advisor": Advisor, "/safety-check": SafetyCheck, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
 };
 
 let sentToSafety: string | null = null;
@@ -55,6 +57,7 @@ export default function App() {
   const { can } = useAuth();
   return (
     <Routes>
+      <Route path="/t/:token" element={<TableOrder />} />
       <Route element={<Layout />}>
         {SECTIONS.map((s) => {
           const Page = PAGES[s.path];

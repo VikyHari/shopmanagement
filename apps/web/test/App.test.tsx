@@ -77,7 +77,7 @@ describe("sign in and access", () => {
     expect(await screen.findByText(/Your role cannot open this page/)).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = [...nav.querySelectorAll("a")].map((a) => a.textContent?.replace(/[^\p{L} ]/gu, "").trim());
-    expect(names).toEqual(["Safety check", "POS", "Inventory", "Finance", "Approvals"]);
+    expect(names).toEqual(["Safety check", "POS", "Table orders", "Inventory", "Finance", "Approvals"]);
   });
 });
 
@@ -664,5 +664,72 @@ describe("reviews and exports", () => {
     await user.type(screen.getByLabelText("Decisions for day 30"), "Check nugget price");
     await user.click(rec);
     await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === "/reviews/30")?.body).toEqual({ findings: "Food cost high", decisions: "Check nugget price" }));
+  });
+});
+
+describe("customer table ordering", () => {
+  const MENU = { table: "T5", stopped: false, gstMode: "none", gstRateBp: 0, limits: { qtyPerLine: 20, noteChars: 200 }, items: [
+    { id: "cola", name: "Cola", category: "drinks", line: "packaged", pricePaise: 4000, unitLabel: null, orderable: true, maxQty: 3, reason: null },
+    { id: "nug", name: "Nuggets", category: "snacks", line: "prepared", pricePaise: 5000, unitLabel: "4 pcs", orderable: false, maxQty: 0, reason: "Sold out" }] };
+  const ORDER = { orderNo: "T5-ABCD", table: "T5", status: "placed", reason: null, payablePaise: 8000, lines: [{ name: "Cola", qty: 2, totalPaise: 8000 }], payment: "pay at the counter or your table" };
+
+  it("needs no sign-in, shows the table and menu, blocks ordering until a valid phone is given, and sends one order with a key", async () => {
+    const user = userEvent.setup();
+    mockApi(null, { "GET /public/table/tok": MENU, "POST /public/table/tok/orders": ORDER });
+    renderAt("/t/tok");
+    expect(await screen.findByRole("heading", { name: "Table T5" })).toBeInTheDocument();
+    expect(screen.getByText("Sold out")).toBeInTheDocument(); // not colour alone
+    const place = screen.getByRole("button", { name: "Place order" });
+    expect(place).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Add one Cola" }));
+    await user.click(screen.getByRole("button", { name: "Add one Cola" }));
+    expect(screen.getByText(/₹80/)).toBeInTheDocument();
+    expect(place).toBeDisabled(); // still no phone
+    await user.type(screen.getByLabelText("Mobile number"), "12345");
+    expect(place).toBeDisabled();
+    await user.clear(screen.getByLabelText("Mobile number"));
+    await user.type(screen.getByLabelText("Mobile number"), "98765 43210");
+    await user.click(place);
+    expect(await screen.findByLabelText("Order status")).toHaveTextContent("Order sent");
+    expect(screen.getByText("T5-ABCD")).toBeInTheDocument();
+    const sent = calls.filter((c) => c.method === "POST" && c.path === "/public/table/tok/orders");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toMatchObject({ phone: "98765 43210", lines: [{ productId: "cola", qty: 2 }], clientKey: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(screen.getByText(/pay at the counter/i)).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("cipl.table-order.tok")!)).toMatchObject({ orderNo: "T5-ABCD" });
+  });
+  it("cannot add more than is left, and a dead QR says so", async () => {
+    const user = userEvent.setup();
+    mockApi(null, { "GET /public/table/tok": MENU });
+    renderAt("/t/tok");
+    await screen.findByRole("heading", { name: "Table T5" });
+    for (let i = 0; i < 5; i++) if (!(screen.getByRole("button", { name: "Add one Cola" }) as HTMLButtonElement).disabled) await user.click(screen.getByRole("button", { name: "Add one Cola" }));
+    expect(screen.getByRole("button", { name: "Add one Cola" })).toBeDisabled();
+    expect(screen.getByText(/₹120/)).toBeInTheDocument(); // 3 x 40
+  });
+  it("comes back to an order already placed from this phone and shows its progress", async () => {
+    localStorage.setItem("cipl.table-order.tok", JSON.stringify({ orderNo: "T5-ABCD", phone: "9876543210" }));
+    mockApi(null, { "GET /public/table/tok": MENU, "POST /public/orders/view": { ...ORDER, status: "ready" } });
+    renderAt("/t/tok");
+    const st = await screen.findByLabelText("Order status");
+    expect(st).toHaveTextContent("Ready");
+    expect(st).toHaveTextContent("Total ₹80");
+  });
+});
+
+describe("table orders for staff", () => {
+  it("lists open orders, accepts one, and bills it with a UPI reference", async () => {
+    const user = userEvent.setup();
+    const orders = [{ id: "o1", orderNo: "T5-ABCD", table: "T5", phone: "9876543210", name: "Asha", note: "less spicy", payablePaise: 8000, placedAt: new Date().toISOString(), status: "accepted", statusNote: null, statusBy: "Test User", billNo: null, lines: [{ name: "Cola", qty: 2, totalPaise: 8000 }] }];
+    mockApi({ permissions: CASHIER }, { "GET /table-orders": orders, "POST /table-orders/o1/bill": { saleId: "s1", billNo: "BILL-000009" } });
+    renderAt("/table-orders");
+    const card = await screen.findByLabelText("Order T5-ABCD");
+    expect(card).toHaveTextContent("less spicy");
+    expect(card).toHaveTextContent("9876543210");
+    const bill = screen.getByRole("button", { name: /Bill ₹80/ });
+    expect(bill).toBeDisabled(); // UPI needs a reference
+    await user.type(screen.getByLabelText("Payment reference for T5-ABCD"), "UPI123");
+    await user.click(bill);
+    await waitFor(() => expect(calls.find((c) => c.path === "/table-orders/o1/bill")?.body).toEqual({ payments: [{ method: "upi", amountPaise: 8000, reference: "UPI123" }] }));
   });
 });

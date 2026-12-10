@@ -67,3 +67,6 @@ pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_rea
 
 ## 0019 business reviews
 - business_review (append-only): checkpoint_day, period, snapshot_json, findings, decisions, reviewed_by.
+
+## 0020 table orders
+- dining_table (token, active); table_order, table_order_line, table_order_event (append-only; status = newest event; one sale per order).

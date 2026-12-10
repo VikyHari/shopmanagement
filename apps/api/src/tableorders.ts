@@ -1,0 +1,208 @@
+import { randomBytes } from "node:crypto";
+import { audit } from "./audit.js";
+import type { AuthUser } from "./auth.js";
+import { computeTax, getBillingConfig } from "./billing.js";
+import { currentPrice } from "./catalog.js";
+import { assertFoodSaleAllowed } from "./compliance.js";
+import { getTargets } from "./advisor.js";
+import { AppError, type Ctx, newId } from "./core.js";
+import { type PayMethod, createSale } from "./sales.js";
+import { posCatalog } from "./views.js";
+
+const one = <T>(ctx: Ctx, sql: string, ...a: (string | number)[]) => ctx.db.prepare(sql).get(...a) as T | undefined;
+const rows = <T>(ctx: Ctx, sql: string, ...a: (string | number)[]) => ctx.db.prepare(sql).all(...a) as T[];
+
+/** Limits that stop a printed QR from being used to flood the kitchen. Small enough for a cafe, easy to change. */
+export const LIMITS = { linesPerOrder: 30, qtyPerLine: 20, openPerPhone: 3, openPerTable: 12, orderRequestsPerIpPerMin: 8, readRequestsPerIpPerMin: 120, noteChars: 200 };
+
+export function phoneOf(raw: string): string {
+  let d = (raw ?? "").replace(/[^\d]/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  if (!/^[6-9]\d{9}$/.test(d)) throw new AppError("bad_phone", 400, "Enter a valid 10-digit mobile number");
+  return d;
+}
+
+/** Sliding one-minute window per key. In memory on purpose: it only has to slow abuse, and it resets when the server restarts. */
+export function makeLimiter(ctx: Ctx) {
+  const hits = new Map<string, number[]>();
+  return (key: string, max: number) => {
+    const now = Date.parse(ctx.now());
+    const recent = (hits.get(key) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= max) throw new AppError("too_many_requests", 429, "Too many requests. Please wait a minute and try again.");
+    recent.push(now); hits.set(key, recent);
+  };
+}
+
+// ---------------------------------------------------------------- tables (owners)
+const newToken = () => randomBytes(16).toString("hex");
+export const listTables = (ctx: Ctx) => rows<{ id: string; label: string; token: string; active: number }>(ctx, "SELECT id, label, token, active FROM dining_table ORDER BY label").map((t) => ({ id: t.id, label: t.label, token: t.token, active: t.active === 1 }));
+
+export function addTable(ctx: Ctx, actor: AuthUser, label: string) {
+  need(actor, "billing.config");
+  const l = (label ?? "").trim();
+  if (!l || l.length > 12) throw new AppError("bad_label", 400, "Give the table a short name or number (up to 12 characters)");
+  if (one(ctx, "SELECT 1 x FROM dining_table WHERE lower(label) = lower(?)", l)) throw new AppError("duplicate_table", 409, "A table with this name already exists");
+  const id = newId(), token = newToken();
+  ctx.db.transaction(() => {
+    ctx.db.prepare("INSERT INTO dining_table (id, label, token, active, created_by, created_at) VALUES (?,?,?,?,?,?)").run(id, l, token, 1, actor.id, ctx.now());
+    audit(ctx, { userId: actor.id, action: "table.add", entityType: "dining_table", entityId: id, newValue: { label: l } });
+  })();
+  return { id, label: l, token };
+}
+export function rotateTable(ctx: Ctx, actor: AuthUser, id: string) {
+  need(actor, "billing.config");
+  if (!one(ctx, "SELECT 1 x FROM dining_table WHERE id = ?", id)) throw new AppError("not_found", 404, "Table not found");
+  const token = newToken();
+  ctx.db.transaction(() => { ctx.db.prepare("UPDATE dining_table SET token = ? WHERE id = ?").run(token, id); audit(ctx, { userId: actor.id, action: "table.rotate", entityType: "dining_table", entityId: id, newValue: { rotated: true } }); })();
+  return { token };
+}
+export function setTableActive(ctx: Ctx, actor: AuthUser, id: string, active: boolean) {
+  need(actor, "billing.config");
+  if (!one(ctx, "SELECT 1 x FROM dining_table WHERE id = ?", id)) throw new AppError("not_found", 404, "Table not found");
+  ctx.db.transaction(() => { ctx.db.prepare("UPDATE dining_table SET active = ? WHERE id = ?").run(active ? 1 : 0, id); audit(ctx, { userId: actor.id, action: "table.active", entityType: "dining_table", entityId: id, newValue: { active } }); })();
+}
+function need(a: AuthUser, p: string) { if (!a.permissions.has(p)) throw new AppError("forbidden", 403, "You do not have permission for this"); }
+
+// ---------------------------------------------------------------- customer side (no sign-in)
+function tableByToken(ctx: Ctx, token: string) {
+  const t = one<{ id: string; label: string; active: number }>(ctx, "SELECT id, label, active FROM dining_table WHERE token = ?", token ?? "");
+  if (!t || t.active !== 1) throw new AppError("table_not_found", 404, "This QR code is not in use. Please ask the staff.");
+  return t;
+}
+function foodStopped(ctx: Ctx): boolean {
+  try { assertFoodSaleAllowed(ctx, getTargets(ctx).find((x) => x.key === "gate_opening")!.value === 1); return false; } catch (e) { if (e instanceof AppError && e.code === "stop_sale") return true; throw e; }
+}
+/** Only what a customer needs: name, price, and whether it can be ordered right now. No stock numbers, costs or margins. */
+export function publicMenu(ctx: Ctx, token: string) {
+  const t = tableByToken(ctx, token);
+  const stopped = foodStopped(ctx);
+  const perishable = new Set(rows<{ id: string }>(ctx, "SELECT id FROM product WHERE perishable = 1").map((p) => p.id));
+  const gst = getBillingConfig(ctx);
+  const items = posCatalog(ctx).map((p) => {
+    const foodBlocked = stopped && (p.line === "prepared" || perishable.has(p.id));
+    const left = Math.floor(p.availableMilli / 1000);
+    return { id: p.id, name: p.name, category: p.category, line: p.line, pricePaise: p.pricePaise, unitLabel: p.unitLabel ?? null, orderable: !foodBlocked && left > 0, maxQty: Math.min(left, LIMITS.qtyPerLine), reason: foodBlocked ? "Not available right now" : left <= 0 ? "Sold out" : null };
+  });
+  return { table: t.label, stopped, gstMode: gst.gstMode, gstRateBp: gst.gstRateBp, items, limits: { qtyPerLine: LIMITS.qtyPerLine, noteChars: LIMITS.noteChars } };
+}
+
+export interface NewTableOrder { phone: string; name?: string; note?: string; lines: { productId: string; qty: number }[]; clientKey: string }
+
+const CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L: easy to read out loud
+const code = () => Array.from(randomBytes(4), (b) => CODE[b % CODE.length]).join("");
+const openStatuses = ["placed", "accepted", "ready", "served"];
+const statusOf = (ctx: Ctx, orderId: string) => one<{ status: string }>(ctx, "SELECT status FROM table_order_event WHERE order_id = ? ORDER BY rowid DESC LIMIT 1", orderId)!.status;
+
+export function placeOrder(ctx: Ctx, token: string, o: NewTableOrder) {
+  const t = tableByToken(ctx, token);
+  const phone = phoneOf(o.phone);
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(o.clientKey ?? "")) throw new AppError("bad_client_key", 400, "Order could not be identified. Reload the page and try again.");
+  const again = one<{ id: string; order_no: string; phone: string }>(ctx, "SELECT id, order_no, phone FROM table_order WHERE client_key = ?", o.clientKey);
+  if (again) { if (again.phone !== phone) throw new AppError("bad_client_key", 400, "Reload the page and try again."); return viewOrder(ctx, again.order_no, phone); }
+  const note = (o.note ?? "").trim().slice(0, LIMITS.noteChars) || null, name = (o.name ?? "").trim().slice(0, 40) || null;
+  if (o.lines.length === 0 || o.lines.length > LIMITS.linesPerOrder) throw new AppError("bad_order", 400, `Choose between 1 and ${LIMITS.linesPerOrder} items`);
+  const menu = new Map(publicMenu(ctx, token).items.map((i) => [i.id, i]));
+  const seen = new Set<string>();
+  const lines = o.lines.map((l) => {
+    const m = menu.get(l.productId);
+    if (!m) throw new AppError("bad_order", 400, "One of the items is not on the menu any more. Reload the page.");
+    if (seen.has(l.productId)) throw new AppError("bad_order", 400, "Each item can appear once; change its quantity instead");
+    seen.add(l.productId);
+    if (!Number.isInteger(l.qty) || l.qty < 1 || l.qty > LIMITS.qtyPerLine) throw new AppError("bad_qty", 400, `Quantity must be 1 to ${LIMITS.qtyPerLine}`);
+    if (!m.orderable) throw new AppError("not_available", 409, `${m.name} is not available right now`);
+    if (l.qty > m.maxQty) throw new AppError("not_available", 409, `Only ${m.maxQty} of ${m.name} left`);
+    const price = currentPrice(ctx, l.productId)!;
+    return { productId: l.productId, name: m.name, qtyMilli: l.qty * 1000, unitPaise: price, totalPaise: price * l.qty };
+  });
+  const openMine = one<{ c: number }>(ctx, `SELECT COUNT(*) c FROM table_order o WHERE o.phone = ? AND (SELECT status FROM table_order_event e WHERE e.order_id = o.id ORDER BY e.rowid DESC LIMIT 1) IN ('placed','accepted','ready','served')`, phone)!.c;
+  if (openMine >= LIMITS.openPerPhone) throw new AppError("too_many_open", 429, "You already have orders in progress. Please ask the staff if you need to change something.");
+  const openTable = one<{ c: number }>(ctx, `SELECT COUNT(*) c FROM table_order o WHERE o.table_id = ? AND (SELECT status FROM table_order_event e WHERE e.order_id = o.id ORDER BY e.rowid DESC LIMIT 1) IN ('placed','accepted','ready','served')`, t.id)!.c;
+  if (openTable >= LIMITS.openPerTable) throw new AppError("too_many_open", 429, "This table has many orders in progress. Please ask the staff.");
+  const subtotal = lines.reduce((a, l) => a + l.totalPaise, 0);
+  const payable = computeTax(getBillingConfig(ctx), subtotal).payablePaise;
+  const id = newId();
+  let orderNo = "";
+  ctx.db.transaction(() => {
+    for (let i = 0; i < 10; i++) { orderNo = `${t.label}-${code()}`; if (!one(ctx, "SELECT 1 x FROM table_order WHERE order_no = ?", orderNo)) break; }
+    ctx.db.prepare("INSERT INTO table_order (id, order_no, table_id, phone, customer_name, note, client_key, subtotal_paise, payable_paise, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)").run(id, orderNo, t.id, phone, name, note, o.clientKey, subtotal, payable, ctx.now());
+    for (const l of lines) ctx.db.prepare("INSERT INTO table_order_line (id, order_id, product_id, name, qty_milli, unit_price_paise, line_total_paise) VALUES (?,?,?,?,?,?,?)").run(newId(), id, l.productId, l.name, l.qtyMilli, l.unitPaise, l.totalPaise);
+    ctx.db.prepare("INSERT INTO table_order_event (id, order_id, status, by_user, note, sale_id, at) VALUES (?,?,?,?,?,?,?)").run(newId(), id, "placed", null, null, null, ctx.now());
+    audit(ctx, { userId: null, action: "table_order.place", entityType: "table_order", entityId: id, newValue: { orderNo, table: t.label, payablePaise: payable } });
+  })();
+  return viewOrder(ctx, orderNo, phone);
+}
+
+/** What the customer sees about their own order. The phone number is the key: no number, no order. */
+export function viewOrder(ctx: Ctx, orderNo: string, rawPhone: string) {
+  const phone = phoneOf(rawPhone);
+  const o = one<{ id: string; order_no: string; table: string; phone: string; subtotal_paise: number; payable_paise: number; created_at: string; note: string | null }>(ctx,
+    "SELECT o.id, o.order_no, t.label `table`, o.phone, o.subtotal_paise, o.payable_paise, o.created_at, o.note FROM table_order o JOIN dining_table t ON t.id = o.table_id WHERE o.order_no = ?", orderNo ?? "");
+  if (!o || o.phone !== phone) throw new AppError("order_not_found", 404, "We could not find this order for that phone number.");
+  const events = rows<{ status: string; note: string | null; at: string }>(ctx, "SELECT status, note, at FROM table_order_event WHERE order_id = ? ORDER BY rowid", o.id);
+  const last = events[events.length - 1]!;
+  const lines = rows<{ name: string; qty_milli: number; unit_price_paise: number; line_total_paise: number }>(ctx, "SELECT name, qty_milli, unit_price_paise, line_total_paise FROM table_order_line WHERE order_id = ? ORDER BY rowid", o.id);
+  return { orderNo: o.order_no, table: o.table, status: last.status, reason: last.status === "rejected" || last.status === "cancelled" ? last.note : null, payablePaise: o.payable_paise, placedAt: o.created_at, note: o.note,
+    lines: lines.map((l) => ({ name: l.name, qty: l.qty_milli / 1000, unitPaise: l.unit_price_paise, totalPaise: l.line_total_paise })), timeline: events.map((e) => ({ status: e.status, at: e.at })),
+    payment: last.status === "billed" ? "paid" : "pay at the counter or your table" };
+}
+
+/** A customer may cancel only before the kitchen has accepted it. After that, ask the staff. */
+export function cancelOrder(ctx: Ctx, orderNo: string, rawPhone: string) {
+  const v = viewOrder(ctx, orderNo, rawPhone);
+  if (v.status !== "placed") throw new AppError("cannot_cancel", 409, "The kitchen has already accepted this order. Please ask the staff.");
+  const id = one<{ id: string }>(ctx, "SELECT id FROM table_order WHERE order_no = ?", orderNo)!.id;
+  ctx.db.transaction(() => {
+    ctx.db.prepare("INSERT INTO table_order_event (id, order_id, status, by_user, note, sale_id, at) VALUES (?,?,?,?,?,?,?)").run(newId(), id, "cancelled", null, "Cancelled by the customer", null, ctx.now());
+    audit(ctx, { userId: null, action: "table_order.cancel", entityType: "table_order", entityId: id, newValue: { by: "customer" } });
+  })();
+  return viewOrder(ctx, orderNo, rawPhone);
+}
+
+// ---------------------------------------------------------------- staff side
+export function listOrders(ctx: Ctx, actor: AuthUser, includeClosed = false) {
+  need(actor, "pos.sell");
+  const all = rows<{ id: string }>(ctx, "SELECT id FROM table_order ORDER BY rowid DESC LIMIT 200");
+  return all.map((r) => {
+    const o = one<{ id: string; order_no: string; table: string; phone: string; name: string | null; note: string | null; payable_paise: number; created_at: string }>(ctx,
+      "SELECT o.id, o.order_no, t.label `table`, o.phone, o.customer_name name, o.note, o.payable_paise, o.created_at FROM table_order o JOIN dining_table t ON t.id = o.table_id WHERE o.id = ?", r.id)!;
+    const ev = one<{ status: string; note: string | null; at: string; by: string | null }>(ctx, "SELECT e.status, e.note, e.at, u.full_name by FROM table_order_event e LEFT JOIN user u ON u.id = e.by_user WHERE e.order_id = ? ORDER BY e.rowid DESC LIMIT 1", r.id)!;
+    const sale = one<{ bill_no: string }>(ctx, "SELECT s.bill_no FROM table_order_event e JOIN sale s ON s.id = e.sale_id WHERE e.order_id = ? AND e.status = 'billed'", r.id);
+    return { id: o.id, orderNo: o.order_no, table: o.table, phone: o.phone, name: o.name, note: o.note, payablePaise: o.payable_paise, placedAt: o.created_at, status: ev.status, statusNote: ev.note, statusBy: ev.by, statusAt: ev.at, billNo: sale?.bill_no ?? null,
+      lines: rows<{ name: string; qty_milli: number; line_total_paise: number }>(ctx, "SELECT name, qty_milli, line_total_paise FROM table_order_line WHERE order_id = ? ORDER BY rowid", r.id).map((l) => ({ name: l.name, qty: l.qty_milli / 1000, totalPaise: l.line_total_paise })) };
+  }).filter((o) => includeClosed || openStatuses.includes(o.status));
+}
+
+const NEXT: Record<string, string[]> = { placed: ["accepted", "rejected"], accepted: ["ready", "rejected"], ready: ["served"], served: [] };
+export function setOrderStatus(ctx: Ctx, actor: AuthUser, orderId: string, status: string, note?: string) {
+  need(actor, "pos.sell");
+  const o = one<{ id: string }>(ctx, "SELECT id FROM table_order WHERE id = ?", orderId);
+  if (!o) throw new AppError("not_found", 404, "Order not found");
+  const cur = statusOf(ctx, orderId);
+  if (!(NEXT[cur] ?? []).includes(status)) throw new AppError("bad_transition", 409, `An order that is ${cur} cannot become ${status}`);
+  if (status === "rejected" && !note?.trim()) throw new AppError("reason_required", 400, "Tell the customer why (for example: sold out)");
+  if (status === "accepted" && one(ctx, "SELECT 1 x FROM table_order_line l JOIN product p ON p.id = l.product_id WHERE l.order_id = ? AND (p.product_line = 'prepared' OR p.perishable = 1)", orderId))
+    assertFoodSaleAllowed(ctx, getTargets(ctx).find((t) => t.key === "gate_opening")!.value === 1); // a stopped kitchen cannot accept food orders
+  ctx.db.transaction(() => {
+    ctx.db.prepare("INSERT INTO table_order_event (id, order_id, status, by_user, note, sale_id, at) VALUES (?,?,?,?,?,?,?)").run(newId(), orderId, status, actor.id, note?.trim() || null, null, ctx.now());
+    audit(ctx, { userId: actor.id, action: `table_order.${status}`, entityType: "table_order", entityId: orderId, newValue: { status, note: note ?? null } });
+  })();
+}
+
+/** Payment is taken here, at the counter or table, as an ordinary POS sale by the person signed in. The server prices it again and refuses if the customer was shown a different total. */
+export function billOrder(ctx: Ctx, actor: AuthUser, orderId: string, payments: { method: PayMethod; amountPaise: number; reference?: string }[]) {
+  need(actor, "pos.sell");
+  const o = one<{ id: string; order_no: string; payable_paise: number }>(ctx, "SELECT id, order_no, payable_paise FROM table_order WHERE id = ?", orderId);
+  if (!o) throw new AppError("not_found", 404, "Order not found");
+  const cur = statusOf(ctx, orderId);
+  if (cur === "billed") throw new AppError("already_billed", 409, "This order is already billed");
+  if (!["accepted", "ready", "served"].includes(cur)) throw new AppError("bad_transition", 409, `An order that is ${cur} cannot be billed. Accept it first.`);
+  const lines = rows<{ product_id: string; qty_milli: number }>(ctx, "SELECT product_id, qty_milli FROM table_order_line WHERE order_id = ?", orderId);
+  let sale!: { id: string; billNo: string };
+  ctx.db.transaction(() => {
+    sale = createSale(ctx, actor, { lines: lines.map((l) => ({ productId: l.product_id, qtyMilli: l.qty_milli })), payments, clientSaleId: `table-${o.order_no}`, expectedPayablePaise: o.payable_paise });
+    ctx.db.prepare("INSERT INTO table_order_event (id, order_id, status, by_user, note, sale_id, at) VALUES (?,?,?,?,?,?,?)").run(newId(), orderId, "billed", actor.id, null, sale.id, ctx.now());
+    audit(ctx, { userId: actor.id, action: "table_order.billed", entityType: "table_order", entityId: orderId, newValue: { billNo: sale.billNo } });
+  })();
+  return { saleId: sale.id, billNo: sale.billNo };
+}

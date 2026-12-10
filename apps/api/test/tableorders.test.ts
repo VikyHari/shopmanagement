@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import { logTemperature } from "../src/compliance.js";
+import { addTable, billOrder, cancelOrder, listOrders, makeLimiter, phoneOf, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "../src/tableorders.js";
+import { code, stocked } from "./fixtures.js";
+
+async function cafe() {
+  const s = await stocked();
+  s.env.db.prepare("INSERT INTO product_price (id, product_id, price_paise, effective_from, created_at, created_by) VALUES ('pp-t',?,4000,?,?,?)").run(s.cola, s.env.ctx.now(), s.env.ctx.now(), s.owner.id);
+  const t = addTable(s.env.ctx, s.owner, "T5");
+  let n = 0;
+  const order = (over: Record<string, unknown> = {}) => placeOrder(s.env.ctx, t.token, { phone: "98765 43210", lines: [{ productId: s.cola, qty: 2 }], clientKey: `ck-${++n}-abcdefgh`, ...over } as never);
+  return { ...s, t, order };
+}
+
+describe("table QR ordering: customer side", () => {
+  it("normalises Indian mobile numbers and rejects bad ones", async () => {
+    expect(phoneOf("+91 98765-43210")).toBe("9876543210");
+    expect(phoneOf("09876543210")).toBe("9876543210");
+    expect(await code(() => phoneOf("12345"))).toBe("bad_phone");
+    expect(await code(() => phoneOf("5876543210"))).toBe("bad_phone");
+  });
+  it("shows the menu for a table with prices and availability but no stock numbers, and a wrong or switched-off QR is refused", async () => {
+    const s = await cafe();
+    const m = publicMenu(s.env.ctx, s.t.token);
+    expect(m.table).toBe("T5");
+    const cola = m.items.find((i) => i.id === s.cola)!;
+    expect(cola).toMatchObject({ pricePaise: 4000, orderable: true });
+    expect(Object.keys(cola)).not.toContain("availableMilli");
+    expect(Object.keys(cola)).not.toContain("mrpPaise");
+    expect(await code(() => publicMenu(s.env.ctx, "nope"))).toBe("table_not_found");
+    setTableActive(s.env.ctx, s.owner, s.t.id, false);
+    expect(await code(() => publicMenu(s.env.ctx, s.t.token))).toBe("table_not_found");
+    setTableActive(s.env.ctx, s.owner, s.t.id, true);
+    const old = s.t.token, fresh = rotateTable(s.env.ctx, s.owner, s.t.id).token;
+    expect(await code(() => publicMenu(s.env.ctx, old))).toBe("table_not_found"); // an old printed QR stops working
+    expect(publicMenu(s.env.ctx, fresh).table).toBe("T5");
+  });
+  it("places an order priced by the server; the same tap sent twice is one order; only the right phone can see it", async () => {
+    const s = await cafe();
+    const a = s.order({ clientKey: "same-key-0001" });
+    expect(a).toMatchObject({ status: "placed", table: "T5", payablePaise: 8000 });
+    expect(a.orderNo).toMatch(/^T5-[A-Z2-9]{4}$/);
+    const b = s.order({ clientKey: "same-key-0001" });
+    expect(b.orderNo).toBe(a.orderNo);
+    expect(s.env.db.prepare("SELECT COUNT(*) c FROM table_order").get()).toEqual({ c: 1 });
+    expect(viewOrder(s.env.ctx, a.orderNo, "9876543210").lines).toEqual([{ name: expect.any(String), qty: 2, unitPaise: 4000, totalPaise: 8000 }]);
+    expect(await code(() => viewOrder(s.env.ctx, a.orderNo, "9123456789"))).toBe("order_not_found");
+    expect(await code(() => s.order({ clientKey: "same-key-0001", phone: "9123456789" }))).toBe("bad_client_key");
+  });
+  it("refuses bad orders: unknown item, too many, sold out, empty, duplicate lines; and caps open orders per phone", async () => {
+    const s = await cafe();
+    expect(await code(() => s.order({ lines: [] }))).toBe("bad_order");
+    expect(await code(() => s.order({ lines: [{ productId: "nope", qty: 1 }] }))).toBe("bad_order");
+    expect(await code(() => s.order({ lines: [{ productId: s.cola, qty: 0 }] }))).toBe("bad_qty");
+    expect(await code(() => s.order({ lines: [{ productId: s.cola, qty: 999 }] }))).toBe("bad_qty");
+    expect(await code(() => s.order({ lines: [{ productId: s.cola, qty: 1 }, { productId: s.cola, qty: 1 }] }))).toBe("bad_order");
+    const left = publicMenu(s.env.ctx, s.t.token).items.find((i) => i.id === s.cola)!.maxQty;
+    if (left < 20) expect(await code(() => s.order({ lines: [{ productId: s.cola, qty: left + 1 }] }))).toBe("not_available");
+    s.order(); s.order(); s.order();
+    expect(await code(() => s.order())).toBe("too_many_open");
+    expect(s.order({ phone: "9000000001" }).status).toBe("placed"); // a different phone is unaffected
+  });
+  it("the customer can cancel only until the kitchen accepts", async () => {
+    const s = await cafe();
+    const a = s.order();
+    expect(cancelOrder(s.env.ctx, a.orderNo, "9876543210").status).toBe("cancelled");
+    const b = s.order();
+    setOrderStatus(s.env.ctx, s.cash, listOrders(s.env.ctx, s.cash)[0]!.id, "accepted");
+    expect(await code(() => cancelOrder(s.env.ctx, b.orderNo, "9876543210"))).toBe("cannot_cancel");
+  });
+  it("a request limiter slows floods and forgets after a minute", async () => {
+    const s = await cafe();
+    const lim = makeLimiter(s.env.ctx);
+    for (let i = 0; i < 3; i++) lim("ip1", 3);
+    expect(await code(() => lim("ip1", 3))).toBe("too_many_requests");
+    lim("ip2", 3);
+    s.env.clock.t += 61_000;
+    lim("ip1", 3);
+  });
+});
+
+describe("table QR ordering: staff side", () => {
+  it("accept, ready, served, then bill as a normal POS sale exactly once; the customer sees it paid", async () => {
+    const s = await cafe();
+    const a = s.order();
+    const id = listOrders(s.env.ctx, s.cash)[0]!.id;
+    expect(await code(() => setOrderStatus(s.env.ctx, s.cash, id, "served"))).toBe("bad_transition");
+    expect(await code(() => billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 8000, reference: "U9" }]))).toBe("bad_transition"); // accept first
+    for (const st of ["accepted", "ready", "served"]) setOrderStatus(s.env.ctx, s.cash, id, st);
+    expect(await code(() => billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 7000, reference: "U9" }]))).toBe("payment_mismatch");
+    const r = billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 8000, reference: "U9" }]);
+    expect(r.billNo).toMatch(/^BILL-/);
+    expect(await code(() => billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 8000, reference: "U10" }]))).toBe("already_billed");
+    expect(s.env.db.prepare("SELECT COUNT(*) c FROM sale").get()).toEqual({ c: 1 });
+    expect(viewOrder(s.env.ctx, a.orderNo, "9876543210")).toMatchObject({ status: "billed", payment: "paid" });
+    expect(listOrders(s.env.ctx, s.cash)).toHaveLength(0);
+    expect(listOrders(s.env.ctx, s.cash, true)[0]).toMatchObject({ billNo: r.billNo, status: "billed" });
+  });
+  it("a changed price before billing is refused, and the order stays open for the staff to sort out", async () => {
+    const s = await cafe();
+    s.order();
+    const id = listOrders(s.env.ctx, s.cash)[0]!.id;
+    setOrderStatus(s.env.ctx, s.cash, id, "accepted");
+    s.env.db.prepare("INSERT INTO product_price (id, product_id, price_paise, effective_from, created_at, created_by) VALUES ('pp-t2',?,3500,?,?,?)").run(s.cola, s.env.ctx.now(), s.env.ctx.now(), s.owner.id);
+    expect(await code(() => billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 7000, reference: "U1" }]))).toBe("price_changed");
+    expect(listOrders(s.env.ctx, s.cash)[0]).toMatchObject({ status: "accepted", billNo: null });
+    expect(s.env.db.prepare("SELECT COUNT(*) c FROM sale").get()).toEqual({ c: 0 });
+  });
+  it("rejecting needs a reason the customer can read; permissions and append-only are enforced", async () => {
+    const s = await cafe();
+    const a = s.order();
+    const id = listOrders(s.env.ctx, s.cash)[0]!.id;
+    expect(await code(() => setOrderStatus(s.env.ctx, s.cash, id, "rejected", " "))).toBe("reason_required");
+    setOrderStatus(s.env.ctx, s.cash, id, "rejected", "Sold out");
+    expect(viewOrder(s.env.ctx, a.orderNo, "9876543210")).toMatchObject({ status: "rejected", reason: "Sold out" });
+    expect(await code(() => listOrders(s.env.ctx, { permissions: new Set() } as never))).toBe("forbidden");
+    expect(await code(() => addTable(s.env.ctx, s.cash, "T9"))).toBe("forbidden");
+    expect(await code(() => addTable(s.env.ctx, s.owner, "t5"))).toBe("duplicate_table");
+    expect(() => s.env.db.prepare("DELETE FROM table_order_event").run()).toThrow(/append-only/);
+    expect(() => s.env.db.prepare("UPDATE table_order SET phone = '9999999999'").run()).toThrow(/append-only/);
+  });
+  it("food orders cannot be accepted while food sales are stopped for safety, but dry packaged ones can", async () => {
+    const s = await cafe();
+    s.env.db.prepare("UPDATE product SET perishable = 1 WHERE id = ?").run(s.cola);
+    logTemperature(s.env.ctx, s.cash, { kind: "chiller", place: "Chiller 1", readingC: 9, actionTaken: "Door open" });
+    expect(publicMenu(s.env.ctx, s.t.token)).toMatchObject({ stopped: true });
+    expect(publicMenu(s.env.ctx, s.t.token).items.find((i) => i.id === s.cola)).toMatchObject({ orderable: false, reason: "Not available right now" });
+    expect(await code(() => s.order())).toBe("not_available");
+  });
+});
+
+describe("table QR ordering over HTTP", () => {
+  it("works with no sign-in, needs the CSRF header on writes, and is rate limited", async () => {
+    const s = await cafe();
+    const H = { "x-requested-with": "cipl" };
+    expect((await s.env.app.inject({ method: "GET", url: `/public/table/${s.t.token}` })).statusCode).toBe(200);
+    expect((await s.env.app.inject({ method: "GET", url: "/table-orders" })).statusCode).toBe(401); // staff routes still need sign-in
+    const body = { phone: "9876543210", clientKey: "http-key-0001", lines: [{ productId: s.cola, qty: 1 }] };
+    expect((await s.env.app.inject({ method: "POST", url: `/public/table/${s.t.token}/orders`, payload: body })).statusCode).toBe(403);
+    const ok = await s.env.app.inject({ method: "POST", url: `/public/table/${s.t.token}/orders`, headers: H, payload: body });
+    expect(ok.statusCode).toBe(201);
+    const v = await s.env.app.inject({ method: "POST", url: "/public/orders/view", headers: H, payload: { orderNo: ok.json().orderNo, phone: "9876543210" } });
+    expect(v.json()).toMatchObject({ status: "placed", payablePaise: 4000 });
+    let last = 201;
+    for (let i = 0; i < 12; i++) last = (await s.env.app.inject({ method: "POST", url: `/public/table/${s.t.token}/orders`, headers: H, payload: { ...body, phone: `90000000${10 + i}`, clientKey: `flood-key-${i}-abc` } })).statusCode;
+    expect(last).toBe(429);
+  });
+});

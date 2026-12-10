@@ -125,3 +125,5 @@ GET /sales?day=YYYY-MM-DD (pos.sell) lists the day's bills. POST /sales/:id/prin
 - POST /sales accepts clientSaleId; a repeat returns the same bill (200). POST /sales/offline-sync { sales[ {clientSaleId, clientAt, expectedPayablePaise, lines, payments} ] } -> per sale synced | duplicate | retry | conflict. GET /offline-conflicts; POST /offline-conflicts/:id/resolve { decision, note }.
 
 - GET /exports/:name?from&to (item-sales, purchases, expenses, wastage, discounts, cancellations, stock-ledger) returns CSV. GET /reviews, GET /reviews/:day/pack, POST /reviews/:day { findings, decisions }.
+
+- Public (no sign-in, rate limited): GET /public/table/:token, POST /public/table/:token/orders { phone, name?, note?, clientKey, lines[{productId, qty}] }, POST /public/orders/view { orderNo, phone }, POST /public/orders/cancel. Staff: GET /table-orders, POST /table-orders/:id/status { status, note? }, POST /table-orders/:id/bill { payments }, GET/POST /tables, POST /tables/:id/rotate, POST /tables/:id/active.

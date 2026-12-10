@@ -66,3 +66,6 @@
 
 ## 2026-12-10 - Exports and reviews
 - CSV exports with formula-injection protection and audit, 30/45/60/75/100-day business reviews with a due alert (migration 0019).
+
+## 2026-12-10 - Table QR ordering
+- Customer page /t/<token>, staff Table orders screen, table and QR management, order status events, billing as a POS sale (migration 0020). 196 API and 44 web tests.

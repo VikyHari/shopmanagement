@@ -25,6 +25,7 @@ import { listConflicts, resolveConflict, syncOfflineSale } from "./offline.js";
 import { existingByClientId } from "./sales.js";
 import { exportCsv } from "./exports.js";
 import { recordReview, reviewPack, reviewPlan } from "./reviews.js";
+import { LIMITS, addTable, billOrder, cancelOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
 import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
 import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
@@ -64,7 +65,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers["x-requested-with"] !== "cipl") {
       throw new AppError("csrf", 403, "Missing X-Requested-With header");
     }
-    if (PUBLIC_ROUTES.has(path)) return;
+    if (PUBLIC_ROUTES.has(path) || path.startsWith("/public/")) return; // /public/* is the customer's table QR page: no sign-in, narrow routes, rate limited
     const user = authenticate(ctx, req.cookies[COOKIE]);
     if (!user) throw new AppError("unauthenticated", 401, "Sign in required");
     req.user = user;
@@ -429,6 +430,30 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.post("/reviews/:day", { preHandler: need("reports.business") }, async (req) => {
     const b = z.object({ findings: z.string(), decisions: z.string() }).parse(req.body);
     return recordReview(ctx, me(req), z.coerce.number().parse((req.params as { day: string }).day), b.findings, b.decisions);
+  });
+  // ---- customer table QR ordering: public side (no sign-in), then staff side ----
+  const limit = makeLimiter(ctx);
+  const pubRead = (req: FastifyRequest) => limit(`r:${req.ip}`, LIMITS.readRequestsPerIpPerMin);
+  const pubWrite = (req: FastifyRequest) => limit(`w:${req.ip}`, LIMITS.orderRequestsPerIpPerMin);
+  app.get("/public/table/:token", async (req) => { pubRead(req); return publicMenu(ctx, z.object({ token: z.string().max(64) }).parse(req.params).token); });
+  app.post("/public/table/:token/orders", async (req, reply) => {
+    pubWrite(req);
+    const { token } = z.object({ token: z.string().max(64) }).parse(req.params);
+    const b = z.object({ phone: z.string().max(20), name: z.string().max(60).optional(), note: z.string().max(400).optional(), clientKey: z.string().max(64),
+      lines: z.array(z.object({ productId: z.string().max(64), qty: z.number().int() })).max(60) }).parse(req.body);
+    return reply.status(201).send(placeOrder(ctx, token, b));
+  });
+  app.post("/public/orders/view", async (req) => { pubRead(req); const b = z.object({ orderNo: z.string().max(40), phone: z.string().max(20) }).parse(req.body); return viewOrder(ctx, b.orderNo, b.phone); });
+  app.post("/public/orders/cancel", async (req) => { pubWrite(req); const b = z.object({ orderNo: z.string().max(40), phone: z.string().max(20) }).parse(req.body); return cancelOrder(ctx, b.orderNo, b.phone); });
+  app.get("/tables", { preHandler: need("pos.sell") }, async () => listTables(ctx));
+  app.post("/tables", async (req) => addTable(ctx, me(req), z.object({ label: z.string() }).parse(req.body).label));
+  app.post("/tables/:id/rotate", async (req) => rotateTable(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id));
+  app.post("/tables/:id/active", async (req) => { setTableActive(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id, z.object({ active: z.boolean() }).parse(req.body).active); return { ok: true }; });
+  app.get("/table-orders", async (req) => listOrders(ctx, me(req), (req.query as { all?: string } | undefined)?.all === "1"));
+  app.post("/table-orders/:id/status", async (req) => { const b = z.object({ status: z.string(), note: z.string().optional() }).parse(req.body); setOrderStatus(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id, b.status, b.note); return { ok: true }; });
+  app.post("/table-orders/:id/bill", async (req) => {
+    const b = z.object({ payments: z.array(z.object({ method: z.enum(["cash", "upi", "card"]), amountPaise: z.number().int(), reference: z.string().optional() })).min(1) }).parse(req.body);
+    return billOrder(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id, b.payments);
   });
   app.get("/void-dispositions/pending", async (req) => { me(req); return pendingDispositions(ctx); });
   app.post("/void-dispositions", async (req, reply) => {

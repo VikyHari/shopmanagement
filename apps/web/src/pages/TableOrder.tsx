@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams } from "react-router-dom";
+import { ApiError, api, newKey } from "../api";
+import { rupees } from "../format";
+import { useTheme } from "../useTheme";
+
+interface MenuItem { id: string; name: string; category: string; line: string; pricePaise: number; unitLabel: string | null; orderable: boolean; maxQty: number; reason: string | null }
+interface Menu { table: string; stopped: boolean; gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; items: MenuItem[]; limits: { qtyPerLine: number; noteChars: number } }
+interface Order { orderNo: string; table: string; status: string; reason: string | null; payablePaise: number; lines: { name: string; qty: number; totalPaise: number }[]; payment: string }
+
+const STEPS: [string, string][] = [["placed", "Order sent"], ["accepted", "Kitchen accepted"], ["ready", "Ready"], ["served", "Served"], ["billed", "Paid"]];
+const saved = (token: string) => `cipl.table-order.${token}`;
+
+/** The page a customer sees after scanning the QR on a table. No account, no sign-in: a phone number identifies the order. Payment is made at the counter or the table. */
+export default function TableOrder() {
+  useTheme();
+  const { token = "" } = useParams();
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [phone, setPhone] = useState(""), [name, setName] = useState(""), [note, setNote] = useState("");
+  const [order, setOrder] = useState<Order | null>(null);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const key = useRef(newKey()); // one key per attempt: a double tap or a retry cannot make a second order
+
+  const loadMenu = useCallback(async () => {
+    try { setMenu(await api<Menu>("GET", `/public/table/${token}`)); setProblem(null); }
+    catch (e) { setProblem(e instanceof ApiError && e.status === 404 ? e.message : "We could not load the menu. Check your internet and try again."); }
+  }, [token]);
+  useEffect(() => { void loadMenu(); }, [loadMenu]);
+
+  // come back to an order already placed from this phone
+  useEffect(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem(saved(token)) ?? "null") as { orderNo: string; phone: string } | null;
+      if (s) { setPhone(s.phone); void api<Order>("POST", "/public/orders/view", s).then((o) => setOrder(o)).catch(() => localStorage.removeItem(saved(token))); }
+    } catch { /* nothing saved */ }
+  }, [token]);
+
+  // follow the order while it is open
+  const open = order && !["billed", "rejected", "cancelled"].includes(order.status);
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => { void api<Order>("POST", "/public/orders/view", { orderNo: order.orderNo, phone }).then(setOrder).catch(() => undefined); }, 8000);
+    return () => clearInterval(t);
+  }, [open, order, phone]);
+
+  const items = menu?.items ?? [];
+  const count = Object.values(cart).reduce((a, n) => a + n, 0);
+  const total = useMemo(() => items.reduce((a, i) => a + (cart[i.id] ?? 0) * i.pricePaise, 0), [items, cart]);
+  const change = (i: MenuItem, d: number) => setCart((c) => { const n = Math.max(0, Math.min((c[i.id] ?? 0) + d, i.maxQty)); const { [i.id]: _, ...rest } = c; return n ? { ...rest, [i.id]: n } : rest; });
+  const phoneOk = /^[6-9]\d{9}$/.test(phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, ""));
+
+  async function send() {
+    setBusy(true); setErr(null);
+    try {
+      const o = await api<Order>("POST", `/public/table/${token}/orders`, { phone, name: name || undefined, note: note || undefined, clientKey: key.current, lines: Object.entries(cart).map(([productId, qty]) => ({ productId, qty })) });
+      try { localStorage.setItem(saved(token), JSON.stringify({ orderNo: o.orderNo, phone })); } catch { /* optional */ }
+      setOrder(o); setCart({}); key.current = newKey();
+    } catch (e) {
+      setErr(e instanceof ApiError && e.status !== 0 ? e.message : "Could not reach the restaurant. Check your internet and press Place order again; it will not be sent twice.");
+      if (e instanceof ApiError && e.status === 409) void loadMenu();
+    } finally { setBusy(false); }
+  }
+  async function cancel() {
+    if (!order) return;
+    try { setOrder(await api<Order>("POST", "/public/orders/cancel", { orderNo: order.orderNo, phone })); } catch (e) { setErr(e instanceof ApiError ? e.message : "Could not cancel. Please ask the staff."); }
+  }
+  const another = () => { setOrder(null); try { localStorage.removeItem(saved(token)); } catch { /* optional */ } };
+
+  if (problem) return <main className="cust"><div className="card" role="alert"><h1>Table ordering</h1><p>{problem}</p><button type="button" onClick={() => void loadMenu()}>Try again</button></div></main>;
+  if (!menu) return <main className="cust"><div className="center" role="status">Loading the menu…</div></main>;
+
+  if (order) {
+    const at = STEPS.findIndex(([s]) => s === order.status);
+    const dead = order.status === "rejected" || order.status === "cancelled";
+    return (
+      <main className="cust">
+        <header className="top"><div><h1>Table {order.table}</h1><p className="sub">Order <b>{order.orderNo}</b></p></div></header>
+        <div className="card" aria-label="Order status" aria-live="polite">
+          {dead
+            ? <p><span className="chip bad"><span aria-hidden="true">✕</span> {order.status === "rejected" ? "Sorry, we could not take this order" : "Order cancelled"}</span></p>
+            : <ol className="steps">{STEPS.map(([s, l], i) => <li key={s} aria-current={i === at ? "step" : undefined}><span className={`chip ${i < at || (i === at && s === "billed") ? "ok" : i === at ? "warn" : ""}`}><span aria-hidden="true">{i < at || (i === at && s === "billed") ? "✓" : i === at ? "●" : "○"}</span> {l}</span></li>)}</ol>}
+          {order.reason && <p>{order.reason}</p>}
+          <ul>{order.lines.map((l, i) => <li key={i}>{l.qty} × {l.name} <span className="sub">{rupees(l.totalPaise)}</span></li>)}</ul>
+          <p><b>Total {rupees(order.payablePaise)}</b></p>
+          <p className="sub">{order.status === "billed" ? "Paid. Thank you." : dead ? "" : "Please pay at the counter, or tell the staff at your table. We do not take payment on this page."}</p>
+          {order.status === "placed" && <button type="button" onClick={() => void cancel()}>Cancel this order</button>}
+          {err && <p role="alert" className="sub">{err}</p>}
+          {(dead || order.status === "billed" || order.status === "served") && <button type="button" className="btn-p" onClick={another}>Order something else</button>}
+        </div>
+      </main>
+    );
+  }
+
+  const cats = [...new Set(items.map((i) => i.category))];
+  return (
+    <main className="cust">
+      <header className="top"><div><h1>Table {menu.table}</h1><p className="sub">Choose what you would like. Pay at the counter or your table.</p></div></header>
+      {menu.stopped && <div className="card" role="alert"><span className="chip warn"><span aria-hidden="true">⚠</span> Some food is not available right now</span></div>}
+      {cats.map((c) => (
+        <section key={c} className="card sec" aria-label={c}>
+          <h2>{c}</h2>
+          {items.filter((i) => i.category === c).map((i) => (
+            <div key={i.id} className="cust-item">
+              <div><b>{i.name}</b>{i.unitLabel ? <span className="sub"> · {i.unitLabel}</span> : null}<div className="sub">{rupees(i.pricePaise)}{menu.gstMode === "inclusive" ? " (GST included)" : menu.gstMode === "exclusive" ? " + GST" : ""}</div></div>
+              {i.orderable
+                ? <div className="row"><button type="button" aria-label={`Remove one ${i.name}`} disabled={!cart[i.id]} onClick={() => change(i, -1)}>−</button><span aria-live="polite" style={{ minWidth: 22, textAlign: "center" }}>{cart[i.id] ?? 0}</span><button type="button" aria-label={`Add one ${i.name}`} disabled={(cart[i.id] ?? 0) >= i.maxQty} onClick={() => change(i, 1)}>+</button></div>
+                : <span className="chip warn"><span aria-hidden="true">⊘</span> {i.reason}</span>}
+            </div>
+          ))}
+        </section>
+      ))}
+      <section className="card sec" aria-label="Your details">
+        <h2>Your details</h2>
+        <label className="field"><span>Mobile number (required)</span><input inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Mobile number" placeholder="10-digit number" /></label>
+        <label className="field"><span>Name (optional)</span><input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" maxLength={40} /></label>
+        <label className="field"><span>Note for the kitchen (optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note for the kitchen" maxLength={menu.limits.noteChars} /></label>
+        <p className="sub">We use your number only to identify this order and to reach you about it.</p>
+      </section>
+      {err && <div className="card" role="alert"><p>{err}</p></div>}
+      <div className="cust-bar">
+        <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? " + GST" : ""}</span>
+        <button type="button" className="btn-p" disabled={busy || count === 0 || !phoneOk} onClick={() => void send()}>{busy ? "Sending…" : "Place order"}</button>
+      </div>
+      {count > 0 && !phoneOk && <p className="sub" style={{ textAlign: "center" }}>Enter a valid 10-digit mobile number to place the order.</p>}
+    </main>
+  );
+}
