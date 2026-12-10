@@ -79,5 +79,6 @@
 
 ## 2026-12-10 - Delivery apps and the Orders list
 - Orders is one labelled list; delivery apps (SWG, ZMT) via signed webhook, item matching, outbox, partner payment method (migration 0023). 209 API and 46 web tests.
+- Spacing: one scale on every page (4 in a metric, 12 inside cards, 16 between cards, 24 under the header); inline margins removed.
 - UI polish: one spacing scale and control height, aligned forms, tinted status chips, compact sidebar, cleaner Orders list; fixed a literal "$Day {...}" text on the dashboard cash card.
 - Logins & setup page for delivery-app connections, shop QR and tables; Orders now shows orders only. 209 API and 48 web tests.

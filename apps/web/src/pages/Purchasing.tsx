@@ -72,7 +72,7 @@ function NewPo({ suppliers, prods, act, canAddSupplier }: { suppliers: Supplier[
   });
   const set = (i: number, patch: Partial<(typeof lines)[number]>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>New purchase order</h2>
       <p className="sub">Nothing enters stock from an order. Stock is added only when goods are received below.</p>
       <div className="row">
@@ -120,7 +120,7 @@ function Receive({ pos, act }: { pos: Po[]; act: Act }) {
   const upd = (id: string, patch: Partial<ReturnType<typeof row>>) => setRows({ ...rows, [id]: { ...row(id), ...patch } });
   const d = detail.data;
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>Receive goods</h2>
       <p className="sub">Only the accepted quantity enters stock. Rejected goods are recorded but never counted.</p>
       <div className="row">
@@ -182,7 +182,7 @@ function Invoice({ suppliers, grns, act }: { suppliers: Supplier[]; grns: Grn[];
   const mine = grns.filter((g) => g.supplierId === f.supplierId);
   const total = parseRupees(f.total);
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>Supplier invoice</h2>
       <p className="sub">Tie the invoice to a delivery to see any difference from what you accepted. The same invoice number cannot be entered twice.</p>
       <div className="row">
@@ -212,7 +212,7 @@ function SupplierPay({ act }: { act: Act }) {
   const amt = parseRupees(f.amount);
   const row = owed.data?.rows.find((r) => r.supplierId === f.supplierId);
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>Supplier payments</h2>
       <p className="sub">Pay by cash (it comes out of today's cash drawer) or GPay (enter the transaction reference). Every payment is recorded against the supplier and cannot be edited.</p>
       <Loading error={owed.error ?? paid.error} loading={owed.loading} />
@@ -223,7 +223,7 @@ function SupplierPay({ act }: { act: Act }) {
           <tfoot><tr><td>Total still to pay</td><td /><td /><td className="n">{rupees(owed.data.totalOutstandingPaise)}</td></tr></tfoot>
         </table></div>
       )}
-      <h2 style={{ marginTop: 12 }}>Record a payment</h2>
+      <h2>Record a payment</h2>
       <div className="row">
         <Field label="Supplier"><select value={f.supplierId} onChange={(e) => setF({ ...f, supplierId: e.target.value })}><option value="">Choose…</option>{owed.data?.rows.map((r) => <option key={r.supplierId} value={r.supplierId}>{r.supplier}</option>)}</select></Field>
         <Field label="Amount (₹)"><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
@@ -238,7 +238,7 @@ function SupplierPay({ act }: { act: Act }) {
         await Promise.all([owed.reload(), paid.reload()]);
       }, "Payment recorded")}>Record payment</button>
       {paid.data && paid.data.length > 0 && (
-        <div className="scroll" style={{ marginTop: 12 }}><table>
+        <div className="scroll"><table>
           <thead><tr><th>Payment</th><th>Date</th><th>Supplier</th><th className="n">Amount</th><th>Method</th><th>Reference</th><th>Paid by</th></tr></thead>
           <tbody>{paid.data.slice(0, 20).map((r) => <tr key={r.id}><td>{r.payNo}</td><td>{r.paidAt.slice(0, 10)}</td><td>{r.supplier}</td><td className="n">{rupees(r.amountPaise)}</td><td>{r.method === "gpay" ? "GPay" : "Cash"}</td><td>{r.reference ?? "—"}</td><td>{r.paidBy}</td></tr>)}</tbody>
         </table></div>

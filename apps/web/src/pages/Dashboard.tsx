@@ -63,7 +63,7 @@ export default function Dashboard() {
                   <div className="legend"><span>■ Cash {rupees(cash)}</span><span>■ UPI {rupees(upi)}</span><span>■ Card {rupees(card)}</span></div>
                 </>
               )}
-              <table style={{ marginTop: 12 }}>
+              <table>
                 <thead><tr><th>UPI vs settlement</th><th className="n">Status</th></tr></thead>
                 <tbody>
                   <tr><td>Matched {rupees(d.upi.matchedPaise)}</td><td className="n"><StatusChip tone="ok" icon="✓" text="Matched" /></td></tr>

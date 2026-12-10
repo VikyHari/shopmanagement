@@ -102,7 +102,7 @@ function Overview({ d, go }: { d: Data; go: (t: Tab) => void }) {
   const issues = d.flags.filter((f) => f.severity !== "ok").sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "bad" ? -1 : 1));
   return (
     <>
-      <section className="grid kpis" style={{ marginTop: 14 }}>
+      <section className="grid kpis">
         <KpiCard variant="hi" label="Net sales" value={rupees(t.netPaise)} note={change(t.netPaise, p.netPaise)} />
         <KpiCard label="Bills · average bill" value={`${t.bills} · ${rupees(t.avgBillPaise)}`} note={`${t.itemsPerBill} items per bill`} />
         <KpiCard label="Gross margin" value={rupees(t.marginPaise)} note={`${pct(t.marginPaise, t.netPaise)} of sales (sales − stock cost)`} />
@@ -169,7 +169,7 @@ function Sales({ d }: { d: Data }) {
 function Pos({ d }: { d: Data }) {
   return (
     <>
-      <section className="grid kpis" style={{ marginTop: 14 }}>
+      <section className="grid kpis">
         <KpiCard label="Items the counter can sell" value={d.pos.itemsOnCounter} />
         <KpiCard label="Out of stock now" value={d.pos.outOfStock.length} />
         <KpiCard label="Menu items it cannot sell" value={d.pos.notOffered.length} note="no price or recipe" />
@@ -196,7 +196,7 @@ function Inventory({ d }: { d: Data }) {
   const inv = d.inventory;
   return (
     <>
-      <section className="grid kpis" style={{ marginTop: 14 }}>
+      <section className="grid kpis">
         {inv.byStorage.map((s) => <KpiCard key={s.storage} label={STORE_NAME[s.storage]!} value={rupees(s.valuePaise)} note={`${s.itemsWithStock} of ${s.items} items in stock${s.expiredPaise ? ` · ${rupees(s.expiredPaise)} expired` : ""}`} />)}
       </section>
       <Card title="Stock by storage type">
@@ -224,7 +224,7 @@ function Purchasing({ d }: { d: Data }) {
   const p = d.purchasing;
   return (
     <>
-      <section className="grid kpis" style={{ marginTop: 14 }}>
+      <section className="grid kpis">
         <KpiCard label="Goods received (at cost)" value={rupees(p.receivedPaise)} />
         <KpiCard label="Still owed to suppliers" value={rupees(p.totalOutstandingPaise)} />
         <KpiCard label="Deliveries not invoiced" value={p.notInvoiced} note={`${p.invoiceDifferences} invoice difference(s)`} />
@@ -240,7 +240,7 @@ function Money({ d }: { d: Data }) {
   const m = d.money;
   return (
     <>
-      <section className="grid kpis" style={{ marginTop: 14 }}>
+      <section className="grid kpis">
         <KpiCard label="Expenses" value={rupees(m.expenses.totalPaise)} />
         <KpiCard label="Paid to suppliers" value={rupees(m.supplierPaymentsPaise)} />
         <KpiCard label="Cash differences" value={rupees(m.totalCashVariancePaise)} />

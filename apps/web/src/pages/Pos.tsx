@@ -310,7 +310,7 @@ export default function Pos() {
             </div>
           </details>
 
-          <h2 style={{ marginTop: 12 }}>Payment</h2>
+          <h2>Payment</h2>
           {pays.map((p, idx) => (
             <div className="row" key={idx}>
               <select aria-label={`Payment ${idx + 1} method`} value={p.method} onChange={(e) => setPays(pays.map((q, i) => (i === idx ? { ...q, method: e.target.value as Pay["method"] } : q)))}>
@@ -327,7 +327,7 @@ export default function Pos() {
           </div>
           <p className="sub">Paid {rupees(paid)} of {rupees(Math.max(payable, 0))}{paid !== payable && lines.length > 0 ? " — amounts must match exactly" : ""}</p>
           <button className="btn-p big" type="button" disabled={!ready || busy} onClick={() => void charge()}>{busy ? "Saving…" : `Charge ${rupees(Math.max(payable, 0))}`}</button>
-          {lines.length > 0 && <button type="button" onClick={reset} style={{ marginTop: 8 }}>Clear bill</button>}
+          {lines.length > 0 && <button type="button" onClick={reset}>Clear bill</button>}
         </aside>
       </div>}
       {posNow.data?.mine && (

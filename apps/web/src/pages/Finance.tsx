@@ -44,11 +44,11 @@ export default function Finance() {
       {can("capital.record") && <OwnerMoney act={act} />}
       {showReports && (
         <>
-          <div className="card" style={{ marginTop: 14 }}>
+          <div className="card">
             <h2>Business day</h2>
             <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           </div>
-          <div className="card" style={{ marginTop: 14 }}>
+          <div className="card">
             <h2>Daily cash close</h2>
             <Loading error={report.error} loading={report.loading} />
             {report.data && (report.data.shifts.length === 0 ? <p className="sub">No cash register for this day.</p> : (
@@ -70,11 +70,11 @@ export default function Finance() {
               </table>
             ))}
             {report.data && report.data.expenses.length > 0 && (
-              <table style={{ marginTop: 10 }}><thead><tr><th>Expense category</th><th>Paid via</th><th className="n">Total</th></tr></thead>
+              <table><thead><tr><th>Expense category</th><th>Paid via</th><th className="n">Total</th></tr></thead>
                 <tbody>{report.data.expenses.map((e) => <tr key={e.category + e.paidVia}><td>{e.category}</td><td>{e.paidVia}</td><td className="n">{rupees(e.totalPaise)}</td></tr>)}</tbody></table>
             )}
           </div>
-          <div className="card" style={{ marginTop: 14 }}>
+          <div className="card">
             <h2>UPI reconciliation</h2>
             <Loading error={recon.error} loading={recon.loading} />
             {recon.data && (
@@ -109,7 +109,7 @@ function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err
   const [dep, setDep] = useState({ kind: "bank_deposit", amount: "", reference: "", reason: "" });
   const isOpen = current && current.open !== false;
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>My till</h2>
       <Loading error={err as never} loading={false} />
       {current && !isOpen && <p className="sub">Today's cash register is not open. Start the day from the POS screen.</p>}
@@ -127,7 +127,7 @@ function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err
             </tbody>
           </table>
           <p className="sub">The expected total is shown only after you count the drawer and close.</p>
-          <h2 style={{ marginTop: 12 }}>Bank deposit or top-up</h2>
+          <h2>Bank deposit or top-up</h2>
           <div className="row">
             <select aria-label="Movement type" value={dep.kind} onChange={(e) => setDep({ ...dep, kind: e.target.value })}><option value="bank_deposit">Bank deposit (cash out)</option><option value="float_topup">Change top-up (cash in)</option></select>
             <input aria-label="Movement amount" placeholder="₹" inputMode="decimal" value={dep.amount} onChange={(e) => setDep({ ...dep, amount: e.target.value })} />
@@ -139,7 +139,7 @@ function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err
               void act(() => api("POST", "/cash-movements", { kind: dep.kind, amountPaise: amt, reference: dep.reference || undefined, reason: dep.reason }, newKey()), "Recorded", () => setDep({ ...dep, amount: "", reference: "", reason: "" }));
             }}>Record</button>
           </div>
-          <h2 style={{ marginTop: 12 }}>Close the day</h2>
+          <h2>Close the day</h2>
           <div className="row">
             <Field label="Cash counted in the drawer (₹)"><input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} /></Field>
             <Field label="Reason (if it does not match)"><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
@@ -163,7 +163,7 @@ function ExpenseCard({ act }: { act: Act }) {
   const [msg, setMsg] = useState<string | null>(null);
   const amt = parseRupees(f.amount);
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>Record an expense</h2>
       <div className="row">
         <Field label="Category"><input list="exp-cats" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /></Field>
@@ -192,7 +192,7 @@ function ImportCard({ date, act }: { date: string; act: Act }) {
   const [text, setText] = useState("");
   const [ref, setRef] = useState("");
   return (
-    <details style={{ marginTop: 12 }}>
+    <details>
       <summary>Import a settlement statement</summary>
       <Field label="Statement reference"><input value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
       <Field label="Lines: one per row as reference,amount in rupees">
@@ -232,7 +232,7 @@ function OwnerMoney({ act }: { act: Act }) {
   const needAll = f.kind === "profit_distribution";
   const status = (r?: MyReq) => (r ? <span className={`chip ${r.status === "approved" ? "ok" : r.status === "rejected" ? "bad" : "warn"}`}><span aria-hidden="true">{r.status === "approved" ? "✓" : r.status === "rejected" ? "✕" : "⏳"}</span> {r.status} ({r.approvals} of {r.requiredApprovals})</span> : null);
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>Owners' money</h2>
       <p className="sub">Capital, loans, withdrawals and profit distribution. Another owner must approve each entry first; profit distribution and the reserve need all three owners.</p>
       <Loading error={st.error} loading={st.loading} />
@@ -243,7 +243,7 @@ function OwnerMoney({ act }: { act: Act }) {
           <tfoot><tr><td>Reserve held</td><td className="n" colSpan={4}>{rupees(st.data.reserveBalancePaise)}</td></tr></tfoot>
         </table></div>
       )}
-      <h2 style={{ marginTop: 12 }}>Record owner money</h2>
+      <h2>Record owner money</h2>
       <div className="row">
         <Field label="Owner"><select value={f.partnerId} onChange={(e) => { setF({ ...f, partnerId: e.target.value }); setReqId(null); }}><option value="">Choose…</option>{st.data?.partners.map((p) => <option key={p.partnerId} value={p.partnerId}>{p.partner}{p.partnerId === me?.id ? " (me)" : ""}</option>)}</select></Field>
         <Field label="What happened"><select value={f.kind} onChange={(e) => { setF({ ...f, kind: e.target.value }); setReqId(null); }}>{Object.entries(KINDS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
@@ -264,7 +264,7 @@ function OwnerMoney({ act }: { act: Act }) {
           setReqId(null); setF({ ...f, amount: "", reference: "", note: "" }); await Promise.all([st.reload(), mine.reload()]);
         }, "Recorded")}>Record</button>
       </div>
-      <h2 style={{ marginTop: 12 }}>Reserve (all three owners)</h2>
+      <h2>Reserve (all three owners)</h2>
       <div className="row">
         <Field label="Move"><select value={rf.direction} onChange={(e) => { setRf({ ...rf, direction: e.target.value }); setRReq(null); }}><option value="to_reserve">Set aside into reserve</option><option value="from_reserve">Release from reserve</option></select></Field>
         <Field label="Amount (₹)"><input inputMode="decimal" value={rf.amount} onChange={(e) => { setRf({ ...rf, amount: e.target.value }); setRReq(null); }} /></Field>
@@ -283,7 +283,7 @@ function OwnerMoney({ act }: { act: Act }) {
         }, "Reserve updated")}>Record</button>
       </div>
       {st.data && st.data.entries.length > 0 && (
-        <div className="scroll" style={{ marginTop: 12 }}><table>
+        <div className="scroll"><table>
           <thead><tr><th>Entry</th><th>Date</th><th>Owner</th><th>Type</th><th className="n">Amount</th><th>Paid by</th><th>Reference</th><th>Recorded by</th></tr></thead>
           <tbody>{st.data.entries.slice(0, 20).map((e) => <tr key={e.entryNo}><td>{e.entryNo}</td><td>{e.recordedAt.slice(0, 10)}</td><td>{e.partner}</td><td>{KINDS[e.kind] ?? e.kind}</td><td className="n">{rupees(e.amountPaise)}</td><td>{e.method}</td><td>{e.reference ?? "—"}</td><td>{e.recordedBy}</td></tr>)}</tbody>
         </table></div>

@@ -329,3 +329,52 @@ details{margin-top:12px}
 .orow .sub{line-height:1.5}
 .row[role="group"]>button{flex:0 1 auto;min-width:76px}
 @media(max-width:480px){.row[role="group"]>button{flex:1 1 76px}.cust .row[role="group"]>button{flex:0 1 auto}}
+
+/* =====================================================================================================
+   SPACING SCALE (one rhythm everywhere): 4 inside a metric, 12 between things inside a card,
+   16 between cards/sections/grid items, 24 under the page header. Nothing else.
+   ===================================================================================================== */
+:root{--s1:4px;--s2:12px;--s3:16px;--s4:24px}
+header.top{margin-bottom:var(--s4)}
+main>*+*,.sec,.cols3>.card,.grid{margin-top:0}
+main>*+*{margin-top:var(--s3)}
+main>header.top+*{margin-top:0}
+.sec{margin-top:var(--s3)}
+.grid{gap:var(--s3)}
+.card{padding:var(--s3) 20px 20px}
+.card>*{margin-top:0;margin-bottom:0}
+.card>*+*,.card>p.sub,.card>h2+.sub,.card>details,.card>.row,.card>.scroll,.card>table,.card>label.field{margin-top:var(--s2)}
+.card>h2{margin-bottom:0}
+.card>h2+*{margin-top:var(--s2)}
+.card>svg{display:block}
+.card>.chip{display:flex;width:fit-content}
+.card>.legend,.card>.bar{margin-top:var(--s2)}
+.kpi>*+*{margin-top:var(--s1)}
+.kpi .v,.kpi .delta,.kpi h2{margin-bottom:0}
+.kpi .delta{margin-top:var(--s1)}
+.kpi>.chip{margin-top:var(--s2)}
+.appr{padding:var(--s2) 0}
+.blk{padding:var(--s2) 0}
+.row{gap:var(--s2);margin:0}
+.row,.row>*{margin-top:0}
+.cust>*+*{margin-top:var(--s3)}
+.orow>*+*{margin-top:0}
+.orow{gap:var(--s2)}
+.olist{gap:var(--s2)}
+.olist+.row{margin-top:var(--s3);padding-top:var(--s3)}
+details{margin-top:var(--s2)}
+details>summary{margin:0}
+details[open]>summary{margin-bottom:var(--s2)}
+form>*+*{margin-top:var(--s2)}
+.tools{gap:var(--s2)}
+.tiles{gap:var(--s2)}
+@media(max-width:860px){
+  main>*+*{margin-top:var(--s3)} .card{padding:var(--s3)}
+  header.top{margin-bottom:var(--s3)}
+}
+main>.grid,main>section.grid{margin-top:var(--s3)}
+main>header.top+.grid,main>header.top+section{margin-top:0}
+.card>*+h2{margin-top:var(--s4)}
+.kpi{gap:0}
+.card.kpi>*+*{margin-top:var(--s1)}
+.card.kpi>h2{margin-bottom:var(--s1)}

@@ -15,8 +15,8 @@ export default function ComingSoon({ path }: { path: string }) {
       <div className="card">
         <h2>Status</h2>
         <p><span className="chip warn"><span aria-hidden="true">⏳</span> Not built yet</span> &nbsp;Planned in {s.phase}.</p>
-        <p style={{ marginTop: 12 }}>{s.description}</p>
-        <p className="sub" style={{ marginTop: 12 }}>{s.backend}</p>
+        <p>{s.description}</p>
+        <p className="sub">{s.backend}</p>
       </div>
     </>
   );

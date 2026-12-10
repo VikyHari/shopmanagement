@@ -81,7 +81,7 @@ export default function Inventory() {
       {can("outward.request") && <OutwardCard prods={list} act={act} />}
       {can("stock.count") && <CountCard prods={list} act={act} setFlash={setFlash} />}
       {can("stock.view") && (
-        <div className="card" style={{ marginTop: 14 }}>
+        <div className="card">
           <h2>Count differences</h2>
           <Loading error={vars.error} loading={vars.loading} />
           {vars.data && vars.data.length === 0 && <p className="sub">No differences recorded.</p>}
@@ -133,7 +133,7 @@ function OutwardCard({ prods, act }: { prods: Prod[]; act: Act }) {
   const free = ["staff_meal", "complimentary", "sample"].includes(f.docType);
   const writeOff = ["wastage", "damage", "expiry"].includes(f.docType);
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>Stock going out without a sale</h2>
       <p className="sub">Free items, supplier returns and large write-offs wait for another person's approval. Nothing leaves stock until then.</p>
       <div className="row">
@@ -163,7 +163,7 @@ function CountCard({ prods, act, setFlash }: { prods: Prod[]; act: Act; setFlash
   const p = prods.find((x) => x.id === productId);
   const counted = p ? (qty === "0" ? 0 : toMilli(qty, p.base_uom)) : null;
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>Physical count</h2>
       <p className="sub">Count what is on the shelf. The system quantity is shown only after you submit.</p>
       {!session ? (

@@ -164,7 +164,7 @@ function PersonTrail({ from, to }: { from: string; to: string }) {
   const [uid, setUid] = useState("");
   const trail = useFetch<Trail[]>(uid ? `/reports/user-activity/${uid}?from=${from}&to=${to}` : null);
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>Everything one person recorded</h2>
       <Field label="Person">
         <select value={uid} onChange={(e) => setUid(e.target.value)}><option value="">Choose…</option>{people.data?.users.map((u) => <option key={u.userId} value={u.userId}>{u.fullName}</option>)}</select>
@@ -227,7 +227,7 @@ export default function Reports() {
         </div>
         {def?.params === "range" && from > to && <p className="chip bad" role="alert"><span aria-hidden="true">⚠</span> “From” must not be after “To”</p>}
       </div>
-      <div className="card" style={{ marginTop: 14 }}>
+      <div className="card">
         <h2>{def?.label}</h2>
         <p className="print-only sub">Period: {period} · Generated {meta().generatedAt} by {meta().generatedBy}</p>
         <Loading error={error} loading={loading} />
@@ -246,7 +246,7 @@ export default function Reports() {
         )}
       </div>
       {def?.id === "user-activity" && from <= to && <PersonTrail from={from} to={to} />}
-      <p className="sub" style={{ marginTop: 12 }}>Fifteen reports are available here. The remaining mandatory reports (PDF as a separate file and offline POS) are not built yet.</p>
+      <p className="sub">Fifteen reports are available here. The remaining mandatory reports (PDF as a separate file and offline POS) are not built yet.</p>
     </>
   );
 }

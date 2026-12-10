@@ -50,7 +50,7 @@ export default function Approvals() {
         ))}
       </div>
       {can("approval.request") && (
-        <div className="card" style={{ marginTop: 14 }}>
+        <div className="card">
           <h2>My requests</h2>
           <Loading error={mine.error} loading={mine.loading} />
           {mine.data && mine.data.length === 0 && <p className="sub">You have not raised any requests.</p>}

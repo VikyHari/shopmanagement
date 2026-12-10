@@ -44,7 +44,7 @@ export default function Menu() {
       {can("billing.config") && bill.data && <GstCard cfg={bill.data.current} history={bill.data.history} act={act} />}
 
       {ready.length > 0 && (
-        <div className="card" style={{ marginTop: 14 }}>
+        <div className="card">
           <h2>Approved price changes ready to apply</h2>
           {ready.map(({ a, p }) => (
             <div className="row" key={a.id}>
@@ -55,7 +55,7 @@ export default function Menu() {
         </div>
       )}
 
-      <div className="card" style={{ marginTop: 14 }}>
+      <div className="card">
         <h2>Items</h2>
         <div className="row">
           <input type="search" aria-label="Search items" placeholder="Search items" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -92,7 +92,7 @@ function GstCard({ cfg, history, act }: { cfg: Gst; history: (Gst & { id: string
   const pct = Number(rate);
   const bad = (mode !== "none" && !(pct > 0 && pct <= 100)) || !reason.trim();
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>GST on the bill</h2>
       <p className="sub">Now: <b>{gstText(cfg)}</b>{cfg.setBy ? ` (set by ${cfg.setBy})` : ""}. Bills keep the GST that applied when they were made.</p>
       <div className="row">
@@ -158,7 +158,7 @@ function ItemForm({ item, all, mine, act, close }: { item: Prod | null; all: Pro
   }
 
   return (
-    <div className="card" style={{ marginTop: 14 }}>
+    <div className="card">
       <h2>{isNew ? "Add item" : `Edit ${item.name}`}</h2>
       <div className="row">
         <Field label="Item name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
@@ -206,7 +206,7 @@ function Recipe({ item, all, act }: { item: Prod; all: Prod[]; act: (fn: () => P
   const [rows, setRows] = useState<{ id: string; qty: string }[]>([{ id: "", qty: "" }]);
   const ok = whole(yieldQty) !== null && rows.every((r) => r.id && Number(r.qty) > 0) && rows.length > 0;
   return (
-    <div style={{ marginTop: 12 }}>
+    <div>
       <h2>Recipe {item.has_recipe ? "(saving creates a new version)" : "(none yet: this item cannot be sold until it has one)"}</h2>
       <div className="row"><Field label={`One batch makes (${item.base_uom === "pcs" ? "pieces" : item.base_uom})`}><input inputMode="numeric" value={yieldQty} onChange={(e) => setYield(e.target.value)} /></Field></div>
       {rows.map((r, i) => {
