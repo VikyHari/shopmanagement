@@ -668,7 +668,7 @@ describe("reviews and exports", () => {
 });
 
 describe("customer table ordering", () => {
-  const MENU = { table: "T5", stopped: false, gstMode: "none", gstRateBp: 0, limits: { qtyPerLine: 20, noteChars: 200 }, items: [
+  const MENU = { table: "T5", tables: null, stopped: false, gstMode: "none", gstRateBp: 0, limits: { qtyPerLine: 20, noteChars: 200 }, items: [
     { id: "cola", name: "Cola", category: "drinks", line: "packaged", pricePaise: 4000, unitLabel: null, orderable: true, maxQty: 3, reason: null },
     { id: "nug", name: "Nuggets", category: "snacks", line: "prepared", pricePaise: 5000, unitLabel: "4 pcs", orderable: false, maxQty: 0, reason: "Sold out" }] };
   const ORDER = { orderNo: "T5-ABCD", table: "T5", status: "placed", reason: null, payablePaise: 8000, lines: [{ name: "Cola", qty: 2, totalPaise: 8000 }], payment: "pay at the counter or your table" };
@@ -697,6 +697,21 @@ describe("customer table ordering", () => {
     expect(sent[0]!.body).toMatchObject({ phone: "98765 43210", lines: [{ productId: "cola", qty: 2 }], clientKey: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(screen.getByText(/pay at the counter/i)).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("cipl.table-order.tok")!)).toMatchObject({ orderNo: "T5-ABCD" });
+  });
+  it("with the shop QR the customer must choose a table first, and the table is sent with the order", async () => {
+    const user = userEvent.setup();
+    mockApi(null, { "GET /public/table/shop": { ...MENU, table: null, tables: ["T5", "T6"] }, "POST /public/table/shop/orders": { ...ORDER, table: "T6" } });
+    renderAt("/t/shop");
+    expect(await screen.findByRole("heading", { name: "Order from your table" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add one Cola" }));
+    await user.type(screen.getByLabelText("Mobile number"), "9876543210");
+    const place = screen.getByRole("button", { name: "Place order" });
+    expect(place).toBeDisabled();
+    expect(screen.getByText(/Choose your table above/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "T6" }));
+    expect(screen.getByRole("button", { name: "T6" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(place);
+    await waitFor(() => expect(calls.find((c) => c.path === "/public/table/shop/orders")?.body).toMatchObject({ table: "T6", phone: "9876543210" }));
   });
   it("cannot add more than is left, and a dead QR says so", async () => {
     const user = userEvent.setup();

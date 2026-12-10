@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { logTemperature } from "../src/compliance.js";
-import { addTable, billOrder, cancelOrder, listOrders, makeLimiter, phoneOf, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "../src/tableorders.js";
+import { rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, listOrders, makeLimiter, phoneOf, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "../src/tableorders.js";
 import { code, stocked } from "./fixtures.js";
 
 async function cafe() {
@@ -126,6 +126,40 @@ describe("table QR ordering: staff side", () => {
     expect(publicMenu(s.env.ctx, s.t.token)).toMatchObject({ stopped: true });
     expect(publicMenu(s.env.ctx, s.t.token).items.find((i) => i.id === s.cola)).toMatchObject({ orderable: false, reason: "Not available right now" });
     expect(await code(() => s.order())).toBe("not_available");
+  });
+});
+
+describe("one QR for the whole shop", () => {
+  it("the shop QR lists the active tables, the customer chooses theirs, and the order is for that table", async () => {
+    const s = await cafe();
+    addTable(s.env.ctx, s.owner, "T6");
+    const off = addTable(s.env.ctx, s.owner, "T7");
+    setTableActive(s.env.ctx, s.owner, off.id, false);
+    const { token } = shopQr(s.env.ctx, s.owner);
+    expect(token).toMatch(/^[0-9a-f]{32}$/);
+    const m = publicMenu(s.env.ctx, token);
+    expect(m.table).toBeNull();
+    expect(m.tables).toEqual(["T5", "T6"]); // a switched-off table is not offered
+    expect(await code(() => placeOrder(s.env.ctx, token, { phone: "9876543210", lines: [{ productId: s.cola, qty: 1 }], clientKey: "shop-key-0001" }))).toBe("bad_table");
+    expect(await code(() => placeOrder(s.env.ctx, token, { table: "T7", phone: "9876543210", lines: [{ productId: s.cola, qty: 1 }], clientKey: "shop-key-0002" }))).toBe("bad_table");
+    const o = placeOrder(s.env.ctx, token, { table: "t6", phone: "9876543210", lines: [{ productId: s.cola, qty: 1 }], clientKey: "shop-key-0003" });
+    expect(o.table).toBe("T6");
+    expect(o.orderNo).toMatch(/^T6-/);
+    expect(listOrders(s.env.ctx, s.cash)[0]).toMatchObject({ table: "T6" });
+    expect(publicMenu(s.env.ctx, token, "T6").table).toBe("T6");
+  });
+  it("owners can switch the shop QR off or rotate it; the old printed one stops working; staff cannot see it", async () => {
+    const s = await cafe();
+    const { token } = shopQr(s.env.ctx, s.owner);
+    expect(await code(() => shopQr(s.env.ctx, s.cash))).toBe("forbidden");
+    setShopQrActive(s.env.ctx, s.owner, false);
+    expect(await code(() => publicMenu(s.env.ctx, token))).toBe("table_not_found");
+    setShopQrActive(s.env.ctx, s.owner, true);
+    const fresh = rotateShopQr(s.env.ctx, s.owner).token;
+    expect(fresh).not.toBe(token);
+    expect(await code(() => publicMenu(s.env.ctx, token))).toBe("table_not_found");
+    expect(publicMenu(s.env.ctx, fresh).tables).toEqual(["T5"]);
+    expect(s.env.db.prepare("SELECT COUNT(*) c FROM audit_log WHERE action LIKE 'shop_qr.%'").get()).toEqual({ c: 3 });
   });
 });
 

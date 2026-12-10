@@ -5,7 +5,7 @@ import { rupees } from "../format";
 import { useTheme } from "../useTheme";
 
 interface MenuItem { id: string; name: string; category: string; line: string; pricePaise: number; unitLabel: string | null; orderable: boolean; maxQty: number; reason: string | null }
-interface Menu { table: string; stopped: boolean; gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; items: MenuItem[]; limits: { qtyPerLine: number; noteChars: number } }
+interface Menu { table: string | null; tables: string[] | null; stopped: boolean; gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; items: MenuItem[]; limits: { qtyPerLine: number; noteChars: number } }
 interface Order { orderNo: string; table: string; status: string; reason: string | null; payablePaise: number; lines: { name: string; qty: number; totalPaise: number }[]; payment: string }
 
 const STEPS: [string, string][] = [["placed", "Order sent"], ["accepted", "Kitchen accepted"], ["ready", "Ready"], ["served", "Served"], ["billed", "Paid"]];
@@ -21,6 +21,7 @@ export default function TableOrder() {
   const [phone, setPhone] = useState(""), [name, setName] = useState(""), [note, setNote] = useState("");
   const [order, setOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string>(() => { try { return localStorage.getItem(`cipl.table.${token}`) ?? ""; } catch { return ""; } });
   const key = useRef(newKey()); // one key per attempt: a double tap or a retry cannot make a second order
 
   const loadMenu = useCallback(async () => {
@@ -49,12 +50,14 @@ export default function TableOrder() {
   const count = Object.values(cart).reduce((a, n) => a + n, 0);
   const total = useMemo(() => items.reduce((a, i) => a + (cart[i.id] ?? 0) * i.pricePaise, 0), [items, cart]);
   const change = (i: MenuItem, d: number) => setCart((c) => { const n = Math.max(0, Math.min((c[i.id] ?? 0) + d, i.maxQty)); const { [i.id]: _, ...rest } = c; return n ? { ...rest, [i.id]: n } : rest; });
+  const tableOk = menu?.tables ? menu.tables.includes(chosen) : true;
+  const pick = (t: string) => { setChosen(t); try { localStorage.setItem(`cipl.table.${token}`, t); } catch { /* optional */ } };
   const phoneOk = /^[6-9]\d{9}$/.test(phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, ""));
 
   async function send() {
     setBusy(true); setErr(null);
     try {
-      const o = await api<Order>("POST", `/public/table/${token}/orders`, { phone, name: name || undefined, note: note || undefined, clientKey: key.current, lines: Object.entries(cart).map(([productId, qty]) => ({ productId, qty })) });
+      const o = await api<Order>("POST", `/public/table/${token}/orders`, { table: menu?.tables ? chosen : undefined, phone, name: name || undefined, note: note || undefined, clientKey: key.current, lines: Object.entries(cart).map(([productId, qty]) => ({ productId, qty })) });
       try { localStorage.setItem(saved(token), JSON.stringify({ orderNo: o.orderNo, phone })); } catch { /* optional */ }
       setOrder(o); setCart({}); key.current = newKey();
     } catch (e) {
@@ -96,7 +99,14 @@ export default function TableOrder() {
   const cats = [...new Set(items.map((i) => i.category))];
   return (
     <main className="cust">
-      <header className="top"><div><h1>Table {menu.table}</h1><p className="sub">Choose what you would like. Pay at the counter or your table.</p></div></header>
+      <header className="top"><div><h1>{menu.table ? `Table ${menu.table}` : chosen && tableOk ? `Table ${chosen}` : "Order from your table"}</h1><p className="sub">Choose what you would like. Pay at the counter or your table.</p></div></header>
+      {menu.tables && (
+        <section className="card sec" aria-label="Your table">
+          <h2>Which table are you at?</h2>
+          {menu.tables.length === 0 ? <p>No tables are open for ordering. Please ask the staff.</p>
+            : <div className="row" role="group" aria-label="Choose your table">{menu.tables.map((t) => <button key={t} type="button" className={chosen === t ? "btn-p" : undefined} aria-pressed={chosen === t} onClick={() => pick(t)}>{t}</button>)}</div>}
+        </section>
+      )}
       {menu.stopped && <div className="card" role="alert"><span className="chip warn"><span aria-hidden="true">⚠</span> Some food is not available right now</span></div>}
       {cats.map((c) => (
         <section key={c} className="card sec" aria-label={c}>
@@ -121,9 +131,10 @@ export default function TableOrder() {
       {err && <div className="card" role="alert"><p>{err}</p></div>}
       <div className="cust-bar">
         <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? " + GST" : ""}</span>
-        <button type="button" className="btn-p" disabled={busy || count === 0 || !phoneOk} onClick={() => void send()}>{busy ? "Sending…" : "Place order"}</button>
+        <button type="button" className="btn-p" disabled={busy || count === 0 || !phoneOk || !tableOk} onClick={() => void send()}>{busy ? "Sending…" : "Place order"}</button>
       </div>
-      {count > 0 && !phoneOk && <p className="sub" style={{ textAlign: "center" }}>Enter a valid 10-digit mobile number to place the order.</p>}
+      {count > 0 && !tableOk && <p className="sub" style={{ textAlign: "center" }}>Choose your table above to place the order.</p>}
+      {count > 0 && tableOk && !phoneOk && <p className="sub" style={{ textAlign: "center" }}>Enter a valid 10-digit mobile number to place the order.</p>}
     </main>
   );
 }

@@ -69,3 +69,6 @@
 
 ## 2026-12-10 - Table QR ordering
 - Customer page /t/<token>, staff Table orders screen, table and QR management, order status events, billing as a POS sale (migration 0020). 196 API and 44 web tests.
+
+## 2026-12-10 - One shop QR
+- A single QR for all tables; the customer chooses their table on the page (migration 0021). 198 API and 45 web tests.

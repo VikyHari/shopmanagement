@@ -3,7 +3,7 @@
 A customer scans the QR on their table, picks items, enters a mobile number and sends the order. Staff accept it, serve it and bill it. **Payment is taken by staff at the counter or table** (the owners chose this; no payment happens on the page).
 
 ## Customer
-1. Scan the QR (opens `/t/<secret>`). No account or sign-in.
+1. Scan the shop QR (the same one on every table; opens `/t/<secret>`). No account or sign-in. Choose your table from the list.
 2. The page shows the table, the menu with prices, and whether each item can be ordered (sold out and "not available right now" are shown in words).
 3. Enter a 10-digit mobile number (name and note optional) and press **Place order**.
 4. The page shows progress: Order sent, Kitchen accepted, Ready, Served, Paid. The order is found again by the same phone if the page is reopened.
@@ -15,7 +15,8 @@ A customer scans the QR on their table, picks items, enters a mobile number and 
 - An order becomes only one bill (unique sale id per order).
 
 ## Owners
-- Add tables, print a QR per table, switch a table off, **rotate** a QR (the old printed one stops working at once). Each change is in the audit log.
+- Print **one** shop QR for all tables. Add the table names customers may choose, switch a table off, switch ordering off, or **rotate** the QR (the old printed one stops working at once). Each change is in the audit log.
+- Because one QR serves every table, a customer could choose a table they are not at. Staff confirm by the phone number and by looking at the table before serving.
 
 ## Safety and control
 - Food orders cannot be accepted while food sales are stopped for safety; the menu shows food as unavailable.

@@ -71,38 +71,44 @@ function Qr({ url, label }: { url: string; label: string }) {
   const print = () => {
     const w = window.open("", "_blank", "width=420,height=560");
     if (!w) return;
-    w.document.write(`<title>Table ${label}</title><body style="font-family:sans-serif;text-align:center"><h1>Table ${label}</h1><img src="${src}" width="300" height="300" alt="QR code"><p>Scan to order from your table</p><p style="font-size:12px;color:#555">Payment is made at the counter or your table</p></body>`);
+    w.document.write(`<title>${label}</title><body style="font-family:sans-serif;text-align:center"><h1>${label}</h1><img src="${src}" width="300" height="300" alt="QR code"><p>Scan with your phone camera, choose your table and order</p><p style="font-size:12px;color:#555">Payment is made at the counter or your table</p></body>`);
     w.document.close(); w.focus(); w.print();
   };
-  return <div>{src ? <img src={src} width={160} height={160} alt={`QR code for table ${label}`} /> : <p className="sub">Making QR…</p>}<div><button type="button" onClick={print} disabled={!src}>Print QR</button></div></div>;
+  return <div>{src ? <img src={src} width={160} height={160} alt={`QR code: ${label}`} /> : <p className="sub">Making QR…</p>}<div><button type="button" onClick={print} disabled={!src}>Print QR</button></div></div>;
 }
 
 function Tables() {
-  const { data, error, loading, reload } = useFetch<Table[]>("/tables");
+  const tables = useFetch<Table[]>("/tables");
+  const qr = useFetch<{ token: string; active: boolean }>("/shop-qr");
   const [label, setLabel] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
-  const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ kind: "ok", text: ok }); await reload(); } catch (e) { setMsg({ kind: "bad", text: errText(e) }); } };
-  const link = (t: Table) => `${window.location.origin}/t/${t.token}`;
+  const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); setMsg({ kind: "ok", text: ok }); await Promise.all([tables.reload(), qr.reload()]); } catch (e) { setMsg({ kind: "bad", text: errText(e) }); } };
+  const url = qr.data ? `${window.location.origin}/t/${qr.data.token}` : "";
   return (
-    <Card title="Tables and QR codes">
-      <p className="sub">Print one QR per table and stick it there. If a QR is photographed and misused, rotate it: the old printed QR stops working at once.</p>
-      <Loading error={error} loading={loading && !data} />
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-      <div className="row"><Field label="New table name or number"><input aria-label="New table name" value={label} maxLength={12} onChange={(e) => setLabel(e.target.value)} /></Field>
-        <button type="button" className="btn-p" disabled={!label.trim()} onClick={() => void run(async () => { await api("POST", "/tables", { label }); setLabel(""); }, "Table added")}>Add table</button></div>
-      <div className="grid cols3">
-        {data?.map((t) => (
-          <div key={t.id} className="card" aria-label={`Table ${t.label}`}>
-            <h2>Table {t.label} {!t.active && <StatusChip tone="bad" icon="⊘" text="Switched off" />}</h2>
-            <Qr url={link(t)} label={t.label} />
-            <p className="sub" style={{ wordBreak: "break-all" }}>{link(t)}</p>
-            <div className="row">
-              <button type="button" onClick={() => void run(() => api("POST", `/tables/${t.id}/active`, { active: !t.active }), t.active ? "Switched off" : "Switched on")}>{t.active ? "Switch off" : "Switch on"}</button>
-              <button type="button" onClick={() => void run(() => api("POST", `/tables/${t.id}/rotate`), "New QR made. Reprint it.")}>Rotate QR</button>
-            </div>
+    <>
+      <Card title="The shop QR code (one for every table)">
+        <p className="sub">Print this one QR and put it on every table, or at the door. The customer scans it and chooses their table on their phone. If it is photographed and misused, rotate it: the old printed QR stops working at once.</p>
+        <Loading error={qr.error} loading={qr.loading && !qr.data} />
+        {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+        {qr.data && <>
+          {!qr.data.active && <p><StatusChip tone="bad" icon="⊘" text="Switched off: customers cannot order" /></p>}
+          <Qr url={url} label="Order from your table" />
+          <p className="sub" style={{ wordBreak: "break-all" }}>{url}</p>
+          <div className="row">
+            <button type="button" onClick={() => void run(() => api("POST", "/shop-qr/active", { active: !qr.data!.active }), qr.data!.active ? "Ordering switched off" : "Ordering switched on")}>{qr.data.active ? "Switch ordering off" : "Switch ordering on"}</button>
+            <button type="button" onClick={() => void run(() => api("POST", "/shop-qr/rotate"), "New QR made. Reprint it.")}>Rotate QR</button>
           </div>
-        ))}
-      </div>
-    </Card>
+        </>}
+      </Card>
+      <Card title="Tables customers can choose from">
+        <Loading error={tables.error} loading={tables.loading && !tables.data} />
+        <div className="row"><Field label="New table name or number"><input aria-label="New table name" value={label} maxLength={12} onChange={(e) => setLabel(e.target.value)} /></Field>
+          <button type="button" className="btn-p" disabled={!label.trim()} onClick={() => void run(async () => { await api("POST", "/tables", { label }); setLabel(""); }, "Table added")}>Add table</button></div>
+        <div className="row">{tables.data?.map((t) => (
+          <span key={t.id} className="card" aria-label={`Table ${t.label}`}><b>{t.label}</b> {!t.active && <StatusChip tone="bad" icon="⊘" text="Off" />}{" "}
+            <button type="button" onClick={() => void run(() => api("POST", `/tables/${t.id}/active`, { active: !t.active }), t.active ? "Table switched off" : "Table switched on")}>{t.active ? "Switch off" : "Switch on"}</button></span>
+        ))}</div>
+      </Card>
+    </>
   );
 }

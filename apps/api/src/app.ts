@@ -25,7 +25,7 @@ import { listConflicts, resolveConflict, syncOfflineSale } from "./offline.js";
 import { existingByClientId } from "./sales.js";
 import { exportCsv } from "./exports.js";
 import { recordReview, reviewPack, reviewPlan } from "./reviews.js";
-import { LIMITS, addTable, billOrder, cancelOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
+import { LIMITS, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
 import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
 import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
@@ -435,16 +435,19 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   const limit = makeLimiter(ctx);
   const pubRead = (req: FastifyRequest) => limit(`r:${req.ip}`, LIMITS.readRequestsPerIpPerMin);
   const pubWrite = (req: FastifyRequest) => limit(`w:${req.ip}`, LIMITS.orderRequestsPerIpPerMin);
-  app.get("/public/table/:token", async (req) => { pubRead(req); return publicMenu(ctx, z.object({ token: z.string().max(64) }).parse(req.params).token); });
+  app.get("/public/table/:token", async (req) => { pubRead(req); return publicMenu(ctx, z.object({ token: z.string().max(64) }).parse(req.params).token, z.object({ table: z.string().max(12).optional() }).parse(req.query ?? {}).table); });
   app.post("/public/table/:token/orders", async (req, reply) => {
     pubWrite(req);
     const { token } = z.object({ token: z.string().max(64) }).parse(req.params);
-    const b = z.object({ phone: z.string().max(20), name: z.string().max(60).optional(), note: z.string().max(400).optional(), clientKey: z.string().max(64),
+    const b = z.object({ table: z.string().max(12).optional(), phone: z.string().max(20), name: z.string().max(60).optional(), note: z.string().max(400).optional(), clientKey: z.string().max(64),
       lines: z.array(z.object({ productId: z.string().max(64), qty: z.number().int() })).max(60) }).parse(req.body);
     return reply.status(201).send(placeOrder(ctx, token, b));
   });
   app.post("/public/orders/view", async (req) => { pubRead(req); const b = z.object({ orderNo: z.string().max(40), phone: z.string().max(20) }).parse(req.body); return viewOrder(ctx, b.orderNo, b.phone); });
   app.post("/public/orders/cancel", async (req) => { pubWrite(req); const b = z.object({ orderNo: z.string().max(40), phone: z.string().max(20) }).parse(req.body); return cancelOrder(ctx, b.orderNo, b.phone); });
+  app.get("/shop-qr", async (req) => shopQr(ctx, me(req)));
+  app.post("/shop-qr/rotate", async (req) => rotateShopQr(ctx, me(req)));
+  app.post("/shop-qr/active", async (req) => { setShopQrActive(ctx, me(req), z.object({ active: z.boolean() }).parse(req.body).active); return { ok: true }; });
   app.get("/tables", { preHandler: need("pos.sell") }, async () => listTables(ctx));
   app.post("/tables", async (req) => addTable(ctx, me(req), z.object({ label: z.string() }).parse(req.body).label));
   app.post("/tables/:id/rotate", async (req) => rotateTable(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id));

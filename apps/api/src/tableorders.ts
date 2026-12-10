@@ -64,18 +64,44 @@ export function setTableActive(ctx: Ctx, actor: AuthUser, id: string, active: bo
 }
 function need(a: AuthUser, p: string) { if (!a.permissions.has(p)) throw new AppError("forbidden", 403, "You do not have permission for this"); }
 
+// ---------------------------------------------------------------- the one shop QR (owners)
+export function shopQr(ctx: Ctx, actor: AuthUser) {
+  need(actor, "billing.config");
+  const r = one<{ token: string; active: number }>(ctx, "SELECT token, active FROM shop_qr WHERE id = 1")!;
+  return { token: r.token, active: r.active === 1 };
+}
+export function rotateShopQr(ctx: Ctx, actor: AuthUser) {
+  need(actor, "billing.config");
+  const token = newToken();
+  ctx.db.transaction(() => { ctx.db.prepare("UPDATE shop_qr SET token = ? WHERE id = 1").run(token); audit(ctx, { userId: actor.id, action: "shop_qr.rotate", entityType: "shop_qr", entityId: "1", newValue: { rotated: true } }); })();
+  return { token };
+}
+export function setShopQrActive(ctx: Ctx, actor: AuthUser, active: boolean) {
+  need(actor, "billing.config");
+  ctx.db.transaction(() => { ctx.db.prepare("UPDATE shop_qr SET active = ? WHERE id = 1").run(active ? 1 : 0); audit(ctx, { userId: actor.id, action: "shop_qr.active", entityType: "shop_qr", entityId: "1", newValue: { active } }); })();
+}
+
 // ---------------------------------------------------------------- customer side (no sign-in)
-function tableByToken(ctx: Ctx, token: string) {
+/** The QR can be the shop QR (customer picks a table) or an older per-table QR (table is fixed). Returns the table when it is known. */
+function resolve(ctx: Ctx, token: string, tableLabel?: string): { table: { id: string; label: string } | null; shop: boolean } {
+  const shop = one<{ active: number }>(ctx, "SELECT active FROM shop_qr WHERE token = ?", token ?? "");
+  if (shop) {
+    if (shop.active !== 1) throw new AppError("table_not_found", 404, "Table ordering is switched off right now. Please ask the staff.");
+    if (!tableLabel) return { table: null, shop: true };
+    const t = one<{ id: string; label: string }>(ctx, "SELECT id, label FROM dining_table WHERE active = 1 AND lower(label) = lower(?)", tableLabel.trim());
+    if (!t) throw new AppError("bad_table", 400, "Choose your table from the list.");
+    return { table: t, shop: true };
+  }
   const t = one<{ id: string; label: string; active: number }>(ctx, "SELECT id, label, active FROM dining_table WHERE token = ?", token ?? "");
   if (!t || t.active !== 1) throw new AppError("table_not_found", 404, "This QR code is not in use. Please ask the staff.");
-  return t;
+  return { table: { id: t.id, label: t.label }, shop: false };
 }
 function foodStopped(ctx: Ctx): boolean {
   try { assertFoodSaleAllowed(ctx, getTargets(ctx).find((x) => x.key === "gate_opening")!.value === 1); return false; } catch (e) { if (e instanceof AppError && e.code === "stop_sale") return true; throw e; }
 }
 /** Only what a customer needs: name, price, and whether it can be ordered right now. No stock numbers, costs or margins. */
-export function publicMenu(ctx: Ctx, token: string) {
-  const t = tableByToken(ctx, token);
+export function publicMenu(ctx: Ctx, token: string, tableLabel?: string) {
+  const r = resolve(ctx, token, tableLabel);
   const stopped = foodStopped(ctx);
   const perishable = new Set(rows<{ id: string }>(ctx, "SELECT id FROM product WHERE perishable = 1").map((p) => p.id));
   const gst = getBillingConfig(ctx);
@@ -84,10 +110,11 @@ export function publicMenu(ctx: Ctx, token: string) {
     const left = Math.floor(p.availableMilli / 1000);
     return { id: p.id, name: p.name, category: p.category, line: p.line, pricePaise: p.pricePaise, unitLabel: p.unitLabel ?? null, orderable: !foodBlocked && left > 0, maxQty: Math.min(left, LIMITS.qtyPerLine), reason: foodBlocked ? "Not available right now" : left <= 0 ? "Sold out" : null };
   });
-  return { table: t.label, stopped, gstMode: gst.gstMode, gstRateBp: gst.gstRateBp, items, limits: { qtyPerLine: LIMITS.qtyPerLine, noteChars: LIMITS.noteChars } };
+  const tables = r.shop ? rows<{ label: string }>(ctx, "SELECT label FROM dining_table WHERE active = 1 ORDER BY label").map((t) => t.label) : null;
+  return { table: r.table?.label ?? null, tables, stopped, gstMode: gst.gstMode, gstRateBp: gst.gstRateBp, items, limits: { qtyPerLine: LIMITS.qtyPerLine, noteChars: LIMITS.noteChars } };
 }
 
-export interface NewTableOrder { phone: string; name?: string; note?: string; lines: { productId: string; qty: number }[]; clientKey: string }
+export interface NewTableOrder { table?: string; phone: string; name?: string; note?: string; lines: { productId: string; qty: number }[]; clientKey: string }
 
 const CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L: easy to read out loud
 const code = () => Array.from(randomBytes(4), (b) => CODE[b % CODE.length]).join("");
@@ -95,14 +122,15 @@ const openStatuses = ["placed", "accepted", "ready", "served"];
 const statusOf = (ctx: Ctx, orderId: string) => one<{ status: string }>(ctx, "SELECT status FROM table_order_event WHERE order_id = ? ORDER BY rowid DESC LIMIT 1", orderId)!.status;
 
 export function placeOrder(ctx: Ctx, token: string, o: NewTableOrder) {
-  const t = tableByToken(ctx, token);
+  const t = resolve(ctx, token, o.table).table;
+  if (!t) throw new AppError("bad_table", 400, "Choose your table before ordering.");
   const phone = phoneOf(o.phone);
   if (!/^[A-Za-z0-9-]{8,64}$/.test(o.clientKey ?? "")) throw new AppError("bad_client_key", 400, "Order could not be identified. Reload the page and try again.");
   const again = one<{ id: string; order_no: string; phone: string }>(ctx, "SELECT id, order_no, phone FROM table_order WHERE client_key = ?", o.clientKey);
   if (again) { if (again.phone !== phone) throw new AppError("bad_client_key", 400, "Reload the page and try again."); return viewOrder(ctx, again.order_no, phone); }
   const note = (o.note ?? "").trim().slice(0, LIMITS.noteChars) || null, name = (o.name ?? "").trim().slice(0, 40) || null;
   if (o.lines.length === 0 || o.lines.length > LIMITS.linesPerOrder) throw new AppError("bad_order", 400, `Choose between 1 and ${LIMITS.linesPerOrder} items`);
-  const menu = new Map(publicMenu(ctx, token).items.map((i) => [i.id, i]));
+  const menu = new Map(publicMenu(ctx, token, o.table).items.map((i) => [i.id, i]));
   const seen = new Set<string>();
   const lines = o.lines.map((l) => {
     const m = menu.get(l.productId);

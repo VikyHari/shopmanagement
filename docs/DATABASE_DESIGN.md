@@ -70,3 +70,6 @@ pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_rea
 
 ## 0020 table orders
 - dining_table (token, active); table_order, table_order_line, table_order_event (append-only; status = newest event; one sale per order).
+
+## 0021 shop QR
+- shop_qr: one row (token, active). Customers choose the table on the page.
