@@ -141,6 +141,24 @@ describe("held stock", () => {
   });
 });
 
+describe("cancelled bill goods", () => {
+  it("each cancelled line needs a note, then is discarded; the result is shown", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: PARTNER }, {
+      "GET /void-dispositions/pending": [{ saleLineId: "l1", billNo: "BILL-000007", name: "Chicken Roll", productLine: "prepared", uom: "pcs", remainingMilli: 2000, voidedBy: "Cashier" }],
+      "POST /void-dispositions": { id: "d1", next: "Recorded. No stock change is needed." },
+    });
+    renderAt("/inventory");
+    const discard = await screen.findByRole("button", { name: "Discard" });
+    expect(discard).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Return to shelf" })).not.toBeInTheDocument(); // prepared food cannot go back
+    await user.type(screen.getByLabelText(/Note for Chicken Roll on BILL-000007/), "Cooked, thrown away");
+    await user.click(discard);
+    await waitFor(() => expect(calls.find((c) => c.path === "/void-dispositions")?.body).toEqual({ saleLineId: "l1", qtyMilli: 2000, disposition: "discard", note: "Cooked, thrown away" }));
+    expect(await screen.findByText(/No stock change is needed/)).toBeInTheDocument();
+  });
+});
+
 describe("analysis", () => {
   it("shows tabs, the three storage types and a clear checks result", async () => {
     const user = userEvent.setup();

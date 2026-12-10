@@ -15,9 +15,9 @@ Method: read the source, migrations and tests, not only the trackers. `PROJECT_S
 | **Food-safety records and a server-side stop-sale gate (new in this change)** | `compliance.ts`, `sales.ts` | `safetygate.test` (6 tests) |
 
 ## 2. Partially implemented
-- **Cancellation / refund:** `voidSale` cancels a whole bill with approval and an immutable `sale_void` record. No partial refund, and no separate inspection/disposition step before stock returns (stock is restored on void). 
+- **Cancellation / refund:** `voidSale` cancels a whole bill with approval and an immutable `sale_void` record. CORRECTION: a void does not restore stock (earlier text here said it did). Phase 3 added a disposition record per cancelled line (discard, or inspected return-to-shelf via a counted adjustment). Still missing: partial refunds and money-out records (cash refund in the drawer), which need reporting changes.
 - **Receiving checks (phase 2 done 2026-12-10):** arrival temperature and condition pass/fail with automatic hold are built; whether the temperature is mandatory is an owner decision (Q-29).
-- **Recipe consumption:** deducts from the recipe version at sale time. No production batches with expected vs actual yield for prepared items; `yield_qty` and expected wastage exist on the recipe only.
+- **Recipe consumption:** deducts from the recipe version at sale time. No production batches (deferred: needs owner recipes and a prepared-stock model) with expected vs actual yield for prepared items; `yield_qty` and expected wastage exist on the recipe only.
 - **Alerts:** stock alerts and Analysis data checks exist, plus the new safety issues. Not yet a single alert list with source links for voids, discounts, cash variances, complimentary issues.
 - **Packaged goods:** FEFO and expiry are enforced; MRP is stored but selling above MRP is not blocked.
 - **Reports:** screens exist; CSV/PDF export is not built. Day 30/45/60/75/100 reviews are not built.
@@ -38,7 +38,7 @@ Q-02 owner/partner rules, Q-04 recipes, Q-05 supplier rates, Q-12 limits, Q-24 G
 ## 5. Potential defects and conflicting documentation
 - `PROJECT_STATUS.md`, `TASK_TRACKER.md`, `REQUIREMENTS_TRACEABILITY.md` are stale (2026-12-08). Updated in this change for the safety work only.
 - The default safe ranges (chiller 5 C, freezer -18 C, hot hold 60 C) and the default critical flags are starting values to be reviewed by the owners or the local food safety authority, not legal advice.
-- `voidSale` restores stock without an inspection step: a risk for food that was already served or held unsafely.
+- `voidSale` does not touch stock; the risk was goods never being accounted for. Now tracked per line (phase 3).
 - Places: the owners can now name their chillers and freezers (phase 2); until they do, free text is accepted.
 - Anyone with sell/count/close permission can record readings; there is no per-role restriction by `responsible_role` yet (the role is shown, not enforced).
 

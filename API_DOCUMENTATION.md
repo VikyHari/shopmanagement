@@ -117,3 +117,5 @@ GET /sales?day=YYYY-MM-DD (pos.sell) lists the day's bills. POST /sales/:id/prin
 - GET /safety/status, /safety/today, /safety/checklist-defs (any signed-in user); POST /safety/checklist-defs (billing.config, reason required, new version); POST /safety/checklist accepts result pass|fail, correctsId; POST /sales returns 423 stop_sale while a critical safety issue is open.
 
 - POST /grns lines accept receiptTempC, conditionOk (+qcNote). GET /quarantine; POST /quarantine, /quarantine/release (stock.adjust.approve, different person), /recall. GET/POST /safety/places (billing.config).
+
+- GET /void-dispositions/pending; POST /void-dispositions { saleLineId, qtyMilli, disposition: discard|return_to_shelf, note }.

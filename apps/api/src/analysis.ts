@@ -1,3 +1,4 @@
+import { pendingDispositions } from "./voiddisposition.js";
 import { backupStatus } from "./autobackup.js";
 import { verifyChain } from "./audit.js";
 import { AppError, type Ctx, businessDay, businessDayRange } from "./core.js";
@@ -177,6 +178,7 @@ export function analysis(ctx: Ctx, from: string, to: string) {
     flag("unbalanced_sales", "Every bill's payments add up", unbalanced, true, `${unbalanced} bill(s) whose payments do not match the total`),
     flag("stock_reconciles", "Stock ledger matches batch balances", ledgerMismatch, true, `${ledgerMismatch} item(s) where the ledger and the batches disagree`),
     flag("old_open_day", "Earlier day left open", openShift, true, "An earlier day's cash register is still open; it must be counted and closed"),
+    flag("void_goods", "Goods of cancelled bills accounted for", pendingDispositions(ctx).length, false, `${pendingDispositions(ctx).length} cancelled bill line(s) with no recorded outcome (discard or return to shelf)`),
     flag("unverified_days", "Closed days not yet verified by a second owner", unverified, false, `${unverified} day(s) closed but not verified`),
     flag("cash_variance", "Cash differences at close", cashVar.length, true, `${cashVar.length} day(s) with a cash difference, ${cashVar.reduce((a, d) => a + (d.variancePaise ?? 0), 0)} paise in total`),
     flag("count_variances", "Stock count differences not yet settled", variancesOpen.length, false, `${variancesOpen.length} difference(s) still open`),

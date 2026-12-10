@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { UNITS, type BaseUom, api, fmtQty, newKey, useFetch } from "../api";
 import { useAuth } from "../auth";
+import { VoidGoods } from "../components/VoidGoods";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 
 interface StockRow { product_id: string; sku: string; name: string; product_line: string; base_uom: string; balance_milli: number; min_stock_milli: number; storage_type: "dry" | "chiller" | "freezer" | null }
@@ -94,6 +95,7 @@ export default function Inventory() {
           )}
         </div>
       )}
+      {can("pos.sell", "stock.count", "sale.cancel.approve") && <VoidGoods />}
     </>
   );
 }

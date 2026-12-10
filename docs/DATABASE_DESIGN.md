@@ -58,3 +58,6 @@ pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_rea
 
 ## 0016 quarantine and places
 - grn_line + receipt_temp_c10, condition_ok; batch_hold (append-only); storage_place (append-only).
+
+## 0017 void_disposition
+- void_disposition (append-only; only for lines of cancelled bills).

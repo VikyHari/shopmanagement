@@ -20,6 +20,7 @@ import { dashboard, listApprovals, posCatalog } from "./views.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, listBills, recordBillPrint, voidSale } from "./sales.js";
 import { costWatch, expenseClasses, getTargets, pricingAdvice, scorecard, setExpenseClass, setTarget, stockPlanning } from "./advisor.js";
+import { pendingDispositions, recordDisposition } from "./voiddisposition.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
 import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
 import { CHECKLISTS, PLAYBOOK, PLAYBOOK_NOTE } from "./playbook.js";
@@ -388,6 +389,11 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const { id } = z.object({ id: z.string() }).parse(req.params);
     const b = z.object({ approvalId: z.string(), reason: z.string() }).parse(req.body);
     return voidSale(ctx, me(req), id, b.approvalId, b.reason);
+  });
+  app.get("/void-dispositions/pending", async (req) => { me(req); return pendingDispositions(ctx); });
+  app.post("/void-dispositions", async (req, reply) => {
+    const b = z.object({ saleLineId: z.string(), qtyMilli: z.number().int(), disposition: z.string(), note: z.string() }).parse(req.body);
+    return reply.status(201).send(recordDisposition(ctx, me(req), b));
   });
   app.get("/reports/daily-sales", { preHandler: need("reports.business") }, async (req) => {
     return dailySales(ctx, z.object({ date: z.string() }).parse(req.query).date);

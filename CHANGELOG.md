@@ -54,3 +54,6 @@
 
 ## 2026-12-10 - Receiving checks and quarantine
 - Arrival temperature and condition check on goods receipt, automatic hold, quarantine/release/recall, named storage places (migration 0016). 166 API and 29 web tests.
+
+## 2026-12-10 - Cancelled-bill goods
+- Disposition record for cancelled lines, Analysis flag, Inventory card (migration 0017). 171 API and 30 web tests.
