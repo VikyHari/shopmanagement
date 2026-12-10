@@ -96,7 +96,7 @@ th{white-space:nowrap}
 td{vertical-align:top}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .toolbar{display:flex;flex-direction:column;gap:12px}
-.presets,.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.presets,.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .presets button,.tabs button{flex:0 0 auto;white-space:nowrap}
 .dates{display:grid;grid-template-columns:repeat(2,minmax(0,200px));gap:12px}
 .tabs{border-top:1px solid var(--border);padding-top:12px}
@@ -159,3 +159,7 @@ details.card>summary b{font-size:16px;color:var(--text)}
 .field input{min-height:44px;font-size:16px}
 .cust button{min-height:44px;min-width:44px}
 .cust-item .row{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:8px}
+
+/* scroll bars are hidden everywhere, permanently; scrolling by wheel, touch, keys and drag still works */
+html,body,*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
