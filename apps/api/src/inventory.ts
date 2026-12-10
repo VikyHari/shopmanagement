@@ -1,3 +1,4 @@
+import { HELD_BATCHES } from "./quarantine.js";
 import { AppError, type Ctx, newId } from "./core.js";
 
 export type MovementType =
@@ -49,7 +50,7 @@ export interface PlannedSlice { batchId: string; qtyMilli: number; costPaise: nu
 
 /**
  * Work out which batches an issue would draw from (FEFO: earliest expiry first, no expiry last, then oldest received)
- * without changing anything. Expired batches are skipped unless `allowExpired` (write-offs of spoiled stock).
+ * without changing anything. Expired and quarantined batches are skipped unless `allowExpired` (write-offs and supplier returns of spoiled or recalled stock).
  */
 export function planIssue(ctx: Ctx, productId: string, qtyMilli: number, allowExpired = false): PlannedSlice[] {
   if (!Number.isInteger(qtyMilli) || qtyMilli <= 0) throw new AppError("bad_qty", 400, "Quantity must be a positive integer (milli-units)");
@@ -58,9 +59,10 @@ export function planIssue(ctx: Ctx, productId: string, qtyMilli: number, allowEx
     .prepare(
       `SELECT batch_id, received_qty_milli, received_cost_paise, remaining_milli FROM v_batch_balance
        WHERE product_id = ? AND remaining_milli > 0 AND (? = 1 OR expiry_date IS NULL OR expiry_date >= ?)
+         AND (? = 1 OR batch_id NOT IN (${HELD_BATCHES}))
        ORDER BY (expiry_date IS NULL), expiry_date, seq`,
     )
-    .all(productId, allowExpired ? 1 : 0, today) as { batch_id: string; received_qty_milli: number; received_cost_paise: number; remaining_milli: number }[];
+    .all(productId, allowExpired ? 1 : 0, today, allowExpired ? 1 : 0) as { batch_id: string; received_qty_milli: number; received_cost_paise: number; remaining_milli: number }[];
   const available = batches.reduce((s, b) => s + b.remaining_milli, 0);
   if (available < qtyMilli) throw new AppError("insufficient_stock", 409, `Insufficient ${allowExpired ? "" : "unexpired "}stock: need ${qtyMilli}, have ${available}`);
   let need = qtyMilli;

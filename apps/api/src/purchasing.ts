@@ -1,3 +1,6 @@
+import { getTargets } from "./advisor.js";
+import { inSafeRange } from "./compliance.js";
+import { quarantineBatch } from "./quarantine.js";
 import { audit } from "./audit.js";
 import type { AuthUser } from "./auth.js";
 import { AppError, type Ctx, newId } from "./core.js";
@@ -109,6 +112,9 @@ export interface GoodsReceipt {
     mfgDate?: string;
     expiryDate?: string;
     qcNote?: string;
+    /** Temperature on arrival in degrees C, and whether packaging/condition passed. Out of range or failed puts the accepted stock on hold. */
+    receiptTempC?: number;
+    conditionOk?: boolean;
   }[];
 }
 
@@ -170,12 +176,27 @@ export function receiveGoods(ctx: Ctx, actor: AuthUser, g: GoodsReceipt): { grnI
           if (l.expiryDate && l.expiryDate < today) throw new AppError("expired_on_arrival", 409, "Expired goods cannot be accepted; reject them");
           if (l.mfgDate && l.expiryDate && l.mfgDate > l.expiryDate) throw new AppError("bad_date", 400, "Manufacturing date is after expiry");
         }
+        // receiving checks: the arrival temperature and condition decide whether the accepted stock may be used at once
+        const stype = (ctx.db.prepare("SELECT storage_type s FROM product WHERE id = ?").get(prog.productId) as { s: string | null }).s;
+        let holdReason: string | null = null;
+        if (accepted > 0) {
+          const cold = stype === "chiller" || stype === "freezer";
+          if (cold && l.receiptTempC === undefined && getTargets(ctx).find((t) => t.key === "grn_temp_required")!.value === 1) throw new AppError("receipt_temp_required", 400, "Record the arrival temperature for chilled and frozen goods");
+          if (l.receiptTempC !== undefined) {
+            if (!Number.isFinite(l.receiptTempC) || l.receiptTempC < -60 || l.receiptTempC > 150) throw new AppError("bad_reading", 400, "Enter the arrival temperature in degrees C");
+            if (cold && !inSafeRange(stype as "chiller" | "freezer", Math.round(l.receiptTempC * 10))) holdReason = `Arrived at ${l.receiptTempC} °C (${stype} goods)`;
+          }
+          if (l.conditionOk === false) {
+            if (!l.qcNote?.trim()) throw new AppError("qc_note_required", 400, "Describe the condition problem in the QC note");
+            holdReason = `${holdReason ? holdReason + "; " : ""}Failed condition check: ${l.qcNote.trim()}`;
+          }
+        }
         const lineId = newId();
         ctx.db.prepare(
-          `INSERT INTO grn_line (id, grn_id, po_line_id, product_id, qty_received_milli, qty_rejected_milli, accepted_cost_paise, batch_no, mfg_date, expiry_date, qc_note, packs_received, packs_rejected, units_per_pack_milli)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          `INSERT INTO grn_line (id, grn_id, po_line_id, product_id, qty_received_milli, qty_rejected_milli, accepted_cost_paise, batch_no, mfg_date, expiry_date, qc_note, receipt_temp_c10, condition_ok, packs_received, packs_rejected, units_per_pack_milli)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         ).run(lineId, grnId, l.poLineId, prog.productId, recvMilli, rej, l.acceptedCostPaise, l.batchNo ?? null, l.mfgDate ?? null, l.expiryDate ?? null, l.qcNote ?? null,
-          l.packs ?? null, l.packs !== undefined ? (l.packsRejected ?? 0) : null, l.unitsPerPackMilli ?? null);
+          l.receiptTempC === undefined ? null : Math.round(l.receiptTempC * 10), l.conditionOk === undefined ? null : l.conditionOk ? 1 : 0, l.packs ?? null, l.packs !== undefined ? (l.packsRejected ?? 0) : null, l.unitsPerPackMilli ?? null);
         let batchId: string | null = null;
         if (accepted > 0) {
           batchId = newId();
@@ -183,6 +204,7 @@ export function receiveGoods(ctx: Ctx, actor: AuthUser, g: GoodsReceipt): { grnI
             `INSERT INTO batch (id, product_id, grn_line_id, batch_no, mfg_date, expiry_date, received_qty_milli, received_cost_paise, received_at)
              VALUES (?,?,?,?,?,?,?,?,?)`,
           ).run(batchId, prog.productId, lineId, l.batchNo ?? null, l.mfgDate ?? null, l.expiryDate ?? null, accepted, l.acceptedCostPaise, ctx.now());
+          if (holdReason) quarantineBatch(ctx, actor, batchId, holdReason, "receiving");
           postLedger(ctx, { productId: prog.productId, batchId, qtyDeltaMilli: accepted, movementType: "grn_in", refType: "grn_line", refId: lineId, costDeltaPaise: l.acceptedCostPaise, userId: actor.id });
         }
         progress.set(l.poLineId, { ...prog, acceptedMilli: prog.acceptedMilli + accepted });

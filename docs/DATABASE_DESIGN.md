@@ -55,3 +55,6 @@ pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_rea
 
 ## 0015 safety gate
 - checklist_def (append-only, versioned); checklist_done + result, corrective_action, def_version, corrects_id; licence + required.
+
+## 0016 quarantine and places
+- grn_line + receipt_temp_c10, condition_ok; batch_hold (append-only); storage_place (append-only).

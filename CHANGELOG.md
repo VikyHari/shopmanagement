@@ -51,3 +51,6 @@
 
 ## 2026-12-10 - Safety gate
 - Server-side stop-sale gate, versioned checklist definitions, pass/fail with corrective action, linked corrections, required licences (migration 0015). New Safety check screen shown after sign-in when something is open; POS banner. docs/GAP_REPORT.md added. 159 API and 28 web tests.
+
+## 2026-12-10 - Receiving checks and quarantine
+- Arrival temperature and condition check on goods receipt, automatic hold, quarantine/release/recall, named storage places (migration 0016). 166 API and 29 web tests.

@@ -1,6 +1,7 @@
 import { audit } from "./audit.js";
 import type { AuthUser } from "./auth.js";
 import { AppError, type Ctx, businessDay, newId } from "./core.js";
+import { heldStock, resolvePlace } from "./quarantine.js";
 import { CHECKLISTS, SAFE_RANGES } from "./playbook.js";
 
 const rows = <T>(ctx: Ctx, sql: string, ...a: (string | number)[]) => ctx.db.prepare(sql).all(...a) as T[];
@@ -67,13 +68,14 @@ export function logTemperature(ctx: Ctx, actor: AuthUser, i: { kind: string; pla
   if (!(i.kind in SAFE_RANGES)) throw new AppError("bad_kind", 400, "Kind must be chiller, freezer or hot_hold");
   if (!i.place?.trim()) throw new AppError("place_required", 400, "Say which chiller, freezer or dish this reading is for");
   if (!Number.isFinite(i.readingC) || i.readingC < -60 || i.readingC > 150) throw new AppError("bad_reading", 400, "Enter the temperature in degrees C, between -60 and 150");
+  const place = resolvePlace(ctx, i.kind, i.place);
   const c10 = Math.round(i.readingC * 10);
   const ok = inSafeRange(i.kind as TempKind, c10);
   if (!ok && !i.actionTaken?.trim()) throw new AppError("action_required", 400, `${SAFE_RANGES[i.kind as TempKind].label}. Write what you did about it (moved stock, called repair, discarded food...). The issue stays open until a new reading is in range.`);
   const id = newId();
   ctx.db.prepare("INSERT INTO temp_log (id, kind, place, reading_c10, in_range, action_taken, business_day, logged_by, logged_at) VALUES (?,?,?,?,?,?,?,?,?)")
-    .run(id, i.kind, i.place.trim(), c10, ok ? 1 : 0, i.actionTaken?.trim() || null, businessDay(ctx.now()), actor.id, ctx.now());
-  audit(ctx, { userId: actor.id, action: ok ? "safety.temp" : "safety.temp.out_of_range", entityType: "temp_log", entityId: id, newValue: { kind: i.kind, place: i.place.trim(), readingC: c10 / 10, action: i.actionTaken ?? null } });
+    .run(id, i.kind, place, c10, ok ? 1 : 0, i.actionTaken?.trim() || null, businessDay(ctx.now()), actor.id, ctx.now());
+  audit(ctx, { userId: actor.id, action: ok ? "safety.temp" : "safety.temp.out_of_range", entityType: "temp_log", entityId: id, newValue: { kind: i.kind, place, readingC: c10 / 10, action: i.actionTaken ?? null } });
   return { id, inRange: ok, message: ok ? "Recorded." : `Recorded as OUT OF RANGE. ${SAFE_RANGES[i.kind as TempKind].label}. Food sales may be stopped until a new reading is in range.` };
 }
 
@@ -164,6 +166,8 @@ export function safetyStatus(ctx: Ctx, openingGate = false) {
       text: `${openingMissing.length} opening check(s) not passed today${salesToday > 0 ? ` (and ${salesToday} bill(s) were already taken)` : ""}`,
       nextAction: "Complete the opening checklist on the Today's safety check screen." });
   }
+  const held = heldStock(ctx);
+  if (held.length > 0) issues.push({ type: "check", severity: "warning", sourceId: held[0]!.batchId, text: `${held.length} batch(es) of stock are on hold (quarantine)`, nextAction: "Inspect each batch: release it, or dispose of it with a write-off or supplier return." });
   const noTemps = (one<{ n: number }>(ctx, "SELECT COUNT(*) n FROM temp_log WHERE business_day = ?", day)?.n) === 0;
   if (noTemps) issues.push({ type: "temperature", severity: "warning", sourceId: null, text: "No temperature reading recorded today", nextAction: "Record the chiller and freezer temperatures." });
   const critical = issues.filter((i) => i.severity === "critical");

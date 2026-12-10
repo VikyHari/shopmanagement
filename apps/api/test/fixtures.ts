@@ -14,11 +14,11 @@ export async function stocked() {
   const supplierId = createSupplier(env.ctx, p, { name: "Wholesale Dealer" });
   const chicken = createProduct(env.ctx, o, { sku: "CHK", name: "Chicken (raw)", categoryCode: "chicken", productLine: "input", baseUom: "g", purchaseUom: "kg", perishable: true });
   const cola = createProduct(env.ctx, o, { sku: "COLA", name: "Cola 250ml", categoryCode: "beverages", productLine: "packaged", baseUom: "pcs", mrpPaise: 4000, perishable: true });
-  const receive = (productId: string, qty: number, cost: number, expiryDate: string, ref: string, batchNo?: string) => {
+  const receive = (productId: string, qty: number, cost: number, expiryDate: string, ref: string, batchNo?: string, extra: { receiptTempC?: number; conditionOk?: boolean; qcNote?: string } = {}) => {
     const po = createPurchaseOrder(env.ctx, p, { supplierId, lines: [{ productId, qtyOrderedMilli: qty, expectedCostPaise: cost }] });
     approvePurchaseOrder(env.ctx, o, po.id);
     const line = (env.db.prepare("SELECT id FROM po_line WHERE po_id = ?").get(po.id) as { id: string }).id;
-    return receiveGoods(env.ctx, i, { poId: po.id, deliveryRef: ref, lines: [{ poLineId: line, qtyReceivedMilli: qty, acceptedCostPaise: cost, expiryDate, batchNo }] });
+    return receiveGoods(env.ctx, i, { poId: po.id, deliveryRef: ref, lines: [{ poLineId: line, qtyReceivedMilli: qty, acceptedCostPaise: cost, expiryDate, batchNo, ...extra }] });
   };
   receive(chicken, 10 * KG, 120000, "2026-12-14", "CH-1");
   receive(cola, 20 * PCS, 50000, "2026-12-20", "CO-1");

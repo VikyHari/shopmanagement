@@ -124,6 +124,23 @@ describe("business advisor", () => {
   });
 });
 
+describe("held stock", () => {
+  it("shows held batches and lets an authorised person release one only with an inspection note", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: [...PARTNER, "stock.adjust.approve", "stock.view"] }, {
+      "GET /quarantine": [{ batchId: "b1", name: "Milk", batchNo: "B2", expiryDate: "2027-01-06", remainingMilli: 10000, uom: "pcs", source: "receiving", reason: "Arrived at 11 °C (chiller goods)", by: "Receiver", at: "2026-12-10T05:00:00.000Z" }],
+      "POST /quarantine/release": { id: "h2" },
+    });
+    renderAt("/safety-check");
+    expect(await screen.findByText(/Arrived at 11/)).toBeInTheDocument();
+    const release = screen.getByRole("button", { name: "Release" });
+    expect(release).toBeDisabled();
+    await user.type(screen.getByLabelText("Inspection for Milk"), "Probe 3 C, sealed");
+    await user.click(release);
+    await waitFor(() => expect(calls.find((c) => c.path === "/quarantine/release")?.body).toEqual({ batchId: "b1", inspection: "Probe 3 C, sealed" }));
+  });
+});
+
 describe("analysis", () => {
   it("shows tabs, the three storage types and a clear checks result", async () => {
     const user = userEvent.setup();

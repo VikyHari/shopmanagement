@@ -20,6 +20,7 @@ import { dashboard, listApprovals, posCatalog } from "./views.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, listBills, recordBillPrint, voidSale } from "./sales.js";
 import { costWatch, expenseClasses, getTargets, pricingAdvice, scorecard, setExpenseClass, setTarget, stockPlanning } from "./advisor.js";
+import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
 import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
 import { CHECKLISTS, PLAYBOOK, PLAYBOOK_NOTE } from "./playbook.js";
 import { currentPosSession, endPosSession, posSessionReport, startPosSession } from "./possession.js";
@@ -226,7 +227,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
       lines: z.array(z.object({
         poLineId: z.string(), qtyReceivedMilli: z.number().int().positive().optional(), qtyRejectedMilli: z.number().int().min(0).optional(),
         packs: z.number().int().positive().optional(), unitsPerPackMilli: z.number().int().positive().optional(), packsRejected: z.number().int().min(0).optional(),
-        acceptedCostPaise: z.number().int().min(0), batchNo: z.string().optional(), mfgDate: z.string().optional(), expiryDate: z.string().optional(), qcNote: z.string().optional(),
+        acceptedCostPaise: z.number().int().min(0), batchNo: z.string().optional(), mfgDate: z.string().optional(), expiryDate: z.string().optional(), qcNote: z.string().optional(), receiptTempC: z.number().optional(), conditionOk: z.boolean().optional(),
       })),
     }).parse(req.body);
     const user = me(req);
@@ -365,6 +366,12 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     return reply.status(201).send(logTemperature(ctx, me(req), b));
   });
   app.post("/safety/checklist", async (req) => tickChecklist(ctx, me(req), z.object({ itemKey: z.string(), result: z.enum(["pass", "fail"]).optional(), correctsId: z.string().optional(), readingC: z.number().optional(), place: z.string().optional(), actionTaken: z.string().optional(), note: z.string().optional() }).parse(req.body)));
+  app.get("/quarantine", async (req) => { me(req); return heldStock(ctx); });
+  app.post("/quarantine", async (req) => { const b = z.object({ batchId: z.string(), reason: z.string() }).parse(req.body); return quarantineBatch(ctx, me(req), b.batchId, b.reason); });
+  app.post("/quarantine/release", async (req) => { const b = z.object({ batchId: z.string(), inspection: z.string() }).parse(req.body); return releaseBatch(ctx, me(req), b.batchId, b.inspection); });
+  app.post("/recall", async (req) => { const b = z.object({ productId: z.string(), batchNo: z.string().optional(), reason: z.string() }).parse(req.body); return recall(ctx, me(req), b); });
+  app.get("/safety/places", async (req) => { me(req); return places(ctx, true); });
+  app.post("/safety/places", async (req, reply) => { const b = z.object({ name: z.string(), kind: z.string(), retired: z.boolean().optional() }).parse(req.body); return reply.status(201).send(setPlace(ctx, me(req), b.name, b.kind, b.retired)); });
   app.get("/safety/licences", async (req) => { advisorView(req); return licences(ctx); });
   app.post("/safety/licences", async (req, reply) => reply.status(201).send(addLicence(ctx, me(req), z.object({ name: z.string(), number: z.string(), authority: z.string().optional(), validFrom: z.string().optional(), expiresOn: z.string(), required: z.boolean().optional() }).parse(req.body))));
   app.get("/sales", { preHandler: need("pos.sell") }, async (req) => {

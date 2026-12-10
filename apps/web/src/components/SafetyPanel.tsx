@@ -103,6 +103,8 @@ export function SafetyPanel() {
         <Tbl head={["Time", "What", "Which", "Reading", "Result", "Action", "By"]} num={[3]} empty="No readings yet today." rows={d.temps.map((x) => [hhmm(x.at), x.kind.replace("_", " "), x.place, `${x.readingC} °C`, x.inRange ? <StatusChip key="o" tone="ok" icon="✓" text="OK" /> : <StatusChip key="b" tone="bad" icon="✕" text="Out of range" />, x.actionTaken ?? "", x.by])} />
       </Card>
       {SECTIONS.map(([k, label]) => <Card key={k} title={label}>{d.items.filter((i) => i.section === k).map(row)}</Card>)}
+      <HoldsCard run={run} />
+      <PlacesCard run={run} canEdit={can("billing.config")} />
       <Card title="Licences and permits">
         <Tbl head={["Licence", "Number", "Issued by", "Expires", "Status"]} empty="No licences recorded yet." rows={d.licences.map((l) => [<span key="n">{l.name}{l.required && <span className="sub"> · required to trade</span>}</span>, l.number, l.authority ?? "", l.expiresOn,
           l.status === "valid" ? <StatusChip key="s" tone="ok" icon="✓" text={`Valid, ${l.daysLeft} days left`} /> : l.status === "expiring" ? <StatusChip key="s" tone="warn" icon="⚠" text={`Expires in ${l.daysLeft} days`} /> : <StatusChip key="s" tone="bad" icon="✕" text="EXPIRED" />])} />
@@ -119,5 +121,57 @@ export function SafetyPanel() {
         <p className="sub">To renew, add the licence again with the new expiry date. The old record stays as history. Check with the local food safety office which licences apply to you.</p>
       </Card>
     </>
+  );
+}
+
+type Run = (fn: () => Promise<{ inRange?: boolean; result?: string } | void>, okText: string) => Promise<void>;
+interface Held { batchId: string; name: string; batchNo: string | null; expiryDate: string | null; remainingMilli: number; uom: string; source: string; reason: string; by: string; at: string }
+
+function HoldsCard({ run }: { run: Run }) {
+  const { can } = useAuth();
+  const held = useFetch<Held[]>("/quarantine", 30000);
+  const stock = useFetch<{ product_id: string; name: string; product_line: string }[]>(can("stock.view") ? "/stock" : null);
+  const [insp, setInsp] = useState<Record<string, string>>({});
+  const [r, setR] = useState({ productId: "", batchNo: "", reason: "" });
+  const go = (fn: () => Promise<void>, ok: string) => run(async () => { await fn(); await held.reload(); }, ok);
+  return (
+    <Card title="Stock on hold (quarantine and recall)">
+      <p className="sub">Held stock cannot be sold or given out. To free it, a different owner inspects it and writes what they found. To get rid of it, record a write-off or supplier return in Inventory.</p>
+      <Loading error={held.error} loading={held.loading} />
+      {held.data && held.data.length === 0 && <p className="sub">Nothing is on hold.</p>}
+      {held.data?.map((h) => (
+        <div key={h.batchId} className="appr">
+          <div style={{ flex: "1 1 300px" }}><StatusChip tone="warn" icon="⏸" text="On hold" /> <b>{h.name}</b> {h.batchNo ? `· batch ${h.batchNo}` : ""} · {h.remainingMilli / 1000} left{h.expiryDate ? ` · expires ${h.expiryDate}` : ""}
+            <div className="sub">{h.source}: {h.reason} ({h.by}, {hhmm(h.at)})</div></div>
+          {can("stock.adjust.approve") && <span className="row">
+            <Field label="Inspection: what did you find?"><input aria-label={`Inspection for ${h.name}`} value={insp[h.batchId] ?? ""} onChange={(e) => setInsp({ ...insp, [h.batchId]: e.target.value })} /></Field>
+            <button type="button" disabled={!(insp[h.batchId] ?? "").trim()} onClick={() => void go(() => api("POST", "/quarantine/release", { batchId: h.batchId, inspection: insp[h.batchId] }), "Released.")}>Release</button></span>}
+        </div>
+      ))}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); void go(() => api("POST", "/recall", { productId: r.productId, batchNo: r.batchNo || undefined, reason: r.reason }), "Held.").then(() => setR({ productId: "", batchNo: "", reason: "" })); }}>
+        <Field label="Hold or recall an item"><select value={r.productId} onChange={(e) => setR({ ...r, productId: e.target.value })}><option value="">Choose…</option>{stock.data?.map((p) => <option key={p.product_id} value={p.product_id}>{p.name}</option>)}</select></Field>
+        <Field label="Batch no. (blank = all batches)"><input value={r.batchNo} onChange={(e) => setR({ ...r, batchNo: e.target.value })} /></Field>
+        <Field label="Why"><input value={r.reason} onChange={(e) => setR({ ...r, reason: e.target.value })} placeholder="supplier notice, complaint, finding" /></Field>
+        <button type="submit" disabled={!r.productId || !r.reason.trim()}>Put on hold</button>
+      </form>
+    </Card>
+  );
+}
+
+function PlacesCard({ run, canEdit }: { run: Run; canEdit: boolean }) {
+  const pl = useFetch<{ id: string; name: string; kind: string; retired: boolean }[]>("/safety/places");
+  const [n, setN] = useState({ name: "", kind: "chiller" });
+  const go = (fn: () => Promise<void>, ok: string) => run(async () => { await fn(); await pl.reload(); }, ok);
+  const active = pl.data?.filter((p) => !p.retired) ?? [];
+  return (
+    <Card title="Named chillers, freezers and hot-holding places">
+      <p className="sub">{active.length === 0 ? "No places are named yet, so any name is accepted for a reading. Name them so a typing mistake cannot hide a problem." : "Readings must use one of these names."}</p>
+      <Tbl head={["Name", "Kind", ""]} empty="None yet." rows={active.map((p) => [p.name, p.kind.replace("_", " "), canEdit ? <button key="r" type="button" onClick={() => void go(() => api("POST", "/safety/places", { name: p.name, kind: p.kind, retired: true }), "Retired.")}>Retire</button> : ""])} />
+      {canEdit && <form className="row" onSubmit={(e) => { e.preventDefault(); void go(() => api("POST", "/safety/places", n), "Added.").then(() => setN({ name: "", kind: "chiller" })); }}>
+        <Field label="Name (e.g. Chiller 1)"><input value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} /></Field>
+        <Field label="Kind"><select value={n.kind} onChange={(e) => setN({ ...n, kind: e.target.value })}><option value="chiller">Chiller</option><option value="freezer">Freezer</option><option value="hot_hold">Hot holding</option></select></Field>
+        <button type="submit" disabled={!n.name.trim()}>Add place</button>
+      </form>}
+    </Card>
   );
 }

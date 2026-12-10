@@ -114,8 +114,9 @@ function Receive({ pos, act }: { pos: Po[]; act: Act }) {
   const [poId, setPoId] = useState("");
   const detail = useFetch<PoDetail>(poId ? `/purchase-orders/${poId}/detail` : null);
   const [ref, setRef] = useState("");
-  const [rows, setRows] = useState<Record<string, { got: string; rej: string; cost: string; batch: string; exp: string; packs: string; per: string; packsRej: string }>>({});
-  const row = (id: string) => rows[id] ?? { got: "", rej: "", cost: "", batch: "", exp: "", packs: "", per: "", packsRej: "" };
+  const [rows, setRows] = useState<Record<string, { got: string; rej: string; cost: string; batch: string; exp: string; packs: string; per: string; packsRej: string; temp: string; bad: boolean; qc: string }>>({});
+  const row = (id: string) => rows[id] ?? { got: "", rej: "", cost: "", batch: "", exp: "", packs: "", per: "", packsRej: "", temp: "", bad: false, qc: "" };
+  const checks = (r: ReturnType<typeof row>) => ({ receiptTempC: r.temp.trim() === "" ? undefined : Number(r.temp), conditionOk: r.bad ? false : undefined, qcNote: r.qc.trim() || undefined });
   const upd = (id: string, patch: Partial<ReturnType<typeof row>>) => setRows({ ...rows, [id]: { ...row(id), ...patch } });
   const d = detail.data;
   return (
@@ -144,6 +145,9 @@ function Receive({ pos, act }: { pos: Po[]; act: Act }) {
                 <Field label="Rejected"><input inputMode="decimal" value={r.rej} onChange={(e) => upd(l.poLineId, { rej: e.target.value })} /></Field>
               </>
             )}
+            <Field label="Arrival temperature (°C)"><input inputMode="decimal" aria-label={`Arrival temperature for ${l.name}`} style={{ width: 90 }} value={r.temp} onChange={(e) => upd(l.poLineId, { temp: e.target.value })} /></Field>
+            <label className="row"><input type="checkbox" checked={r.bad} onChange={(e) => upd(l.poLineId, { bad: e.target.checked })} /> Packaging or condition failed</label>
+            {r.bad && <Field label="What is wrong (required)"><input value={r.qc} onChange={(e) => upd(l.poLineId, { qc: e.target.value })} /></Field>}
             <Field label="Cost of accepted goods (₹)"><input inputMode="decimal" value={r.cost} onChange={(e) => upd(l.poLineId, { cost: e.target.value })} /></Field>
             <Field label="Batch no."><input value={r.batch} onChange={(e) => upd(l.poLineId, { batch: e.target.value })} /></Field>
             <Field label={l.perishable ? "Expiry date (required)" : "Expiry date"}><input type="date" value={r.exp} onChange={(e) => upd(l.poLineId, { exp: e.target.value })} /></Field>
@@ -159,14 +163,14 @@ function Receive({ pos, act }: { pos: Po[]; act: Act }) {
             if (l.packSizeMilli) {
               const per = Number(r.per || l.packSizeMilli / 1000), packs = Number(r.packs), rejP = Number(r.packsRej || 0);
               if (![per, packs, rejP].every(Number.isInteger) || per <= 0) throw new Error(`Enter whole numbers of packets and pieces for ${l.name}`);
-              return { poLineId: l.poLineId, packs, unitsPerPackMilli: per * 1000, packsRejected: rejP, acceptedCostPaise: cost, batchNo: r.batch || undefined, expiryDate: r.exp || undefined };
+              return { poLineId: l.poLineId, packs, unitsPerPackMilli: per * 1000, packsRejected: rejP, acceptedCostPaise: cost, batchNo: r.batch || undefined, expiryDate: r.exp || undefined, ...checks(r) };
             }
-            return { poLineId: l.poLineId, qtyReceivedMilli: toMilli(r.got, l.baseUom)!, qtyRejectedMilli: toMilli(r.rej, l.baseUom) ?? 0, acceptedCostPaise: cost, batchNo: r.batch || undefined, expiryDate: r.exp || undefined };
+            return { poLineId: l.poLineId, qtyReceivedMilli: toMilli(r.got, l.baseUom)!, qtyRejectedMilli: toMilli(r.rej, l.baseUom) ?? 0, acceptedCostPaise: cost, batchNo: r.batch || undefined, expiryDate: r.exp || undefined, ...checks(r) };
           });
           if (lines.length === 0) throw new Error("Enter the delivered quantity for at least one item");
           const g = await api<{ grnNo: string }>("POST", "/grns", { poId, deliveryRef: ref, lines }, newKey());
           setRows({}); setRef(""); setPoId("");
-          return { kind: "ok", text: `${g.grnNo} recorded. Accepted goods are now in stock.` } as Flash;
+          return { kind: "ok", text: `${g.grnNo} recorded. Accepted goods are now in stock. Anything that arrived too warm or failed the condition check is on hold until another owner inspects it (Safety check page).` } as Flash;
         }, "Goods received")}>Record delivery</button>
       )}
     </div>
