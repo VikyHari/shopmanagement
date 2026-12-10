@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api, newKey, parseRupees, useFetch } from "../api";
 import { OfflineConflicts } from "../components/OfflineConflicts";
 import { OfflineBar } from "../components/OfflineBar";
@@ -9,6 +9,8 @@ import { rupees } from "../format";
 import { businessDayNow } from "./Finance";
 
 interface Item { id: string; sku: string; name: string; category: string; line: string; pricePaise: number; availableMilli: number; unitMilli?: number; unitLabel?: string | null }
+type Step = "serve" | "items" | "extras" | "confirm" | "pay";
+const STEPS: [Step, string][] = [["serve", "Dine-in or takeaway"], ["items", "Order"], ["extras", "Extras"], ["confirm", "Confirm"], ["pay", "Payment"]];
 interface Gst { gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number }
 interface ShiftNow { open?: false; shiftId?: string; shiftNo?: string }
 interface Pay { method: "cash" | "upi" | "card"; amount: string; reference: string }
@@ -70,6 +72,8 @@ export default function Pos() {
   const [search, setSearch] = useState("");
   const [service, setService] = useState<"" | "dine_in" | "takeaway">("");
   const [tableNo, setTableNo] = useState("");
+  const [step, setStep] = useState<Step>("serve");
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [pays, setPays] = useState<Pay[]>([{ method: "cash", amount: "", reference: "" }]);
   const [discText, setDiscText] = useState("");
   const [discApproval, setDiscApproval] = useState<string | null>(null);
@@ -130,7 +134,7 @@ export default function Pos() {
       void bills.reload();
     } catch (e) { setMsg({ kind: "bad", text: errText(e) }); }
   }
-  const reset = () => { setCart({}); setPays([{ method: "cash", amount: "", reference: "" }]); setDiscText(""); setDiscApproval(null); setDiscReason(""); setService(""); setTableNo(""); saleKey.current = newKey(); };
+  const reset = () => { setCart({}); setPays([{ method: "cash", amount: "", reference: "" }]); setDiscText(""); setDiscApproval(null); setDiscReason(""); setService(""); setTableNo(""); setNotes({}); setStep("serve"); saleKey.current = newKey(); };
 
   async function posSignIn() {
     try {
@@ -162,7 +166,7 @@ export default function Pos() {
     setBusy(true);
     try {
       const body = {
-        lines: lines.map((l) => ({ productId: l.item.id, qtyMilli: l.qty * 1000 })),
+        lines: lines.map((l) => ({ productId: l.item.id, qtyMilli: l.qty * 1000, ...(notes[l.item.id]?.trim() ? { note: notes[l.item.id]!.trim() } : {}) })),
         payments: pays.filter((p) => (parseRupees(p.amount) ?? 0) > 0).map((p) => ({ method: p.method, amountPaise: parseRupees(p.amount)!, reference: p.reference || undefined })),
         ...(discount > 0 ? { discountPaise: discount, discountApprovalId: discApproval! } : {}),
         ...serviceBody,
@@ -189,7 +193,7 @@ export default function Pos() {
     if (safety.data?.stopSale) { setMsg({ kind: "bad", text: "Food sales were stopped for safety when this till last connected. Do not sell. Use the paper bill book only for items the owners allow." }); return; }
     const entry = enqueue({
       ...serviceBody, clientSaleId: saleKey.current, userId: me!.id, userName: me!.fullName, clientAt: new Date().toISOString(), expectedPayablePaise: payable,
-      lines: lines.map((l) => ({ productId: l.item.id, qtyMilli: l.qty * 1000, name: l.item.name, unitPaise: l.item.pricePaise })),
+      lines: lines.map((l) => ({ productId: l.item.id, qtyMilli: l.qty * 1000, name: l.item.name, unitPaise: l.item.pricePaise, ...(notes[l.item.id]?.trim() ? { note: notes[l.item.id]!.trim() } : {}) })),
       payments: pays.filter((p) => (parseRupees(p.amount) ?? 0) > 0).map((p) => ({ method: p.method, amountPaise: parseRupees(p.amount)!, reference: p.reference || undefined })),
     });
     if (!entry) { setMsg({ kind: "bad", text: "This device could not save the sale. Do NOT take it on the till: write it in the paper bill book." }); return; }
@@ -206,6 +210,35 @@ export default function Pos() {
 
   if (!can("pos.sell")) return null;
   const shiftOpen = shift.data && shift.data.open !== false;
+  const serviceText = service === "dine_in" ? `Dine-in · table ${tableNo.trim()}` : service === "takeaway" ? "Takeaway" : "";
+  const Tiles = () => (
+    <div className="tiles">
+      {shown.map((i) => {
+        const out = i.availableMilli < 1000;
+        return (
+          <button key={i.id} type="button" className="tile" disabled={out} onClick={() => add(i, 1)} aria-label={`Add ${i.name}`}>
+            <b>{i.name}</b>
+            {i.unitLabel && <span className="sub">{i.unitLabel} per order</span>}
+            <span className="price">{rupees(i.pricePaise)}</span>
+            {out ? <span className="chip bad"><span aria-hidden="true">✕</span> Out of stock</span>
+              : <span className="sub">{Math.floor(i.availableMilli / 1000)} available</span>}
+          </button>
+        );
+      })}
+      {catalog.data && shown.length === 0 && <p className="sub">No items. Items appear here once they have a price (and a recipe, for prepared items).</p>}
+    </div>
+  );
+  const CartLine = ({ l }: { l: { item: Item; qty: number } }) => (
+    <div className="cart-line">
+      <span>{l.item.name}{l.item.unitLabel ? ` (${l.item.unitLabel})` : ""}<br /><span className="sub">{rupees(l.item.pricePaise)} {l.item.unitLabel ? "per order" : "each"}</span></span>
+      <span className="qty">
+        <button type="button" aria-label={`Remove one ${l.item.name}`} onClick={() => add(l.item, -1)}>−</button>
+        <b>{l.qty}</b>
+        <button type="button" aria-label={`Add one ${l.item.name}`} onClick={() => add(l.item, 1)}>+</button>
+      </span>
+      <span className="n">{rupees(l.item.pricePaise * l.qty)}</span>
+    </div>
+  );
   return (
     <>
       <PageHeader title="POS" sub={shiftOpen ? `Day ${shift.data?.shiftNo?.replace("DAY-", "")} open` : "Day not started"}>
@@ -262,84 +295,128 @@ export default function Pos() {
           </div>
         </div>
       )}
-      {posNow.data?.mine && <div className="pos">
-        <section aria-label="Items">
-          <input type="search" placeholder="Search items" aria-label="Search items" value={search} onChange={(e) => setSearch(e.target.value)} className="search" />
-          <div className="tiles">
-            {shown.map((i) => {
-              const out = i.availableMilli < 1000;
-              return (
-                <button key={i.id} type="button" className="tile" disabled={out} onClick={() => add(i, 1)} aria-label={`Add ${i.name}`}>
-                  <b>{i.name}</b>
-                  {i.unitLabel && <span className="sub">{i.unitLabel} per order</span>}
-                  <span className="price">{rupees(i.pricePaise)}</span>
-                  {out ? <span className="chip bad"><span aria-hidden="true">✕</span> Out of stock</span>
-                    : <span className="sub">{Math.floor(i.availableMilli / 1000)} available</span>}
-                </button>
-              );
-            })}
-            {catalog.data && shown.length === 0 && <p className="sub">No items. Items appear here once they have a price (and a recipe, for prepared items).</p>}
-          </div>
-        </section>
-        <aside className="card cart" aria-label="Current bill">
-          <h2>Current bill</h2>
-          {lines.length === 0 && <p className="sub">Tap an item to add it.</p>}
-          {lines.map((l) => (
-            <div className="cart-line" key={l.item.id}>
-              <span>{l.item.name}{l.item.unitLabel ? ` (${l.item.unitLabel})` : ""}<br /><span className="sub">{rupees(l.item.pricePaise)} {l.item.unitLabel ? "per order" : "each"}</span></span>
-              <span className="qty">
-                <button type="button" aria-label={`Remove one ${l.item.name}`} onClick={() => add(l.item, -1)}>−</button>
-                <b>{l.qty}</b>
-                <button type="button" aria-label={`Add one ${l.item.name}`} onClick={() => add(l.item, 1)}>+</button>
-              </span>
-              <span className="n">{rupees(l.item.pricePaise * l.qty)}</span>
-            </div>
+      {posNow.data?.mine && <div className="pos-flow">
+        <ol className="stepper" aria-label="Steps to take an order">
+          {STEPS.map(([k, label], i) => (
+            <li key={k} aria-current={step === k ? "step" : undefined} className={step === k ? "on" : STEPS.findIndex(([x]) => x === step) > i ? "done" : ""}>
+              <span aria-hidden="true">{STEPS.findIndex(([x]) => x === step) > i ? "✓" : i + 1}</span> {label}
+            </li>
           ))}
-          <div className="row" role="group" aria-label="How is this order served?">
-            <button type="button" className={service === "dine_in" ? "btn-p" : ""} aria-pressed={service === "dine_in"} onClick={() => setService("dine_in")}>Dine-in</button>
-            <button type="button" className={service === "takeaway" ? "btn-p" : ""} aria-pressed={service === "takeaway"} onClick={() => setService("takeaway")}>Takeaway</button>
+        </ol>
+
+        {step === "serve" && (
+          <section className="card" aria-label="Dine-in or takeaway">
+            <h2>Step 1 · Dine-in or takeaway?</h2>
+            <div className="row" role="group" aria-label="How is this order served?">
+              <button type="button" className={`choice ${service === "dine_in" ? "btn-p" : ""}`} aria-pressed={service === "dine_in"} onClick={() => setService("dine_in")}>Dine-in</button>
+              <button type="button" className={`choice ${service === "takeaway" ? "btn-p" : ""}`} aria-pressed={service === "takeaway"} onClick={() => setService("takeaway")}>Takeaway</button>
+            </div>
             {service === "dine_in" && <Field label="Table"><input aria-label="Table" value={tableNo} maxLength={20} placeholder="e.g. T5" onChange={(e) => setTableNo(e.target.value)} /></Field>}
-          </div>
-          {lines.length > 0 && !serviceOk && <p className="sub" role="status">Choose Dine-in (with the table) or Takeaway to charge.</p>}
-          <div className="totals">
-            <div><span>Subtotal</span><span>{rupees(subtotal)}</span></div>
-            {discount > 0 && <div><span>Discount</span><span>−{rupees(discount)}</span></div>}
-            {gst.gstMode === "exclusive" && <div><span>GST {gst.gstRateBp / 100}%</span><span>{rupees(tax)}</span></div>}
-            <div className="grand"><span>Total</span><span>{rupees(payable)}</span></div>
-            {gst.gstMode === "inclusive" && <div className="sub"><span>Includes GST {gst.gstRateBp / 100}%</span><span>{rupees(tax)}</span></div>}
-          </div>
+            <div className="row"><button type="button" className="btn-p" disabled={!serviceOk} onClick={() => setStep("items")}>Next: what would they like?</button></div>
+          </section>
+        )}
 
-          <details>
-            <summary>Discount (needs a partner's approval)</summary>
-            <Field label="Discount (₹)"><input inputMode="decimal" value={discText} onChange={(e) => { setDiscText(e.target.value); setDiscApproval(null); }} /></Field>
-            <Field label="Reason"><input value={discReason} onChange={(e) => setDiscReason(e.target.value)} /></Field>
+        {step === "items" && (
+          <div className="pos">
+            <section aria-label="Items">
+              <h2 className="stephead">Step 2 · What would they like?</h2>
+              <input type="search" placeholder="Search items" aria-label="Search items" value={search} onChange={(e) => setSearch(e.target.value)} className="search" />
+              {Tiles()}
+            </section>
+            <aside className="card cart" aria-label="Order so far">
+              <h2>Order so far · {serviceText}</h2>
+              {lines.length === 0 && <p className="sub">Tap an item to add it.</p>}
+              {lines.map((l) => <Fragment key={l.item.id}>{CartLine({ l })}</Fragment>)}
+              <div className="totals"><div className="grand"><span>Total</span><span>{rupees(payable)}</span></div></div>
+              <div className="row"><button type="button" onClick={() => setStep("serve")}>Back</button><button type="button" className="btn-p" disabled={lines.length === 0} onClick={() => setStep("extras")}>Next: extras</button></div>
+            </aside>
+          </div>
+        )}
+
+        {step === "extras" && (
+          <div className="pos">
+            <section className="card" aria-label="Extras and changes">
+              <h2>Step 3 · Anything extra or to change?</h2>
+              <p className="sub">Add a note to any item (for example “no onion”), or add something extra from the menu below. Notes are typed words only; they never change the price.</p>
+              {lines.map((l) => (
+                <div className="cart-line" key={l.item.id}>
+                  <span>{l.item.name}<br /><span className="sub">{l.qty} × {rupees(l.item.pricePaise)}</span></span>
+                  <input aria-label={`Note for ${l.item.name}`} placeholder="Change or note" maxLength={80} value={notes[l.item.id] ?? ""} onChange={(e) => setNotes({ ...notes, [l.item.id]: e.target.value })} />
+                  <span className="n">{rupees(l.item.pricePaise * l.qty)}</span>
+                </div>
+              ))}
+              <h2>Add-ons</h2>
+              <input type="search" placeholder="Search add-ons" aria-label="Search add-ons" value={search} onChange={(e) => setSearch(e.target.value)} className="search" />
+              {Tiles()}
+            </section>
+            <aside className="card cart" aria-label="Order so far">
+              <h2>Order so far · {serviceText}</h2>
+              {lines.map((l) => <Fragment key={l.item.id}>{CartLine({ l })}</Fragment>)}
+              <div className="totals"><div className="grand"><span>Total</span><span>{rupees(payable)}</span></div></div>
+              <div className="row"><button type="button" onClick={() => setStep("items")}>Back</button><button type="button" className="btn-p" onClick={() => setStep("confirm")}>Next: confirm the order</button></div>
+            </aside>
+          </div>
+        )}
+
+        {step === "confirm" && (
+          <section className="card" aria-label="Confirm the order">
+            <h2>Step 4 · Read the order back to the customer</h2>
+            <p><b>{serviceText}</b></p>
+            {lines.map((l) => (
+              <div className="cart-line confirm" key={l.item.id}>
+                <span>{l.qty} × {l.item.name}{notes[l.item.id]?.trim() ? <><br /><span className="sub">Note: {notes[l.item.id]!.trim()}</span></> : null}</span>
+                <span className="n">{rupees(l.item.pricePaise * l.qty)}</span>
+              </div>
+            ))}
+            <div className="totals">
+              <div><span>Subtotal</span><span>{rupees(subtotal)}</span></div>
+              {discount > 0 && <div><span>Discount</span><span>−{rupees(discount)}</span></div>}
+              {gst.gstMode === "exclusive" && <div><span>GST {gst.gstRateBp / 100}%</span><span>{rupees(tax)}</span></div>}
+              <div className="grand"><span>Total to pay</span><span>{rupees(payable)}</span></div>
+              {gst.gstMode === "inclusive" && <div className="sub"><span>Includes GST {gst.gstRateBp / 100}%</span><span>{rupees(tax)}</span></div>}
+            </div>
+            <details>
+              <summary>Discount (needs a partner's approval)</summary>
+              <Field label="Discount (₹)"><input inputMode="decimal" value={discText} onChange={(e) => { setDiscText(e.target.value); setDiscApproval(null); }} /></Field>
+              <Field label="Reason"><input value={discReason} onChange={(e) => setDiscReason(e.target.value)} /></Field>
+              <div className="row">
+                <button type="button" disabled={discount <= 0 || !!discApproval} onClick={() => void requestDiscount()}>Request approval</button>
+                {discApproval && <button type="button" onClick={() => void mine.reload()}>Check status</button>}
+                {discApproval && approval && <span className={`chip ${approval.status === "approved" ? "ok" : approval.status === "rejected" ? "bad" : "warn"}`}>
+                  <span aria-hidden="true">{approval.status === "approved" ? "✓" : approval.status === "rejected" ? "✕" : "⏳"}</span> {approval.status}</span>}
+              </div>
+            </details>
             <div className="row">
-              <button type="button" disabled={discount <= 0 || !!discApproval} onClick={() => void requestDiscount()}>Request approval</button>
-              {discApproval && <button type="button" onClick={() => void mine.reload()}>Check status</button>}
-              {discApproval && approval && <span className={`chip ${approval.status === "approved" ? "ok" : approval.status === "rejected" ? "bad" : "warn"}`}>
-                <span aria-hidden="true">{approval.status === "approved" ? "✓" : approval.status === "rejected" ? "✕" : "⏳"}</span> {approval.status}</span>}
+              <button type="button" onClick={() => setStep("extras")}>Change the order</button>
+              <button type="button" className="btn-p" disabled={discount > 0 && approval?.status !== "approved"} onClick={() => setStep("pay")}>Customer agrees: go to payment</button>
             </div>
-          </details>
+          </section>
+        )}
 
-          <h2>Payment</h2>
-          {pays.map((p, idx) => (
-            <div className="row" key={idx}>
-              <select aria-label={`Payment ${idx + 1} method`} value={p.method} onChange={(e) => setPays(pays.map((q, i) => (i === idx ? { ...q, method: e.target.value as Pay["method"] } : q)))}>
-                <option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option>
-              </select>
-              <input aria-label={`Payment ${idx + 1} amount`} inputMode="decimal" placeholder="₹" value={p.amount} onChange={(e) => setPays(pays.map((q, i) => (i === idx ? { ...q, amount: e.target.value } : q)))} />
-              {p.method !== "cash" && <input aria-label={`Payment ${idx + 1} reference`} placeholder="Txn ref" value={p.reference} onChange={(e) => setPays(pays.map((q, i) => (i === idx ? { ...q, reference: e.target.value } : q)))} />}
-              <button type="button" onClick={() => payRest(idx)} aria-label={`Fill payment ${idx + 1} with the remaining amount`}>Full</button>
+        {step === "pay" && (
+          <section className="card" aria-label="Payment">
+            <h2>Step 5 · Payment</h2>
+            <p><b>{serviceText}</b> · {lines.reduce((a, l) => a + l.qty, 0)} item(s)</p>
+            <div className="totals"><div className="grand"><span>Total to pay</span><span>{rupees(payable)}</span></div></div>
+            {pays.map((p, idx) => (
+              <div className="row" key={idx}>
+                <select aria-label={`Payment ${idx + 1} method`} value={p.method} onChange={(e) => setPays(pays.map((q, i) => (i === idx ? { ...q, method: e.target.value as Pay["method"] } : q)))}>
+                  <option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option>
+                </select>
+                <input aria-label={`Payment ${idx + 1} amount`} inputMode="decimal" placeholder="₹" value={p.amount} onChange={(e) => setPays(pays.map((q, i) => (i === idx ? { ...q, amount: e.target.value } : q)))} />
+                {p.method !== "cash" && <input aria-label={`Payment ${idx + 1} reference`} placeholder="Txn ref" value={p.reference} onChange={(e) => setPays(pays.map((q, i) => (i === idx ? { ...q, reference: e.target.value } : q)))} />}
+                <button type="button" onClick={() => payRest(idx)} aria-label={`Fill payment ${idx + 1} with the remaining amount`}>Full</button>
+              </div>
+            ))}
+            <div className="row">
+              <button type="button" onClick={() => setPays([...pays, { method: "upi", amount: "", reference: "" }])}>Split payment</button>
+              {pays.length > 1 && <button type="button" onClick={() => setPays(pays.slice(0, -1))}>Remove last</button>}
             </div>
-          ))}
-          <div className="row">
-            <button type="button" onClick={() => setPays([...pays, { method: "upi", amount: "", reference: "" }])}>Split payment</button>
-            {pays.length > 1 && <button type="button" onClick={() => setPays(pays.slice(0, -1))}>Remove last</button>}
-          </div>
-          <p className="sub">Paid {rupees(paid)} of {rupees(Math.max(payable, 0))}{paid !== payable && lines.length > 0 ? " — amounts must match exactly" : ""}</p>
-          <button className="btn-p big" type="button" disabled={!ready || busy} onClick={() => void charge()}>{busy ? "Saving…" : `Charge ${rupees(Math.max(payable, 0))}`}</button>
-          {lines.length > 0 && <button type="button" onClick={reset}>Clear bill</button>}
-        </aside>
+            <p className="sub">Paid {rupees(paid)} of {rupees(Math.max(payable, 0))}{paid !== payable && lines.length > 0 ? " — amounts must match exactly" : ""}</p>
+            <button className="btn-p big" type="button" disabled={!ready || busy} onClick={() => void charge()}>{busy ? "Saving…" : `Charge ${rupees(Math.max(payable, 0))}`}</button>
+            <div className="row"><button type="button" onClick={() => setStep("confirm")}>Back</button><button type="button" onClick={reset}>Cancel this order</button></div>
+          </section>
+        )}
       </div>}
       {posNow.data?.mine && (
         <details className="card sec" aria-label="Today's bills">

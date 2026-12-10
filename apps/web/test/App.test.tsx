@@ -309,6 +309,16 @@ describe("menu and billing", () => {
   });
 });
 
+async function chooseServe(user: ReturnType<typeof userEvent.setup>, kind = "Takeaway") {
+  await user.click(await screen.findByRole("button", { name: kind }));
+  await user.click(screen.getByRole("button", { name: "Next: what would they like?" }));
+}
+async function toPay(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Next: extras" }));
+  await user.click(screen.getByRole("button", { name: "Next: confirm the order" }));
+  await user.click(screen.getByRole("button", { name: "Customer agrees: go to payment" }));
+}
+
 describe("POS with GST and counted items", () => {
   it("shows GST on the bill, charges the payable total, and sells counted items per order", async () => {
     const user = userEvent.setup();
@@ -318,13 +328,13 @@ describe("POS with GST and counted items", () => {
       "GET /billing-config": { current: { gstMode: "exclusive", gstRateBp: 500, setAt: null, setBy: null, reason: null }, history: [] },
     });
     renderAt("/pos");
+    await chooseServe(user);
     await screen.findByText("4 pcs per order");
     await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
     await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
-    expect(screen.getByText(/GST 5%/)).toBeInTheDocument();
+    await toPay(user);
     expect(screen.getByRole("button", { name: /Charge ₹105/ })).toBeDisabled(); // 2 orders = 100 + 5 GST
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
-    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹105/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/sales")).toBe(true));
     expect(calls.find((c) => c.method === "POST" && c.path === "/sales")!.body).toMatchObject({ lines: [{ productId: "n1", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 10500 }] });
@@ -394,11 +404,12 @@ describe("offline till", () => {
     const user = userEvent.setup();
     const ov = setup();
     renderAt("/pos");
+    await chooseServe(user);
     await screen.findByText("4 pcs per order");
     await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
+    await toPay(user);
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
     down = ["POST /sales"]; // the network drops just as the sale is charged
-    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹50/ }));
     const slip = await screen.findByLabelText(/Bill OFF-0001/);
     expect(slip).toHaveTextContent("PROVISIONAL: NOT A FINAL BILL");
@@ -426,6 +437,7 @@ describe("offline till", () => {
     localStorage.setItem("cipl.offline.queue.v1", JSON.stringify([{ clientSaleId: "OFF-AAAA-0001", userId: "u1", userName: "Test User", localNo: "OFF-0001", clientAt: "2026-12-10T05:00:00.000Z", expectedPayablePaise: 5000,
       lines: [{ productId: "n1", qtyMilli: 1000, name: "Chicken Nuggets", unitPaise: 5000 }], payments: [{ method: "cash", amountPaise: 5000 }], status: "conflict", message: "The customer was told 5000 paise but the current prices make it 5500 paise", conflictId: "c1" }]));
     renderAt("/pos");
+    await chooseServe(user);
     const bar = await screen.findByRole("status", { name: "Offline sales" });
     expect(bar).toHaveTextContent("1 sale(s) the server could not take");
     expect(bar).toHaveTextContent("current prices make it 5500");
@@ -438,12 +450,13 @@ describe("offline till", () => {
     const user = userEvent.setup();
     setup();
     renderAt("/pos");
+    await chooseServe(user);
     await screen.findByText("4 pcs per order");
     await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
+    await toPay(user);
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
     down = ["POST /sales"];
     vi.spyOn(Storage.prototype, "setItem").mockImplementation((k: string) => { if (k.startsWith("cipl.offline")) throw new Error("quota"); });
-    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹50/ }));
     expect(await screen.findByText(/could not save the sale. Do NOT take it on the till/)).toBeInTheDocument();
     vi.restoreAllMocks();
@@ -464,10 +477,11 @@ describe("printing the bill", () => {
       "POST /sales": { id: "s1", billNo: "B-000007", subtotalPaise: 5000, discountPaise: 0, totalPaise: 5000, taxPaise: 0, payablePaise: 5000, cogsPaise: 0 },
     });
     renderAt("/pos");
+    await chooseServe(user);
     await screen.findByText("4 pcs per order");
     await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
+    await toPay(user);
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
-    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹50/ }));
     const bill = await screen.findByLabelText("Bill B-000007");
     expect(bill).toHaveTextContent("Chicken Nuggets");
@@ -517,14 +531,15 @@ describe("POS", () => {
     const user = userEvent.setup();
     mockApi({ permissions: CASHIER }, { "GET /shifts/current": { shiftId: "sh1", shiftNo: "SHIFT-00001", status: "open" } });
     renderAt("/pos");
+    await chooseServe(user);
     await user.click(await screen.findByRole("button", { name: "Add Cola" }));
     await user.click(screen.getByRole("button", { name: "Add Cola" }));
+    await toPay(user);
     expect(screen.getByRole("button", { name: /Charge ₹80/ })).toBeDisabled();
     await user.type(screen.getByLabelText("Payment 1 amount"), "79");
     expect(screen.getByRole("button", { name: /Charge ₹80/ })).toBeDisabled();
     await user.clear(screen.getByLabelText("Payment 1 amount"));
     await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
-    await user.click(screen.getByRole("button", { name: "Takeaway" }));
     await user.click(screen.getByRole("button", { name: /Charge ₹80/ }));
     expect(await screen.findByText(/BILL-000001 · /)).toBeInTheDocument();
     const sale = calls.find((c) => c.method === "POST" && c.path === "/sales")!;
@@ -537,6 +552,7 @@ describe("POS", () => {
     const user = userEvent.setup();
     mockApi({ permissions: CASHIER });
     renderAt("/pos");
+    await chooseServe(user);
     const tile = await screen.findByRole("button", { name: "Add Cola" });
     for (let i = 0; i < 9; i++) await user.click(tile);
     expect(screen.getAllByText("₹200").length).toBeGreaterThan(0); // 5 available x ₹40, never 9
@@ -547,11 +563,13 @@ describe("POS", () => {
     const user = userEvent.setup();
     mockApi({ permissions: CASHIER }, { "GET /shifts/current": { shiftId: "sh1", shiftNo: "S", status: "open" } });
     renderAt("/pos");
+    await chooseServe(user);
     await user.click(await screen.findByRole("button", { name: "Add Cola" }));
+    await user.click(screen.getByRole("button", { name: "Next: extras" }));
+    await user.click(screen.getByRole("button", { name: "Next: confirm the order" }));
     await user.click(screen.getByText(/Discount \(needs/));
     await user.type(screen.getByLabelText("Discount (₹)"), "10");
-    await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
-    expect(screen.getByRole("button", { name: /Charge/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Customer agrees: go to payment" })).toBeDisabled(); // not approved yet
   });
 });
 
@@ -800,15 +818,23 @@ describe("logins and setup page", () => {
 });
 
 describe("POS asks how the order is served", () => {
-  it("will not charge until dine-in (with a table) or takeaway is chosen, then sends it", async () => {
+  it("goes step by step: dine-in needs a table, notes show when the order is read back, then payment", async () => {
     const user = userEvent.setup();
     mockApi({ permissions: ["pos.sell"] }, {});
     renderAt("/pos");
-    await user.click(await screen.findByRole("button", { name: /Add .*Cola/ }));
-    await user.click(screen.getByRole("button", { name: "Dine-in" }));
-    expect(screen.getByRole("button", { name: /Charge/ })).toBeDisabled();
+    await user.click(await screen.findByRole("button", { name: "Dine-in" }));
+    expect(screen.getByRole("button", { name: "Next: what would they like?" })).toBeDisabled();
     await user.type(screen.getByLabelText("Table"), "T5");
-    expect(screen.getByRole("button", { name: "Dine-in" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("Table")).toHaveValue("T5");
+    await user.click(screen.getByRole("button", { name: "Next: what would they like?" }));
+    expect(screen.getByRole("button", { name: "Next: extras" })).toBeDisabled(); // nothing ordered yet
+    await user.click(await screen.findByRole("button", { name: /Add .*Cola/ }));
+    await user.click(screen.getByRole("button", { name: "Next: extras" }));
+    await user.type(screen.getByLabelText(/Note for/), "no ice");
+    await user.click(screen.getByRole("button", { name: "Next: confirm the order" }));
+    expect(screen.getByText(/Dine-in · table T5/)).toBeInTheDocument();
+    expect(screen.getByText(/Note: no ice/)).toBeInTheDocument();
+    expect(screen.getByText(/Total to pay/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Customer agrees: go to payment" }));
+    expect(screen.getByRole("button", { name: /Charge/ })).toBeDisabled();
   });
 });

@@ -238,4 +238,12 @@ describe("POS bills carry how they were served", () => {
     expect(bills.map((b) => [b.service, b.table]).sort()).toEqual([["dine_in", "T7"], ["takeaway", null]]);
     expect(() => s.env.db.prepare("UPDATE sale_service SET service = 'takeaway'").run()).toThrow(/append-only/);
   });
+  it("keeps a note on a line, refuses a long one, and shows the note on the list", async () => {
+    const s = await cafe();
+    const pay = [{ method: "upi" as const, amountPaise: 4000, reference: "U3" }];
+    expect(await code(() => createSale(s.env.ctx, s.cash, { lines: [{ productId: s.cola, qtyMilli: 1000, note: "x".repeat(81) }], payments: pay, service: "takeaway" }))).toBe("bad_sale");
+    createSale(s.env.ctx, s.cash, { lines: [{ productId: s.cola, qtyMilli: 1000, note: "no ice" }], payments: pay, service: "takeaway" });
+    expect(listPosBills(s.env.ctx, s.cash)[0]!.lines[0]).toMatchObject({ note: "no ice" });
+    expect(() => s.env.db.prepare("DELETE FROM sale_line_note").run()).toThrow(/append-only/);
+  });
 });

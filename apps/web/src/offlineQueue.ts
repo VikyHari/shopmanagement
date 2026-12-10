@@ -7,7 +7,7 @@ import { ApiError, api } from "./api";
  */
 export interface QueuedSale {
   clientSaleId: string; userId: string; userName: string; localNo: string; clientAt: string; expectedPayablePaise: number; service?: "dine_in" | "takeaway"; tableLabel?: string;
-  lines: { productId: string; qtyMilli: number; name: string; unitPaise: number }[];
+  lines: { productId: string; qtyMilli: number; name: string; unitPaise: number; note?: string }[];
   payments: { method: "cash" | "upi" | "card"; amountPaise: number; reference?: string }[];
   status: "pending" | "retry" | "conflict"; message?: string; conflictId?: string;
 }
@@ -40,7 +40,7 @@ export async function syncQueue(userId: string): Promise<SyncSummary> {
   if (mine.length === 0) return { synced: 0, conflicts: 0, retry: 0, offline: false };
   let results: Result[];
   try {
-    const body = { sales: mine.slice(0, 50).map((x) => ({ clientSaleId: x.clientSaleId, clientAt: x.clientAt, expectedPayablePaise: x.expectedPayablePaise, service: x.service, tableLabel: x.tableLabel, lines: x.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli })), payments: x.payments })) };
+    const body = { sales: mine.slice(0, 50).map((x) => ({ clientSaleId: x.clientSaleId, clientAt: x.clientAt, expectedPayablePaise: x.expectedPayablePaise, service: x.service, tableLabel: x.tableLabel, lines: x.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, note: l.note })), payments: x.payments })) };
     results = (await api<{ results: Result[] }>("POST", "/sales/offline-sync", body)).results;
   } catch (e) {
     if (isNetworkError(e)) return { synced: 0, conflicts: 0, retry: 0, offline: true };

@@ -6,11 +6,11 @@ import { Card } from "../components/Tbl";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 import { rupees } from "../format";
 
-interface Line { name: string; qty: number; totalPaise: number; partnerItemId: string | null; matched: boolean }
+interface Line { name: string; qty: number; totalPaise: number; partnerItemId: string | null; matched: boolean; note?: string | null }
 interface Order { id: string; orderNo: string; source: "qr" | "staff" | "partner" | "pos"; orderType: string; where: string; partner: string | null; partnerOrderId: string | null; told: { kind: string; told: boolean; detail: string | null }[]; takenBy: string | null; phone: string | null; name: string | null; note: string | null; payablePaise: number; placedAt: string; status: string; statusNote: string | null; statusBy: string | null; billNo: string | null; lines: Line[] }
-interface PosBill { service: string | null; table: string | null; id: string; billNo: string; totalPaise: number; soldAt: string; soldBy: string | null; lines: { name: string; qty: number; totalPaise: number }[] }
+interface PosBill { service: string | null; table: string | null; id: string; billNo: string; totalPaise: number; soldAt: string; soldBy: string | null; lines: { name: string; qty: number; totalPaise: number; note?: string | null }[] }
 /** A POS bill is already paid, so it is shown as a finished order with no buttons. */
-const asOrder = (b: PosBill): Order => ({ id: `pos-${b.id}`, orderNo: b.billNo, source: "pos", orderType: b.service === "dine_in" ? "dine_in" : b.service === "takeaway" ? "takeaway" : "counter", where: b.table ? `Table ${b.table}` : "Counter", partner: null, partnerOrderId: null, told: [], takenBy: b.soldBy, phone: null, name: null, note: null, payablePaise: b.totalPaise, placedAt: b.soldAt, status: "billed", statusNote: null, statusBy: null, billNo: null, lines: b.lines.map((l) => ({ name: l.name, qty: l.qty, totalPaise: l.totalPaise, partnerItemId: null, matched: true })) });
+const asOrder = (b: PosBill): Order => ({ id: `pos-${b.id}`, orderNo: b.billNo, source: "pos", orderType: b.service === "dine_in" ? "dine_in" : b.service === "takeaway" ? "takeaway" : "counter", where: b.table ? `Table ${b.table}` : "Counter", partner: null, partnerOrderId: null, told: [], takenBy: b.soldBy, phone: null, name: null, note: null, payablePaise: b.totalPaise, placedAt: b.soldAt, status: "billed", statusNote: null, statusBy: null, billNo: null, lines: b.lines.map((l) => ({ name: l.name, qty: l.qty, totalPaise: l.totalPaise, partnerItemId: null, matched: true, note: l.note ?? null })) });
 interface Table { id: string; label: string; token: string; active: boolean }
 interface Partner { code: string; name: string; enabled: boolean; storeRef: string | null; webhook: string; secretSet: boolean; pushUrlSet: boolean; ordersReceived: number; notTold: number }
 interface Item { id: string; name: string; category: string; pricePaise: number; availableMilli: number; unitLabel?: string | null }
@@ -67,7 +67,7 @@ function Board() {
                 <span className="sub">{mins(o.placedAt)} min ago · {o.source === "qr" ? "customer QR" : o.source === "pos" ? `rung up by ${o.takenBy}` : o.source === "partner" ? `from ${o.partner}` : `taken by ${o.takenBy}`}{o.name ? ` · ${o.name}` : ""}{o.phone ? <> · <a href={`tel:${o.phone}`}>{o.phone}</a></> : null}</span>
                 <b style={{ marginLeft: "auto" }}>{rupees(o.payablePaise)}{o.billNo ? ` · ${o.billNo}` : ""}</b>
               </div>
-              <div>{o.lines.map((l, i) => <span key={i} className="sub">{i > 0 ? ", " : ""}{l.qty} × {l.name}</span>)}{o.note ? <span> · <b>Note:</b> {o.note}</span> : null}</div>
+              <div>{o.lines.map((l, i) => <span key={i} className="sub">{i > 0 ? ", " : ""}{l.qty} × {l.name}{l.note ? ` (${l.note})` : ""}</span>)}{o.note ? <span> · <b>Note:</b> {o.note}</span> : null}</div>
               {unmatched.length > 0 && (
                 <div className="row" role="group" aria-label={`Match items for ${o.orderNo}`}>
                   {unmatched.map((l) => (

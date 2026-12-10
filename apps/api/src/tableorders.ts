@@ -309,6 +309,6 @@ export function listPosBills(ctx: Ctx, actor: AuthUser) {
     "SELECT s.id, s.bill_no, s.total_paise, s.sold_at, u.full_name by, v.service, v.table_label FROM sale s LEFT JOIN user u ON u.id = s.sold_by LEFT JOIN sale_service v ON v.sale_id = s.id WHERE s.business_day = ? AND s.id NOT IN (SELECT sale_id FROM table_order_event WHERE sale_id IS NOT NULL) ORDER BY s.rowid DESC LIMIT 50", day)
     .map((b) => ({
       id: b.id, billNo: b.bill_no, totalPaise: b.total_paise, soldAt: b.sold_at, soldBy: b.by, service: b.service, table: b.table_label,
-      lines: rows<{ name: string; qty_milli: number; line_total_paise: number }>(ctx, "SELECT p.name, l.qty_milli, l.line_total_paise FROM sale_line l JOIN product p ON p.id = l.product_id WHERE l.sale_id = ?", b.id).map((l) => ({ name: l.name, qty: l.qty_milli / 1000, totalPaise: l.line_total_paise })),
+      lines: rows<{ name: string; qty_milli: number; line_total_paise: number; note: string | null }>(ctx, "SELECT p.name, l.qty_milli, l.line_total_paise, n.note FROM sale_line l JOIN product p ON p.id = l.product_id LEFT JOIN sale_line_note n ON n.sale_line_id = l.id WHERE l.sale_id = ?", b.id).map((l) => ({ name: l.name, qty: l.qty_milli / 1000, totalPaise: l.line_total_paise, note: l.note })),
     }));
 }

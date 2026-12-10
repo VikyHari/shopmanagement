@@ -14,7 +14,7 @@ import { issueStock, prorate } from "./inventory.js";
 export type PayMethod = "cash" | "upi" | "card" | "partner";
 
 export interface NewSale {
-  lines: { productId: string; qtyMilli: number }[];
+  lines: { productId: string; qtyMilli: number; note?: string }[];
   /** Any discount needs an approved `discount` request raised by this seller for exactly this amount. */
   discountPaise?: number;
   discountApprovalId?: string;
@@ -74,6 +74,7 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
     if (!Number.isInteger(l.qtyMilli) || l.qtyMilli <= 0) throw new AppError("bad_qty", 400, "Quantity must be a positive integer (milli-units)");
     if (seen.has(l.productId)) throw new AppError("bad_sale", 400, "Duplicate product in sale; combine the quantities");
     seen.add(l.productId);
+    if (l.note !== undefined && l.note.trim().length > 80) throw new AppError("bad_sale", 400, "A note on an item can be at most 80 characters");
   }
   const discount = s.discountPaise ?? 0;
   if (!Number.isInteger(discount) || discount < 0) throw new AppError("bad_discount", 400, "Discount must be integer paise >= 0");
@@ -160,6 +161,7 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
         ctx.db
           .prepare("INSERT INTO sale_line (id, sale_id, product_id, qty_milli, unit_price_paise, line_total_paise, tax_rate_bp, recipe_version_id, unit_milli) VALUES (?,?,?,?,?,?,?,?,?)")
           .run(lineId, id, l.productId, l.qtyMilli, l.price, l.total, l.p.tax_rate_bp, recipeVersionId, l.p.sale_unit_milli);
+        if (l.note?.trim()) ctx.db.prepare("INSERT INTO sale_line_note (sale_line_id, note) VALUES (?, ?)").run(lineId, l.note.trim());
         for (const c of consumptions) {
           cogsTotal += issueStock(ctx, { productId: c.productId, qtyMilli: c.qty, movementType: c.movement, refType: "sale_line", refId: lineId, userId: actor.id })
             .reduce((a, x) => a + x.costPaise, 0);

@@ -79,6 +79,7 @@
 
 ## 2026-12-10 - Delivery apps and the Orders list
 - Orders is one labelled list; delivery apps (SWG, ZMT) via signed webhook, item matching, outbox, partner payment method (migration 0023). 209 API and 46 web tests.
+- POS is step by step: dine-in or takeaway, order, extras (a note per item and add-ons), confirm (order read back with the total), payment, bill. Notes are stored per line (migration 0025).
 - POS asks Dine-in (with table) or Takeaway before charging; the Orders list labels the bill TABLE Tn or TAKEAWAY (older bills: COUNTER). Migration 0024 sale_service.
 - Orders page has no "New order" button; it lists POS bills (label POS, read-only), table QR orders and delivery-app orders only.
 - Spacing: one scale on every page (4 in a metric, 12 inside cards, 16 between cards, 24 under the header); inline margins removed.
