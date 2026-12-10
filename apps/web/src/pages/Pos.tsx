@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, newKey, parseRupees, useFetch } from "../api";
+import { OfflineConflicts } from "../components/OfflineConflicts";
+import { OfflineBar } from "../components/OfflineBar";
+import { enqueue, isNetworkError, loadCatalog, saveCatalog } from "../offlineQueue";
 import { useAuth } from "../auth";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 import { rupees } from "../format";
@@ -15,7 +18,7 @@ interface BillRow { id: string; billNo: string; soldAt: string; seller: string; 
 interface PosNow { current: { id: string; userId: string; userName: string; startedAt: string } | null; mine: boolean }
 const hhmm = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", timeStyle: "short" }).format(new Date(iso));
 interface Receipt {
-  saleId: string; copyNo: number | null; status?: string; billNo: string; at: Date; seller: string;
+  saleId: string; copyNo: number | null; status?: string; provisional?: boolean; billNo: string; at: Date; seller: string;
   lines: { name: string; label: string | null; qty: number; unitPaise: number; totalPaise: number }[];
   subtotalPaise: number; discountPaise: number; taxPaise: number; gstMode: Gst["gstMode"]; gstRateBp: number; payablePaise: number;
   payments: { method: string; amountPaise: number; reference?: string }[];
@@ -28,6 +31,7 @@ function ReceiptView({ r }: { r: Receipt }) {
   return (
     <div className="receipt" aria-label={`Bill ${r.billNo}`}>
       <div className="r-c"><b>CIPL Outlet</b></div>
+      {r.provisional && <div className="r-c"><b>*** PROVISIONAL: NOT A FINAL BILL ***</b><br />Saved offline, not yet sent</div>}
       {copy > 0 && <div className="r-c"><b>*** DUPLICATE COPY {copy} ***</b></div>}
       {r.status === "voided" && <div className="r-c"><b>*** CANCELLED BILL ***</b></div>}
       <div className="r-c">Bill {r.billNo}</div>
@@ -81,7 +85,11 @@ export default function Pos() {
   const [float, setFloat] = useState("");
   const saleKey = useRef(newKey()); // one key per ticket: a double tap or retry cannot ring it twice
 
-  const items = catalog.data ?? [];
+  useEffect(() => { if (catalog.data) saveCatalog(catalog.data); }, [catalog.data]);
+  // cannot reach the server: keep selling from the last catalogue this till saw, and say so
+  const offline = catalog.error?.status === 0;
+  const cached = useMemo(() => (offline ? loadCatalog<Item>() : null), [offline]);
+  const items = catalog.data ?? cached?.items ?? [];
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const lines = Object.entries(cart).map(([id, qty]) => ({ item: byId.get(id)!, qty })).filter((l) => l.item);
   const subtotal = lines.reduce((a, l) => a + l.item.pricePaise * l.qty, 0);
@@ -153,6 +161,7 @@ export default function Pos() {
         lines: lines.map((l) => ({ productId: l.item.id, qtyMilli: l.qty * 1000 })),
         payments: pays.filter((p) => (parseRupees(p.amount) ?? 0) > 0).map((p) => ({ method: p.method, amountPaise: parseRupees(p.amount)!, reference: p.reference || undefined })),
         ...(discount > 0 ? { discountPaise: discount, discountApprovalId: discApproval! } : {}),
+        clientSaleId: saleKey.current, // the same id is used if the reply is lost and the sale is sent again from the offline queue
       };
       const r = await api<Done & { id: string; totalPaise: number; subtotalPaise?: number; discountPaise?: number; taxPaise?: number; payablePaise?: number }>("POST", "/sales", body, saleKey.current);
       setDone({ billNo: r.billNo, totalPaise: r.payablePaise ?? r.totalPaise });
@@ -165,7 +174,28 @@ export default function Pos() {
       void bills.reload();
       if (autoPrint) void printBill(r.id);
       setMsg(null); reset(); await catalog.reload(); await shift.reload();
-    } catch (e) { setMsg({ kind: "bad", text: errText(e) }); } finally { setBusy(false); }
+    } catch (e) {
+      if (isNetworkError(e)) saveOffline(); else setMsg({ kind: "bad", text: errText(e) });
+    } finally { setBusy(false); }
+  }
+  /** The server cannot be reached: keep the sale on this device with a unique id, and say clearly that it is not a final bill yet. */
+  function saveOffline() {
+    if (discount > 0) { setMsg({ kind: "bad", text: "Discounts need another owner's approval, which needs the server. Take this order without a discount, or use the paper bill book." }); return; }
+    if (safety.data?.stopSale) { setMsg({ kind: "bad", text: "Food sales were stopped for safety when this till last connected. Do not sell. Use the paper bill book only for items the owners allow." }); return; }
+    const entry = enqueue({
+      clientSaleId: saleKey.current, userId: me!.id, userName: me!.fullName, clientAt: new Date().toISOString(), expectedPayablePaise: payable,
+      lines: lines.map((l) => ({ productId: l.item.id, qtyMilli: l.qty * 1000, name: l.item.name, unitPaise: l.item.pricePaise })),
+      payments: pays.filter((p) => (parseRupees(p.amount) ?? 0) > 0).map((p) => ({ method: p.method, amountPaise: parseRupees(p.amount)!, reference: p.reference || undefined })),
+    });
+    if (!entry) { setMsg({ kind: "bad", text: "This device could not save the sale. Do NOT take it on the till: write it in the paper bill book." }); return; }
+    setReceipt({
+      saleId: entry.clientSaleId, copyNo: null, provisional: true, billNo: entry.localNo, at: new Date(), seller: me?.fullName ?? "",
+      lines: lines.map((l) => ({ name: l.item.name, label: l.item.unitLabel ?? null, qty: l.qty, unitPaise: l.item.pricePaise, totalPaise: l.item.pricePaise * l.qty })),
+      subtotalPaise: subtotal, discountPaise: 0, taxPaise: tax, gstMode: gst.gstMode, gstRateBp: gst.gstRateBp, payablePaise: payable, payments: entry.payments,
+    });
+    setDone(null); reset();
+    window.dispatchEvent(new Event("cipl-queue-changed"));
+    setMsg({ kind: "warn", text: `Saved on this device as ${entry.localNo}. It is NOT a final bill yet; it will be sent when the connection returns.` });
   }
   const payRest = (idx: number) => setPays((ps) => ps.map((p, i) => (i === idx ? { ...p, amount: String((payable - ps.reduce((a, q, j) => a + (j === idx ? 0 : parseRupees(q.amount) ?? 0), 0)) / 100) } : p)));
 
@@ -176,6 +206,9 @@ export default function Pos() {
       <PageHeader title="POS" sub={shiftOpen ? `Day ${shift.data?.shiftNo?.replace("DAY-", "")} open` : "Day not started"}>
         {posNow.data?.mine && <button type="button" onClick={() => void posSignOut()}>Sign out of POS</button>}
       </PageHeader>
+      {offline && <div className="card sec stopsale" role="alert"><b>⚠ OFFLINE: this till cannot reach the server.</b> {cached ? `Using the catalogue saved at ${hhmm(cached.at)}. ` : "No saved catalogue on this device. "}Sales you ring are saved here and sent later; they are not final bills until sent. Discounts are not available offline. If a bill cannot be saved, use the paper bill book.</div>}
+      {me && <OfflineBar userId={me.id} />}
+      {can("sale.cancel.approve") && <OfflineConflicts />}
       {safety.data?.stopSale && (
         <div className="card stopsale" role="alert"><b>⛔ Food sales are stopped for safety.</b> Prepared and perishable items will be refused until this is fixed: {safety.data.issues.filter((i) => i.severity === "critical").map((i) => i.text).join("; ")}. <a href="/safety-check">Open the safety check</a></div>
       )}
@@ -188,7 +221,7 @@ export default function Pos() {
           <h2>Last bill</h2>
           <div className="receipt-wrap"><ReceiptView r={receipt} /></div>
           <div className="row">
-            <button type="button" className="btn-p" onClick={() => void printBill(receipt.saleId)}>{receipt.copyNo === null ? "Print bill" : "Print another copy"}</button>
+            <button type="button" className="btn-p" onClick={() => (receipt.provisional ? (document.body.classList.add("printing-bill"), window.addEventListener("afterprint", () => document.body.classList.remove("printing-bill"), { once: true }), window.print()) : void printBill(receipt.saleId))}>{receipt.provisional ? "Print provisional slip" : receipt.copyNo === null ? "Print bill" : "Print another copy"}</button>
             <button type="button" onClick={() => setReceipt(null)}>Done</button>
             <label className="inline"><input type="checkbox" checked={autoPrint} onChange={(e) => { setAutoPrint(e.target.checked); localStorage.setItem("cipl.autoprint", e.target.checked ? "1" : "0"); }} /> Print automatically after each bill</label>
           </div>

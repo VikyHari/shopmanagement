@@ -19,12 +19,12 @@ Method: read the source, migrations and tests, not only the trackers. `PROJECT_S
 - **Receiving checks (phase 2 done 2026-12-10):** arrival temperature and condition pass/fail with automatic hold are built; whether the temperature is mandatory is an owner decision (Q-29).
 - **Recipe consumption:** deducts from the recipe version at sale time. No production batches (deferred: needs owner recipes and a prepared-stock model) with expected vs actual yield for prepared items; `yield_qty` and expected wastage exist on the recipe only.
 - **Alerts (phase 4 done 2026-12-10):** one alert feed with sources and next actions covers safety, expiring/expired stock, voids, discounts, free issues, adjustments, cash variances, overdue reconciliation, open count differences, backups, failed sign-ins. Not covered: duplicate attempts (not recorded).
-- **Packaged goods:** FEFO and expiry are enforced; MRP is stored but selling above MRP is not blocked.
+- **Packaged goods:** FEFO and expiry are enforced; a price above the MRP needs an approved price change (found on review: this was already built).
 - **Reports:** screens exist; CSV/PDF export is not built. Day 30/45/60/75/100 reviews are not built.
 - **Shift handover:** cash close and verify exist; no handover note record.
 
 ## 3. Missing
-- Offline POS with durable local queue and sync (no client ids, no service worker). Paper fallback is not documented.
+- (Offline POS built 2026-12-10, see D-028 and docs/OFFLINE_POS_PROCEDURE.md.)
 - Combo/bundle products with component deduction.
 - Credit sales workflow (none exists, so every sale needs full payment, which is the safe default).
 - Allergen register and cross-contact checks, frying-oil records, food-handler training register, supplier hygiene audits.

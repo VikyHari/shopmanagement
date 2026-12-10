@@ -121,3 +121,5 @@ GET /sales?day=YYYY-MM-DD (pos.sell) lists the day's bills. POST /sales/:id/prin
 - GET /void-dispositions/pending; POST /void-dispositions { saleLineId, qtyMilli, disposition: discard|return_to_shelf, note }.
 
 - GET /alerts: { day, alerts[{ id, severity, category, title, detail, sourceType, sourceId, nextAction, link }], counts, notCovered }. Read-only.
+
+- POST /sales accepts clientSaleId; a repeat returns the same bill (200). POST /sales/offline-sync { sales[ {clientSaleId, clientAt, expectedPayablePaise, lines, payments} ] } -> per sale synced | duplicate | retry | conflict. GET /offline-conflicts; POST /offline-conflicts/:id/resolve { decision, note }.

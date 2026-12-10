@@ -21,6 +21,8 @@ import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, listBills, recordBillPrint, voidSale } from "./sales.js";
 import { costWatch, expenseClasses, getTargets, pricingAdvice, scorecard, setExpenseClass, setTarget, stockPlanning } from "./advisor.js";
 import { pendingDispositions, recordDisposition } from "./voiddisposition.js";
+import { listConflicts, resolveConflict, syncOfflineSale } from "./offline.js";
+import { existingByClientId } from "./sales.js";
 import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
 import { addLicence, checklistDefs, complianceToday, licences, logTemperature, safetyStatus, setChecklistDef, tickChecklist } from "./compliance.js";
@@ -329,8 +331,11 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
       lines: z.array(z.object({ productId: z.string(), qtyMilli: z.number().int().positive() })),
       discountPaise: z.number().int().min(0).optional(), discountApprovalId: z.string().optional(),
       payments: z.array(z.object({ method: z.enum(["cash", "upi", "card"]), amountPaise: z.number().int().positive(), reference: z.string().optional() })),
+      clientSaleId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
     }).parse(req.body);
     const user = me(req);
+    const prior = b.clientSaleId ? existingByClientId(ctx, user.id, b.clientSaleId) : null;
+    if (prior) return reply.status(200).header("Idempotent-Replayed", "true").send(prior);
     const out = withIdempotency(ctx, `sale.create:${user.id}`, idemKey(req), b, () => ({ status: 201, body: createSale(ctx, user, b) }));
     return reply.status(out.status).header("Idempotent-Replayed", String(out.replayed)).send(out.body);
   });
@@ -391,6 +396,22 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const { id } = z.object({ id: z.string() }).parse(req.params);
     const b = z.object({ approvalId: z.string(), reason: z.string() }).parse(req.body);
     return voidSale(ctx, me(req), id, b.approvalId, b.reason);
+  });
+  // offline till: each sale carries its own unique id, so sending it again can never make a second bill
+  app.post("/sales/offline-sync", async (req) => {
+    const b = z.object({ sales: z.array(z.object({
+      clientSaleId: z.string(), clientAt: z.string(), expectedPayablePaise: z.number().int().min(0),
+      lines: z.array(z.object({ productId: z.string(), qtyMilli: z.number().int() })).min(1),
+      payments: z.array(z.object({ method: z.enum(["cash", "upi", "card"]), amountPaise: z.number().int(), reference: z.string().optional() })).min(1),
+    })).min(1).max(50) }).parse(req.body);
+    const u = me(req);
+    return { results: b.sales.map((x) => syncOfflineSale(ctx, u, x)) };
+  });
+  app.get("/offline-conflicts", async (req) => { const u = me(req); anyOf(u, ["sale.cancel.approve", "billing.config", "reports.business"]); return listConflicts(ctx, (req.query as { all?: string } | undefined)?.all === "1"); });
+  app.post("/offline-conflicts/:id/resolve", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z.object({ decision: z.string(), note: z.string() }).parse(req.body);
+    return resolveConflict(ctx, me(req), id, b.decision, b.note);
   });
   app.get("/void-dispositions/pending", async (req) => { me(req); return pendingDispositions(ctx); });
   app.post("/void-dispositions", async (req, reply) => {

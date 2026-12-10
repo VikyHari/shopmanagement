@@ -18,6 +18,12 @@ export interface NewSale {
   discountPaise?: number;
   discountApprovalId?: string;
   payments: { method: PayMethod; amountPaise: number; reference?: string }[];
+  /** Offline sales only: the id the till made, the time it was rung, and the total the customer was told. The server still prices the bill itself. */
+  clientSaleId?: string;
+  /** True when the sale was rung offline and sent later. */
+  offline?: boolean;
+  clientAt?: string;
+  expectedPayablePaise?: number;
 }
 
 export interface SaleResult {
@@ -42,6 +48,14 @@ const need = (u: AuthUser, p: string) => {
  * ingredients), bill, lines, payments, audit entry. If ANY step fails nothing is saved (FR-SAL-*).
  * Prices always come from the price list, never from the client.
  */
+/** The bill already made for a till-made sale id by this person, if any. Lets a retry after a lost reply return the same bill. */
+export function existingByClientId(ctx: Ctx, userId: string, clientSaleId: string): SaleResult | null {
+  const r = ctx.db.prepare("SELECT id, bill_no, subtotal_paise, discount_paise, total_paise, tax_paise, tax_mode FROM sale WHERE client_sale_id = ? AND sold_by = ?").get(clientSaleId, userId) as
+    { id: string; bill_no: string; subtotal_paise: number; discount_paise: number; total_paise: number; tax_paise: number; tax_mode: string } | undefined;
+  if (!r) return null;
+  return { id: r.id, billNo: r.bill_no, subtotalPaise: r.subtotal_paise, discountPaise: r.discount_paise, totalPaise: r.total_paise, taxPaise: r.tax_paise, payablePaise: r.tax_mode === "exclusive" ? r.total_paise + r.tax_paise : r.total_paise, cogsPaise: 0 };
+}
+
 export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
   need(actor, "pos.sell");
   const posSessionId = openSessionFor(ctx, actor.id);
@@ -93,6 +107,8 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
       const gst = getBillingConfig(ctx);
       const { taxPaise, payablePaise } = computeTax(gst, subtotal - discount);
 
+      if (s.expectedPayablePaise !== undefined && s.expectedPayablePaise !== payablePaise)
+        throw new AppError("price_changed", 409, `The customer was told ${s.expectedPayablePaise} paise but the current prices make it ${payablePaise} paise`);
       // 3. payments must add up exactly
       const paid = s.payments.reduce((a, p) => a + p.amountPaise, 0);
       for (const p of s.payments) {
@@ -111,8 +127,8 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
       const n = (ctx.db.prepare("SELECT COUNT(*) c FROM sale").get() as { c: number }).c + 1;
       const billNo = `BILL-${String(n).padStart(6, "0")}`;
       ctx.db
-        .prepare("INSERT INTO sale (id, bill_no, business_day, subtotal_paise, discount_paise, total_paise, discount_approval_id, sold_by, sold_at, shift_id, tax_mode, tax_rate_bp, tax_paise, pos_session_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-        .run(id, billNo, businessDay(ctx.now()), subtotal, discount, subtotal - discount, s.discountApprovalId ?? null, actor.id, ctx.now(), shiftId, gst.gstMode, gst.gstRateBp, taxPaise, posSessionId);
+        .prepare("INSERT INTO sale (id, bill_no, business_day, subtotal_paise, discount_paise, total_paise, discount_approval_id, sold_by, sold_at, shift_id, tax_mode, tax_rate_bp, tax_paise, pos_session_id, client_sale_id, offline, client_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(id, billNo, businessDay(ctx.now()), subtotal, discount, subtotal - discount, s.discountApprovalId ?? null, actor.id, ctx.now(), shiftId, gst.gstMode, gst.gstRateBp, taxPaise, posSessionId, s.clientSaleId ?? null, s.offline ? 1 : 0, s.clientAt ?? null);
       let cogsTotal = 0;
       for (const l of priced) {
         const lineId = newId();

@@ -60,3 +60,6 @@
 
 ## 2026-12-10 - Alert feed
 - /alerts and an Alerts panel on the Dashboard and Safety check page. 175 API and 31 web tests.
+
+## 2026-12-10 - Offline POS
+- Unique till sale ids, /sales/offline-sync, conflict records and owner settlement, durable local queue, provisional slips, offline catalogue cache, service worker, cached sign-in for offline reload (migration 0018). 181 API and 39 web tests.

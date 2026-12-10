@@ -22,6 +22,8 @@ const CATALOG = [{ id: "cola", sku: "C", name: "Cola", category: "bev", line: "p
 
 interface Call { method: string; path: string; headers: Record<string, string>; body: unknown }
 let calls: Call[] = [];
+/** Paths that fail the way a dead network does (the request never reaches the server). */
+let down: string[] = [];
 
 function mockApi(user: { permissions: string[] } | null, overrides: Record<string, unknown> = {}) {
   calls = [];
@@ -31,6 +33,7 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
     calls.push({ method, path, headers: (init?.headers ?? {}) as Record<string, string>, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const reply = (status: number, data: unknown) => ({ ok: status < 400, status, text: async () => JSON.stringify(data) });
     const key = `${method} ${path.split("?")[0]}`;
+    if (down.includes(key) || down.includes("*")) throw new TypeError("Failed to fetch");
     if (key in overrides) return reply(200, overrides[key]);
     if (key === "GET /me") return user ? reply(200, { id: "u1", username: "x", fullName: "Test User", roles: ["managing_partner"], permissions: user.permissions }) : reply(401, { code: "unauthenticated", message: "Sign in required" });
     if (method === "POST" && /^\/sales\/[^/]+\/print$/.test(path)) {
@@ -57,7 +60,7 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
 const renderAt = (path = "/") =>
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 
-beforeEach(() => { vi.unstubAllGlobals(); });
+beforeEach(() => { vi.unstubAllGlobals(); down = []; localStorage.clear(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("sign in and access", () => {
@@ -375,6 +378,76 @@ describe("POS sign-in and sign-out", () => {
   });
 });
 
+describe("offline till", () => {
+  const NUGGETS = [{ id: "n1", sku: "N", name: "Chicken Nuggets", category: "chicken", line: "prepared", pricePaise: 5000, availableMilli: 10000, unitMilli: 4000, unitLabel: "4 pcs" }];
+  const setup = (extra: Record<string, unknown> = {}) => {
+    const ov: Record<string, unknown> = {
+      "GET /shifts/current": { shiftId: "sh1", shiftNo: "DAY-2026-12-10", status: "open" }, "GET /pos/catalog": NUGGETS,
+      "GET /billing-config": { current: { gstMode: "none", gstRateBp: 0, setAt: null, setBy: null, reason: null }, history: [] }, ...extra,
+    };
+    mockApi({ permissions: CASHIER }, ov);
+    return ov; // later changes to this object change what the server answers
+  };
+
+  it("when the server cannot be reached, the sale is kept on the device with a unique id, shown as provisional, and sent later exactly once", async () => {
+    const user = userEvent.setup();
+    const ov = setup();
+    renderAt("/pos");
+    await screen.findByText("4 pcs per order");
+    await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
+    await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
+    down = ["POST /sales"]; // the network drops just as the sale is charged
+    await user.click(screen.getByRole("button", { name: /Charge ₹50/ }));
+    const slip = await screen.findByLabelText(/Bill OFF-0001/);
+    expect(slip).toHaveTextContent("PROVISIONAL: NOT A FINAL BILL");
+    const stored = JSON.parse(localStorage.getItem("cipl.offline.queue.v1")!);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ localNo: "OFF-0001", status: "pending", expectedPayablePaise: 5000, userId: "u1" });
+    expect(stored[0].clientSaleId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await screen.findByRole("status", { name: "Offline sales" })).toHaveTextContent("1 sale(s) not yet sent");
+    // the connection returns: Sync now sends it, with the same unique id the online attempt used
+    down = [];
+    const attempt = calls.find((c) => c.path === "/sales")!.body as { clientSaleId: string };
+    expect(attempt.clientSaleId).toBe(stored[0].clientSaleId);
+    ov["POST /sales/offline-sync"] = { results: [{ clientSaleId: stored[0].clientSaleId, status: "synced", billNo: "BILL-000042" }] };
+    await user.click(screen.getByRole("button", { name: "Sync now" }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/sales/offline-sync")).toBeTruthy());
+    const sent = calls.find((c) => c.path === "/sales/offline-sync")!.body as { sales: { clientSaleId: string; expectedPayablePaise: number }[] };
+    expect(sent.sales).toHaveLength(1);
+    expect(sent.sales[0]).toMatchObject({ clientSaleId: stored[0].clientSaleId, expectedPayablePaise: 5000 });
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("cipl.offline.queue.v1")!)).toHaveLength(0));
+  });
+
+  it("a sale the server refuses stays visible as needing an owner and is never dropped or retried silently", async () => {
+    const user = userEvent.setup();
+    setup({ "POST /sales/offline-sync": { results: [] } });
+    localStorage.setItem("cipl.offline.queue.v1", JSON.stringify([{ clientSaleId: "OFF-AAAA-0001", userId: "u1", userName: "Test User", localNo: "OFF-0001", clientAt: "2026-12-10T05:00:00.000Z", expectedPayablePaise: 5000,
+      lines: [{ productId: "n1", qtyMilli: 1000, name: "Chicken Nuggets", unitPaise: 5000 }], payments: [{ method: "cash", amountPaise: 5000 }], status: "conflict", message: "The customer was told 5000 paise but the current prices make it 5500 paise", conflictId: "c1" }]));
+    renderAt("/pos");
+    const bar = await screen.findByRole("status", { name: "Offline sales" });
+    expect(bar).toHaveTextContent("1 sale(s) the server could not take");
+    expect(bar).toHaveTextContent("current prices make it 5500");
+    expect(bar).toHaveTextContent("Do not ring it again");
+    await user.click(screen.getByRole("button", { name: "Hide from this list" }));
+    expect(JSON.parse(localStorage.getItem("cipl.offline.queue.v1")!)).toHaveLength(0);
+  });
+
+  it("refuses to take an offline sale when it cannot be stored, and never allows an offline discount", async () => {
+    const user = userEvent.setup();
+    setup();
+    renderAt("/pos");
+    await screen.findByText("4 pcs per order");
+    await user.click(screen.getByRole("button", { name: "Add Chicken Nuggets" }));
+    await user.click(screen.getByRole("button", { name: /Fill payment 1/ }));
+    down = ["POST /sales"];
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation((k: string) => { if (k.startsWith("cipl.offline")) throw new Error("quota"); });
+    await user.click(screen.getByRole("button", { name: /Charge ₹50/ }));
+    expect(await screen.findByText(/could not save the sale. Do NOT take it on the till/)).toBeInTheDocument();
+    vi.restoreAllMocks();
+    expect(localStorage.getItem("cipl.offline.queue.v1")).toBeNull();
+  });
+});
+
 describe("printing the bill", () => {
   it("shows the bill after a sale, prints it, and marks a reprint as a duplicate", async () => {
     const user = userEvent.setup();
@@ -450,7 +523,7 @@ describe("POS", () => {
     await user.click(screen.getByRole("button", { name: /Charge ₹80/ }));
     expect(await screen.findByText(/BILL-000001 · /)).toBeInTheDocument();
     const sale = calls.find((c) => c.method === "POST" && c.path === "/sales")!;
-    expect(sale.body).toEqual({ lines: [{ productId: "cola", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 8000 }] });
+    expect(sale.body).toEqual({ lines: [{ productId: "cola", qtyMilli: 2000 }], payments: [{ method: "cash", amountPaise: 8000 }], clientSaleId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(sale.headers["Idempotency-Key"]).toMatch(/.{8,}/);
     expect(sale.headers["X-Requested-With"]).toBe("cipl");
   });

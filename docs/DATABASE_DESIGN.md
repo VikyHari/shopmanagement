@@ -61,3 +61,6 @@ pos_session(id, user_id, app_session_id, started_at, ended_at, ended_by, end_rea
 
 ## 0017 void_disposition
 - void_disposition (append-only; only for lines of cancelled bills).
+
+## 0018 offline sales
+- sale + client_sale_id (unique), offline, client_at; offline_conflict and offline_conflict_resolution (append-only).
