@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["@cloudflare/workers-types", "node"],
+    "paths": { "fastify": ["./src/fastify-lite.ts"], "@fastify/cookie": ["./src/cookie-lite.ts"], "@node-rs/argon2": ["./src/password-lite.ts"], "better-sqlite3": ["./src/sqlite-stub.ts"] }
+  },
+  "include": ["src", "test"]
+}

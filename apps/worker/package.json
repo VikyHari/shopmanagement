@@ -1,0 +1,22 @@
+{
+  "name": "@cipl/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen": "node scripts/gen-migrations.mjs",
+    "dev": "npm run gen && wrangler dev",
+    "deploy": "npm run gen && npm run build -w @cipl/web && wrangler deploy",
+    "test": "npm run gen && vitest run",
+    "typecheck": "npm run gen && tsc -p . --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

@@ -16,3 +16,7 @@ coverage/
 apps/api/data/
 
 deploy/windows/shop.env
+
+# Cloudflare Worker
+apps/worker/.wrangler/
+apps/worker/src/migrations.generated.ts

@@ -1,0 +1,38 @@
+{
+  // CIPL Outlet on Cloudflare's FREE plan: one Worker serves the web app and the API,
+  // one SQLite-backed Durable Object holds the database, one R2 bucket holds the backups.
+  "name": "cipl-outlet",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // the built web app (apps/web/dist). Static files are served free and do not count against the request limit.
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  "durable_objects": { "bindings": [{ "name": "OUTLET", "class_name": "Outlet" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Outlet"] }],
+
+  // Backups: switch R2 on in the dashboard, create the bucket, then remove the // on the next line and deploy again
+  // "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "cipl-outlet-backups" }],
+
+  // 03:00 IST every day (21:30 UTC): copy the whole database to R2 and check the day's usage
+  "triggers": { "crons": ["30 21 * * *"] },
+
+  // reuse the existing API code unchanged: these three Node-only packages are swapped for Worker-safe versions at build time
+  "alias": {
+    "fastify": "./src/fastify-lite.ts",
+    "@fastify/cookie": "./src/cookie-lite.ts",
+    "@node-rs/argon2": "./src/password-lite.ts",
+    "better-sqlite3": "./src/sqlite-stub.ts"
+  },
+
+  "vars": { "NODE_ENV": "production", "TRUST_PROXY": "1", "BACKUP_KEEP": "30" }
+
+  // Optional (needs a domain on your Cloudflare account, see docs/GO_LIVE_CLOUDFLARE.md): e-mail alerts
+  // "send_email": [{ "name": "EMAIL" }]
+}
