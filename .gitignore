@@ -14,3 +14,5 @@ coverage/
 
 # local databases (demo and real)
 apps/api/data/
+
+deploy/windows/shop.env

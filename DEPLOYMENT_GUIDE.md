@@ -28,3 +28,7 @@ BACKUP_DIR (default data/backups), BACKUP_COPY_DIR (second copy on another drive
 
 ## Creating the three owner logins (once, on the real database)
 In a terminal in the project folder run: `npm run create-owners -w @cipl/api`. It asks each owner in turn (Vigneshwar, Lakshman, Elavarasan) for a username (Enter keeps the suggestion) and a password that only that owner types, hidden, twice, at least 10 characters. It refuses to run if any user already exists. The real database is data/cipl.db; the demo uses data/demo.db and its demo logins must never be used for real records. Then start the app with `npm run dev -w @cipl/api`.
+
+## Free cloud go-live
+See docs/GO_LIVE.md and the deploy/ folder (setup.sh, update.sh, Caddyfile, systemd service, rclone sync).
+Shop PC with Cloudflare Tunnel (no Oracle needed): docs/GO_LIVE_SHOP_PC.md and deploy/windows/.

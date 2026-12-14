@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Free go-live kit: deploy/ (setup, update, Caddy, systemd, Drive backup sync), docs/GO_LIVE.md, TRUST_PROXY=1 so rate limits are per visitor behind the proxy.
+- Shop-PC go-live (free): deploy/windows (gateway, start, autostart, Cloudflare Tunnel) and docs/GO_LIVE_SHOP_PC.md.
+
 ## [Unreleased]
 ### Added
 - Discovery baseline: `docs/` (13 required docs + `FILE_INVENTORY.md`).

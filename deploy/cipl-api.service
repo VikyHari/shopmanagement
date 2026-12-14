@@ -1,0 +1,15 @@
+[Unit]
+Description=CIPL outlet API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=cipl
+WorkingDirectory=/opt/cipl/apps/api
+EnvironmentFile=/etc/cipl/cipl.env
+ExecStart=/opt/cipl/node_modules/.bin/tsx src/server.ts
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+# Caddy gets the free HTTPS certificate by itself. SITE_ADDRESS is set in /etc/cipl/cipl.env
+# (for example 203-0-113-10.sslip.io, a free name that points at your server's IP).
+{$SITE_ADDRESS} {
+	encode gzip
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+	handle {
+		root * /opt/cipl/apps/web/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

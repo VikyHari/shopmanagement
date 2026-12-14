@@ -48,7 +48,8 @@ const PUBLIC_ROUTES = new Set(["/health", "/auth/login"]);
 
 export function buildApp(db: Db, opts: { now?: () => string; production?: boolean; deliverySend?: Sender } = {}): FastifyInstance {
   const ctx: Ctx = { db, now: opts.now ?? defaultNow };
-  const app = Fastify({ logger: false });
+  // behind the Caddy proxy every request comes from 127.0.0.1; TRUST_PROXY=1 makes req.ip the real visitor so rate limits stay per person
+  const app = Fastify({ logger: false, trustProxy: process.env.TRUST_PROXY === "1" });
   void app.register(cookie);
 
   app.setErrorHandler((err, _req, reply) => {
