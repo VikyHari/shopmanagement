@@ -17,6 +17,7 @@ import { paySupplier, supplierBalances, listSupplierPayments } from "./supplierp
 import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement, recordExpense, shiftSummary, verifyShift } from "./cash.js";
 import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, expenseReport, wastageAndFreeIssues, discountsAndCancellations, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
 import { dashboard, listApprovals, posCatalog } from "./views.js";
+import { dayStatus } from "./day.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, listBills, recordBillPrint, voidSale } from "./sales.js";
 import { costWatch, expenseClasses, getTargets, pricingAdvice, scorecard, setExpenseClass, setTarget, stockPlanning } from "./advisor.js";
@@ -369,6 +370,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   const gateOn = () => getTargets(ctx).find((t) => t.key === "gate_opening")!.value === 1;
   // any signed-in person may read the safety state: it explains why a sale is refused and what to do
   app.get("/alerts", async (req) => alerts(ctx, me(req), gateOn()));
+  app.get("/day/status", async (req) => dayStatus(ctx, me(req))); // the stage the working day is in; drives which screens are open
   app.get("/safety/status", async (req) => { me(req); return safetyStatus(ctx, gateOn()); });
   app.get("/safety/today", async (req) => { me(req); return complianceToday(ctx, undefined, gateOn()); });
   app.get("/safety/checklist-defs", async (req) => { me(req); return checklistDefs(ctx, true); });

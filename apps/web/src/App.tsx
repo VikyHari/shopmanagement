@@ -1,11 +1,12 @@
-import type { ReactElement } from "react";
-import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { type ReactElement, useEffect, useRef } from "react";
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./auth";
 import { Sidebar } from "./components/Sidebar";
 import Approvals from "./pages/Approvals";
 import Audit from "./pages/Audit";
 import ComingSoon from "./pages/ComingSoon";
 import Dashboard from "./pages/Dashboard";
+import EndOfDay from "./pages/EndOfDay";
 import Finance from "./pages/Finance";
 import Inventory from "./pages/Inventory";
 import Login from "./pages/Login";
@@ -19,38 +20,65 @@ import SafetyCheck from "./pages/SafetyCheck";
 import TableOrder from "./pages/TableOrder";
 import OrderSetup from "./pages/OrderSetup";
 import Orders from "./pages/Orders";
-import { useFetch } from "./api";
+import { DayBar } from "./components/DayBar";
+import { Locked } from "./components/Locked";
+import { DayProvider, useDay } from "./day";
+import { access, landing } from "./flow";
 import { SECTIONS } from "./sections";
 import { useTheme } from "./useTheme";
 
 const PAGES: Record<string, () => ReactElement | null> = {
-  "/": Dashboard, "/pos": Pos, "/orders": Orders, "/connections": OrderSetup, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/advisor": Advisor, "/safety-check": SafetyCheck, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
+  "/": Dashboard, "/pos": Pos, "/orders": Orders, "/connections": OrderSetup, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/advisor": Advisor, "/safety-check": SafetyCheck, "/end-of-day": EndOfDay, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
 };
 
-let sentToSafety: string | null = null;
-/** After sign-in, show the safety and opening check first when anything is open or unsafe. Once per sign-in. */
-function SafetyFirst({ id, children }: { id: string; children: ReactElement }) {
+/** Once per sign-in, send the person to the screen the day needs next (opening checks first thing). */
+function Landing({ children }: { children: ReactElement }) {
+  const { day } = useDay();
+  const { can } = useAuth();
   const loc = useLocation();
-  const st = useFetch<{ issues: unknown[] }>(sentToSafety === id ? null : "/safety/status");
-  if (sentToSafety !== id && st.data) {
-    sentToSafety = id;
-    if (st.data.issues.length > 0 && loc.pathname !== "/safety-check") return <Navigate to="/safety-check" replace />;
-  }
+  const nav = useNavigate();
+  const landed = useRef(false);
+  useEffect(() => {
+    if (landed.current || !day) return;
+    landed.current = true;
+    // only from the default entry point; a typed or bookmarked address is left alone (a locked one explains itself)
+    if (loc.pathname === "/") {
+      const to = landing(day, can, SECTIONS);
+      if (to !== "/") nav(to, { replace: true });
+    }
+  }, [day, can, loc.pathname, nav]);
   return children;
+}
+
+/** Shows the screen only when the day's stage allows it; otherwise says why and where to go. */
+function Gate({ path, children }: { path: string; children: ReactElement }) {
+  const { day } = useDay();
+  const a = access(path, day);
+  if (a.mode === "open") return children;
+  return <Locked path={path} reason={a.reason} hidden={a.mode === "hidden"} />;
 }
 
 function Layout() {
   const theme = useTheme();
   const { me, ready } = useAuth();
+  const loc = useLocation();
   if (!ready) return <div className="center" role="status">Loading…</div>;
-  if (!me) { sentToSafety = null; return <Login />; }
-  return (<SafetyFirst id={me.id}>
+  if (!me) return <Login />;
+  // second-monitor window: /orders?station=orders shows only that screen, full width, and unlocks itself when the day reaches it
+  const station = new URLSearchParams(loc.search).get("station");
+  if (station === "orders" || station === "pos") {
+    const path = station === "orders" ? "/orders" : "/pos";
+    const Page = PAGES[path]!;
+    return (<DayProvider><div className="station"><DayBar /><main><Gate path={path}><Page /></Gate></main></div></DayProvider>);
+  }
+  return (<DayProvider><Landing>
     <div className="shell">
       <Sidebar theme={theme} />
       <main>
+        <DayBar />
         <Outlet />
       </main>
-    </div></SafetyFirst>
+    </div></Landing></DayProvider>
   );
 }
 
@@ -64,7 +92,7 @@ export default function App() {
           const Page = PAGES[s.path];
           return (
             <Route key={s.path} path={s.path} index={s.path === "/"}
-              element={!can(...s.perms) ? <NoAccess /> : s.built && Page ? <Page /> : <ComingSoon path={s.path} />} />
+              element={!can(...s.perms) ? <NoAccess /> : s.built && Page ? <Gate path={s.path}><Page /></Gate> : <ComingSoon path={s.path} />} />
           );
         })}
         <Route path="*" element={<Navigate to="/" replace />} />

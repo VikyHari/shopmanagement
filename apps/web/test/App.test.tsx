@@ -18,6 +18,12 @@ const DASH = {
   sales: { billCount: 0, grossPaise: 0, discountPaise: 0, netPaise: 0, cogsPaise: 0, marginPaise: 0, byMethod: {}, voidedCount: 0, voidedPaise: 0 },
   upi: { matchedPaise: 0, unsettledPaise: 0, mismatches: 0, unknown: 0 },
 };
+const DAY_TRADING = {
+  day: "2026-12-10", phase: "trading", operator: { id: "someone-else", name: "Other" }, youAreOperator: false, registerOpen: true, shiftNo: "DAY-2026-12-10", previousDayOpen: null,
+  opening: { done: 5, total: 5 }, closing: { done: 0, total: 5 }, unverifiedDays: 0, tomorrow: null,
+  steps: [{ key: "open_checks", label: "Opening checks", state: "done", detail: "5 of 5 done" }, { key: "start_day", label: "Start", state: "done", detail: "DAY-2026-12-10" }, { key: "trading", label: "Trading", state: "current", detail: "open now" }],
+  next: { path: "/pos", label: "Take orders", why: "The day is open." },
+};
 const CATALOG = [{ id: "cola", sku: "C", name: "Cola", category: "bev", line: "packaged", pricePaise: 4000, availableMilli: 5000 }];
 
 interface Call { method: string; path: string; headers: Record<string, string>; body: unknown }
@@ -47,6 +53,7 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
     if (key === "GET /safety/status") return reply(200, { day: "2026-12-10", stopSale: false, issues: [] });
     if (key === "GET /pos/session") return reply(200, { current: { id: "p1", userId: "u1", userName: "Test User", startedAt: "2026-12-10T04:00:00.000Z" }, mine: true });
     if (key === "GET /analysis") return reply(200, ANALYSIS);
+    if (key === "GET /day/status") return reply(200, DAY_TRADING);
     if (key === "GET /dashboard") return reply(200, DASH);
     if (key === "GET /pos/catalog") return reply(200, CATALOG);
     if (key === "GET /shifts/current") return reply(200, { open: false });
@@ -77,7 +84,7 @@ describe("sign in and access", () => {
     expect(await screen.findByText(/Your role cannot open this page/)).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = [...nav.querySelectorAll("a")].map((a) => a.textContent?.replace(/[^\p{L} ]/gu, "").trim());
-    expect(names).toEqual(["Safety check", "POS", "Orders", "Inventory", "Finance", "Approvals"]);
+    expect(names).toEqual(["Safety check", "End of day", "POS", "Orders", "Inventory", "Finance", "Approvals"]);
   });
 });
 
@@ -836,5 +843,132 @@ describe("POS asks how the order is served", () => {
     expect(screen.getByText(/Total to pay/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Yes, go to payment" }));
     expect(screen.getByRole("button", { name: /Charge/ })).toBeDisabled();
+  });
+});
+
+describe("end of day", () => {
+  const SAFETY = {
+    day: "2026-12-10", dailyDone: 0, dailyTotal: 2, stopSale: false, issues: [], openingGate: false, temps: [], notes: [], licences: [],
+    items: [
+      { key: "close_cleaning", label: "Kitchen, floor and bins cleaned", section: "closing", state: "todo", critical: false, doneBy: null },
+      { key: "close_cash_counted", label: "Cash counted and the day closed", section: "closing", state: "done", critical: false, doneBy: "Test User" },
+    ],
+  };
+  const PRODS = [
+    { id: "chk", name: "Chicken (raw)", base_uom: "g", product_line: "input", active: 1, storage_type: "chiller" },
+    { id: "cola", name: "Cola 250ml", base_uom: "pcs", product_line: "packaged", active: 1, storage_type: "dry" },
+    { id: "roll", name: "Chicken Roll", base_uom: "pcs", product_line: "prepared", active: 1, storage_type: null },
+  ];
+
+  it("ticks a closing check, and shows the open register with a way to close it", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, { "GET /safety/today": SAFETY, "GET /shifts/current": { open: true, shiftNo: "SH-000007", shiftId: "s7" }, "GET /products": PRODS });
+    renderAt("/end-of-day");
+    await screen.findByRole("heading", { level: 1, name: "End of day" });
+    expect(await screen.findByText("1 of 2 done")).toBeInTheDocument();
+    expect(await screen.findByText(/Register SH-000007 is still open/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Count the drawer and close the day/ })).toHaveAttribute("href", "/finance");
+    await user.click(screen.getByRole("button", { name: "Done: Kitchen, floor and bins cleaned" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/safety/checklist" && JSON.stringify(c.body) === JSON.stringify({ itemKey: "close_cleaning", result: "pass" }))).toBe(true));
+  });
+
+  it("counts only the items you fill in (blind), sends 0 for none left, hides ready-made dishes, then shows differences", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, {
+      "GET /safety/today": SAFETY, "GET /products": PRODS,
+      "POST /counts": { id: "c1", sessionNo: "CNT-000009" },
+      "POST /counts/c1/lines": { countLineId: "l", systemQtyMilli: 5_000_000, countedQtyMilli: 3_500_000, varianceMilli: -1_500_000, varianceId: "v", status: "open" },
+    });
+    renderAt("/end-of-day");
+    await screen.findByRole("heading", { level: 1, name: "End of day" });
+    expect(await screen.findByLabelText(/Counted Chicken \(raw\)/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Counted Chicken Roll/)).toBeNull();           // prepared dishes are hidden by default
+    expect(screen.queryByText(/On hand|System$/)).toBeNull();                         // no system quantity column before saving
+    const save = screen.getByRole("button", { name: /Save shelf check \(0\)/ });
+    expect(save).toBeDisabled();
+    await user.type(screen.getByLabelText(/Counted Chicken \(raw\)/), "3.5");
+    await user.click(screen.getByRole("button", { name: "None left of Cola 250ml" }));
+    expect(screen.getByLabelText(/Counted Cola 250ml/)).toHaveValue("0");
+    await user.click(screen.getByRole("button", { name: /Save shelf check \(2\)/ }));
+    await screen.findByText(/Result of CNT-000009/);
+    const lines = calls.filter((c) => c.method === "POST" && c.path === "/counts/c1/lines").map((c) => c.body);
+    expect(lines).toEqual([{ productId: "chk", countedQtyMilli: 3_500_000 }, { productId: "cola", countedQtyMilli: 0 }]);
+    expect(await screen.findAllByText(/short 1.5 kg/)).not.toHaveLength(0);
+  });
+
+  it("refuses a negative or non-numeric count", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, { "GET /safety/today": SAFETY, "GET /products": PRODS });
+    renderAt("/end-of-day");
+    await user.type(await screen.findByLabelText(/Counted Chicken \(raw\)/), "-2");
+    expect(await screen.findByText(/Enter a number, 0 or more/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save shelf check/ })).toBeDisabled();
+  });
+});
+
+describe("the day's flow", () => {
+  const IDLE = { ...DAY_TRADING, phase: "idle", operator: null, youAreOperator: false, registerOpen: false, shiftNo: null, opening: { done: 0, total: 5 },
+    steps: [{ key: "open_checks", label: "Opening checks", state: "current", detail: "0 of 5 done" }], next: { path: "/safety-check", label: "Start the day", why: "Begin with the opening checks." } };
+
+  it("before the day starts, signing in lands on the opening checks and the other daily screens are locked, not clickable", async () => {
+    mockApi({ permissions: PARTNER }, { "GET /day/status": IDLE });
+    renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: /Safety check/ });
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: /Safety check/ })).toBeInTheDocument();
+    for (const name of ["POS", "Orders", "End of day"]) {
+      expect(within(nav).queryByRole("link", { name })).toBeNull();
+      expect(within(nav).getByText(new RegExp(name)).closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
+    }
+    expect(screen.getByRole("region", { name: "Today's flow" })).toHaveTextContent("Start the day");
+  });
+
+  it("typing the address of a locked screen shows why and where to go instead", async () => {
+    mockApi({ permissions: PARTNER }, { "GET /day/status": IDLE });
+    renderAt("/safety-check");
+    await screen.findByRole("heading", { level: 1, name: /Safety check/ });
+    renderAt("/pos");
+    expect(await screen.findByRole("heading", { level: 1, name: "Locked for now" })).toBeInTheDocument();
+    expect(screen.getAllByText(/The day has not started/).length).toBeGreaterThan(0);
+  });
+
+  it("the owner running the till does not see the owner screens; they come back when the day is closed", async () => {
+    const mine = { ...DAY_TRADING, operator: { id: "u1", name: "Test User" }, youAreOperator: true };
+    mockApi({ permissions: PARTNER }, { "GET /day/status": mine });
+    renderAt("/pos");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await waitFor(() => expect(within(nav).getByRole("link", { name: /POS/ })).toBeInTheDocument());
+    for (const name of ["Dashboard", "Reports", "Analysis", "Business advisor", "Audit", "Menu & billing", "Purchasing", "Logins & setup"]) expect(within(nav).queryByText(new RegExp(name))).toBeNull();
+    renderAt("/reports");
+    expect(await screen.findByRole("heading", { level: 1, name: "Owner screens are closed" })).toBeInTheDocument();
+  });
+
+  it("a second owner on their own login sees the owner screens while the till is running", async () => {
+    mockApi({ permissions: PARTNER }, {});
+    renderAt("/reports");
+    expect(await screen.findByRole("heading", { level: 1, name: /Reports/ })).toBeInTheDocument();
+  });
+
+  it("the second-monitor window shows only the Orders screen, and waits when it is not time yet", async () => {
+    mockApi({ permissions: PARTNER }, { "GET /day/status": { ...IDLE, next: { path: "/safety-check", label: "Start the day", why: "x" } } });
+    renderAt("/orders?station=orders");
+    expect(await screen.findByRole("heading", { level: 1, name: "Locked for now" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+  });
+
+  it("signing out while at the till shows what to do first, and never blocks leaving", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, { "GET /day/status": { ...DAY_TRADING, operator: { id: "u1", name: "Test User" }, youAreOperator: true }, "GET /pos/session": { current: { id: "p1", userId: "u1", userName: "Test User", startedAt: "2026-12-10T04:00:00.000Z" }, mine: true },
+      "POST /pos/session/end": { summary: { bills: 3, netPaise: 34200 } } });
+    renderAt("/pos");
+    await screen.findByRole("region", { name: "Today's flow" });
+    await user.click(await screen.findByRole("button", { name: "Sign out" }));
+    const dlg = await screen.findByRole("dialog", { name: "Before you sign out" });
+    expect(within(dlg).getByText(/Sign out of the POS so the next person/)).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Sign out of the POS" }));
+    expect(await within(dlg).findByText(/3 bill\(s\)/)).toBeInTheDocument();
+    expect(within(dlg).getByRole("button", { name: /Sign out/ })).toBeInTheDocument();
+    await user.click(within(dlg).getByRole("button", { name: "Stay signed in" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
