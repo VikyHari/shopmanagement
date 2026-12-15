@@ -11,7 +11,7 @@ interface AuthState {
   signOut: () => Promise<void>;
 }
 const KNOWN = "cipl.known-user.v1";
-const forget = () => { try { localStorage.removeItem(KNOWN); } catch { /* optional */ } };
+const forget = () => { try { localStorage.removeItem(KNOWN); sessionStorage.removeItem("cipl.acting.v1"); } catch { /* optional */ } };
 const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -32,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, []);
   useEffect(() => { void load(); }, [load]);
-  const signIn = useCallback(async (username: string, password: string) => { await api("POST", "/auth/login", { username, password }); await load(); }, [load]);
+  const signIn = useCallback(async (username: string, password: string) => { try { sessionStorage.removeItem("cipl.acting.v1"); } catch { /* optional */ } await api("POST", "/auth/login", { username, password }); await load(); }, [load]);
   const signOut = useCallback(async () => { try { await api("POST", "/auth/logout", {}); } finally { forget(); setMe(null); } }, []);
   const can = useCallback((...perms: string[]) => perms.length === 0 || perms.some((p) => me?.permissions.includes(p)), [me]);
   return <Ctx.Provider value={{ me, ready, can, signIn, signOut }}>{children}</Ctx.Provider>;

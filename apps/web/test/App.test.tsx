@@ -31,7 +31,7 @@ let calls: Call[] = [];
 /** Paths that fail the way a dead network does (the request never reaches the server). */
 let down: string[] = [];
 
-function mockApi(user: { permissions: string[] } | null, overrides: Record<string, unknown> = {}) {
+function mockApi(user: { permissions: string[]; roles?: string[] } | null, overrides: Record<string, unknown> = {}) {
   calls = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace(/^\/api/, "");
@@ -41,7 +41,7 @@ function mockApi(user: { permissions: string[] } | null, overrides: Record<strin
     const key = `${method} ${path.split("?")[0]}`;
     if (down.includes(key) || down.includes("*")) throw new TypeError("Failed to fetch");
     if (key in overrides) return reply(200, overrides[key]);
-    if (key === "GET /me") return user ? reply(200, { id: "u1", username: "x", fullName: "Test User", roles: ["managing_partner"], permissions: user.permissions }) : reply(401, { code: "unauthenticated", message: "Sign in required" });
+    if (key === "GET /me") return user ? reply(200, { id: "u1", username: "x", fullName: "Test User", roles: (user as { roles?: string[] }).roles ?? ["managing_partner"], permissions: user.permissions }) : reply(401, { code: "unauthenticated", message: "Sign in required" });
     if (method === "POST" && /^\/sales\/[^/]+\/print$/.test(path)) {
       return reply(200, { saleId: "s1", copyNo: printCount++, billNo: "B-000007", soldAt: "2026-12-10T06:00:00.000Z", seller: "Test User", status: "completed",
         lines: [{ name: "Chicken Nuggets", qty: 1, unitPaise: 5000, totalPaise: 5000 }], subtotalPaise: 5000, discountPaise: 0, taxPaise: 0, gstMode: "none", gstRateBp: 0, payablePaise: 5000, payments: [{ method: "cash", amountPaise: 5000 }] });
@@ -924,7 +924,7 @@ describe("the day's flow", () => {
     steps: [{ key: "open_checks", label: "Opening checks", state: "current", detail: "0 of 5 done" }], next: { path: "/safety-check", label: "Start the day", why: "Begin with the opening checks." } };
 
   it("before the day starts, signing in lands on the opening checks and the other daily screens are locked, not clickable", async () => {
-    mockApi({ permissions: PARTNER }, { "GET /day/status": IDLE });
+    mockApi({ permissions: CASHIER }, { "GET /day/status": IDLE });
     renderAt("/");
     await screen.findByRole("heading", { level: 1, name: /Safety check/ });
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -937,7 +937,7 @@ describe("the day's flow", () => {
   });
 
   it("typing the address of a locked screen shows why and where to go instead", async () => {
-    mockApi({ permissions: PARTNER }, { "GET /day/status": IDLE });
+    mockApi({ permissions: CASHIER }, { "GET /day/status": IDLE });
     renderAt("/safety-check");
     await screen.findByRole("heading", { level: 1, name: /Safety check/ });
     renderAt("/pos");
@@ -945,15 +945,12 @@ describe("the day's flow", () => {
     expect(screen.getAllByText(/The day has not started/).length).toBeGreaterThan(0);
   });
 
-  it("the owner running the till does not see the owner screens; they come back when the day is closed", async () => {
-    const mine = { ...DAY_TRADING, operator: { id: "u1", name: "Test User" }, youAreOperator: true };
-    mockApi({ permissions: PARTNER }, { "GET /day/status": mine });
+  it("an owner is never locked out: every screen is in the menu while the till is running", async () => {
+    mockApi({ permissions: PARTNER }, { "GET /day/status": { ...DAY_TRADING, operator: { id: "u1", name: "Test User" }, youAreOperator: true } });
     renderAt("/pos");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    await waitFor(() => expect(within(nav).getByRole("link", { name: /POS/ })).toBeInTheDocument());
-    for (const name of ["Dashboard", "Reports", "Analysis", "Business advisor", "Audit", "Menu & billing", "Purchasing", "Logins & setup"]) expect(within(nav).queryByText(new RegExp(name))).toBeNull();
-    renderAt("/reports");
-    expect(await screen.findByRole("heading", { level: 1, name: "Owner screens are closed" })).toBeInTheDocument();
+    for (const name of ["Reports", "Audit", "POS", "End of day"]) expect(await within(nav).findByRole("link", { name: new RegExp(name) })).toBeInTheDocument();
+    expect(within(nav).queryByText(/🔒/)).toBeNull();
   });
 
   it("a second owner on their own login sees the owner screens while the till is running", async () => {
@@ -963,7 +960,7 @@ describe("the day's flow", () => {
   });
 
   it("the second-monitor window shows only the Orders screen, and waits when it is not time yet", async () => {
-    mockApi({ permissions: PARTNER }, { "GET /day/status": { ...IDLE, next: { path: "/safety-check", label: "Start the day", why: "x" } } });
+    mockApi({ permissions: CASHIER }, { "GET /day/status": { ...IDLE, next: { path: "/safety-check", label: "Start the day", why: "x" } } });
     renderAt("/orders?station=orders");
     expect(await screen.findByRole("heading", { level: 1, name: "Locked for now" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
@@ -1020,5 +1017,26 @@ describe("the cashier login and the staff screen", () => {
     await screen.findByText(/Login till-1 created/);
     expect(calls.find((c) => c.method === "POST" && c.path === "/users")?.body).toEqual({ username: "till-1", fullName: "Till One", password: "a-long-test-pass", roles: ["cashier"] });
     expect(screen.queryByRole("button", { name: "Switch off" })).toBeNull(); // owners are never switched off here
+  });
+});
+
+describe("the shared super admin login", () => {
+  it("asks which owner is using it before anything else, records the answer, and then opens every screen", async () => {
+    const user = userEvent.setup();
+    sessionStorage.clear();
+    mockApi({ permissions: PARTNER, roles: ["super_admin"] }, { "GET /acting/choices": { names: ["Vigneshwar", "Lakshman", "Elavarasan"] }, "POST /acting": { ok: true } });
+    renderAt("/");
+    expect(await screen.findByRole("heading", { name: "Who is signing in?" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Lakshman" }));
+    expect(calls.find((c) => c.method === "POST" && c.path === "/acting")?.body).toEqual({ name: "Lakshman" });
+    expect(await screen.findByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Who is signing in?" })).toBeNull();
+  });
+
+  it("shows who is in charge today on the day strip", async () => {
+    mockApi({ permissions: PARTNER }, { "GET /day/status": { ...DAY_TRADING, inCharge: { name: "Elavarasan", at: "2026-12-10T04:00:00.000Z" } } });
+    renderAt("/safety-check");
+    expect(await screen.findByText("Elavarasan")).toBeInTheDocument();
   });
 });

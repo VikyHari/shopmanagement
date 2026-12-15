@@ -25,6 +25,7 @@ export function DayBar() {
           </li>
         ))}
       </ol>
+      {(day.inCharge || day.operator) && <p className="sub">In charge today: <b>{day.inCharge?.name ?? day.operator?.name}</b></p>}
       <p className="nextline">
         <b>Next:</b> {canGo ? <Link to={day.next.path}>{day.next.label}</Link> : <span>{day.next.label}</span>} <span className="sub">{day.next.why}</span>
         {can("pos.sell") && (day.phase === "ready" || day.phase === "trading") && (

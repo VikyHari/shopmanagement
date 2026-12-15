@@ -7,6 +7,7 @@ export interface DayStatus {
   day: string; phase: Phase; operator: { id: string; name: string } | null; youAreOperator: boolean; registerOpen: boolean; shiftNo: string | null; previousDayOpen: string | null;
   opening: { done: number; total: number }; closing: { done: number; total: number }; unverifiedDays: number; steps: DayStep[];
   next: { path: string; label: string; why: string };
+  inCharge?: { name: string; at: string } | null;
   tomorrow: { lowStock: number; openCountDifferences: number; pendingApprovals: number; unverifiedDays: number } | null;
 }
 
@@ -25,19 +26,13 @@ const OPEN_IN: Record<Phase, string[]> = {
   closing: ["/safety-check", "/end-of-day", "/inventory", "/finance", "/approvals"],
   closed: ["/end-of-day", "/finance", "/approvals"],
 };
-const WORKING: Phase[] = ["opening", "ready", "trading", "closing"];
 
 export type Access = { mode: "open" } | { mode: "locked" | "hidden"; reason: string };
 
 export function access(path: string, day: DayStatus | null | undefined, opts: { frontline?: boolean } = {}): Access {
-  if (opts.frontline && FRONTLINE_HIDDEN.includes(path)) return { mode: "hidden", reason: "This screen is for the owners. Your day is on four screens: Safety check, POS, Orders and End of day." };
+  if (!opts.frontline) return { mode: "open" }; // owners and other staff are never locked out: the day's flow is for the till login
+  if (FRONTLINE_HIDDEN.includes(path) || OWNER_SCREENS.includes(path)) return { mode: "hidden", reason: "This screen is for the owners. Your day is on four screens: Safety check, POS, Orders and End of day." };
   if (!day) return { mode: "open" }; // status not known (loading, or the server could not be reached): do not lock anyone out
-  if (OWNER_SCREENS.includes(path)) {
-    if (!WORKING.includes(day.phase)) return { mode: "open" };
-    if (day.operator && !day.youAreOperator) return { mode: "open" }; // another owner, on their own login
-    return { mode: "hidden", reason: "Owner screens are closed while the day is being run on this login. To see them, an owner signs in with their own account on another computer or window. They also open once the day is closed." };
-  }
-  if (day.previousDayOpen && path === "/finance") return { mode: "open" };
   if (OPEN_IN[day.phase].includes(path)) return { mode: "open" };
   return { mode: "locked", reason: lockReason(path, day) };
 }
@@ -56,7 +51,7 @@ function lockReason(path: string, day: DayStatus): string {
 /** Where a person should land right after signing in. */
 export function landing(day: DayStatus, can: (...p: string[]) => boolean, sections: { path: string; perms: string[] }[], opts: { frontline?: boolean } = {}): string {
   const usable = (p: string) => access(p, day, opts).mode === "open" && sections.some((s) => s.path === p && can(...s.perms));
-  if (day.operator && !day.youAreOperator && usable("/")) return "/"; // a second owner arrives to look at the figures, not to run the till
+  if (!opts.frontline && usable("/")) return "/"; // an owner arrives at the dashboard; the day is run by the till login
   if (usable(day.next.path)) return day.next.path;
   const first = ["/safety-check", "/end-of-day", "/inventory", "/finance", "/approvals", "/"].find(usable);
   return first ?? "/";

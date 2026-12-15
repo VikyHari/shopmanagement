@@ -1,6 +1,7 @@
 /** Role → permission map. Source of truth for RBAC (see docs/USER_ROLES_AND_PERMISSIONS.md). */
 export type RoleCode =
   | "owner"
+  | "super_admin"
   | "managing_partner"
   | "cashier"
   | "purchase_manager"
@@ -22,6 +23,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly string[]> = {
     "pos.sell", "outward.request", "stock.count", "cash.close", "cash.verify", "expense.write", "approval.request",
     "purchase.request", "grn.write", "invoice.write", "supplier.pay.execute", "billing.config", "capital.record", "reports.finance", "reports.stock", "reports.purchase", "product.supplier_map",
   ],
+  super_admin: [], // filled below: the same rights as an owner
   managing_partner: [
     "outward.request", "stock.view", "supplier.write", "catalog.view",
     "pos.sell", "reports.business", "audit.view", "approval.view", "approval.request",
@@ -44,6 +46,9 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly string[]> = {
   auditor: ["stock.view", "catalog.view", "reports.business", "audit.view", "approval.view"],
   sysadmin: ["user.manage", "system.config", "audit.view"],
 };
+
+// the shared super admin login holds every owner right; the person using it is asked for and recorded by name
+(ROLE_PERMISSIONS as Record<string, readonly string[]>).super_admin = ROLE_PERMISSIONS.owner;
 
 /** Which permission is needed to decide each approval action type. */
 export const APPROVAL_ACTIONS: Record<string, string> = {

@@ -26,6 +26,8 @@ export interface DayStatus {
   unverifiedDays: number;
   steps: DayStep[];
   next: { path: string; label: string; why: string };
+  /** The owner who last said they are using the shared super admin login today. */
+  inCharge: { name: string; at: string } | null;
   /** What tomorrow's opening will need, shown once the day is closed. */
   tomorrow: { lowStock: number; openCountDifferences: number; pendingApprovals: number; unverifiedDays: number } | null;
 }
@@ -66,7 +68,10 @@ export function dayStatus(ctx: Ctx, user: AuthUser): DayStatus {
   const closer = todayShift ? (ctx.db.prepare("SELECT closed_by, closed_at FROM shift_close WHERE shift_id = ?").get(todayShift.id) as { closed_by: string; closed_at: string } | undefined) : undefined;
   if (closer) acts.push({ id: closer.closed_by, at: closer.closed_at });
   const lead = acts.sort((a, b) => (a.at < b.at ? 1 : -1))[0];
-  const operator = phase === "idle" || phase === "closed" || !lead ? null : { id: lead.id, name: names.get(lead.id) ?? "" };
+  // the shared super admin login is asked "which owner are you?"; the latest answer today is the name shown for it
+  const inCharge = ctx.db.prepare("SELECT user_id, acting_name, at FROM in_charge WHERE business_day = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(day) as { user_id: string; acting_name: string; at: string } | undefined;
+  const nameOf = (id: string) => (inCharge && inCharge.user_id === id ? inCharge.acting_name : names.get(id) ?? "");
+  const operator = phase === "idle" || phase === "closed" || !lead ? null : { id: lead.id, name: nameOf(lead.id) };
 
   const registerClosed = !!todayShift && todayShift.status !== "open";
   const flags = [
@@ -104,6 +109,6 @@ export function dayStatus(ctx: Ctx, user: AuthUser): DayStatus {
 
   return {
     day, phase, operator, youAreOperator: !!operator && operator.id === user.id, registerOpen: !!openShift, shiftNo: todayShift?.shift_no ?? openShift?.shift_no ?? null,
-    previousDayOpen, opening: { done: openingDone, total: opening.length }, closing: { done: closingDone, total: closing.length }, unverifiedDays, steps, next, tomorrow,
+    previousDayOpen, opening: { done: openingDone, total: opening.length }, closing: { done: closingDone, total: closing.length }, unverifiedDays, steps, next, tomorrow, inCharge: inCharge ? { name: inCharge.acting_name, at: inCharge.at } : null,
   };
 }

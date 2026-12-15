@@ -4,7 +4,7 @@ import { z } from "zod";
 import { decideApproval, getApproval, requestApproval } from "./approvals.js";
 import { audit, verifyChain } from "./audit.js";
 import { type AuthUser, authenticate, createUser, deactivateUser, login, logout } from "./auth.js";
-import { AppError, type Ctx, businessDayRange, defaultNow } from "./core.js";
+import { AppError, type Ctx, businessDay, businessDayRange, defaultNow, newId } from "./core.js";
 import type { Db } from "./db.js";
 import { createProduct, updateProduct, createRecipeVersion, currentPrice, getProduct, recipeCost, setPrice } from "./catalog.js";
 import { withIdempotency } from "./idempotency.js";
@@ -104,6 +104,22 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.get("/me", async (req) => {
     const u = me(req);
     return { id: u.id, username: u.username, fullName: u.fullName, roles: u.roles, permissions: [...u.permissions].sort() };
+  });
+
+  // the shared super admin login says which owner is using it; asked at every sign-in and kept for the day
+  const ownerNames = () => (db.prepare("SELECT DISTINCT u.full_name n FROM user u JOIN user_role r ON r.user_id = u.id WHERE r.role_code = 'owner' AND u.active = 1 ORDER BY u.full_name").all() as { n: string }[]).map((r) => r.n);
+  const needSuper = (req: Parameters<typeof me>[0]) => { if (!me(req).roles.includes("super_admin")) throw new AppError("forbidden", 403, "Only the super admin login is asked this"); };
+  app.get("/acting/choices", async (req) => { needSuper(req); return { names: ownerNames() }; });
+  app.post("/acting", async (req) => {
+    needSuper(req);
+    const { name } = z.object({ name: z.string() }).parse(req.body);
+    if (!ownerNames().includes(name)) throw new AppError("invalid_name", 400, "Choose one of the owners from the list");
+    const u = me(req);
+    db.transaction(() => {
+      db.prepare("INSERT INTO in_charge (id, business_day, user_id, acting_name, at) VALUES (?,?,?,?,?)").run(newId(), businessDay(ctx.now()), u.id, name, ctx.now());
+      audit(ctx, { userId: u.id, action: "super_admin.acting_as", entityType: "user", entityId: u.id, newValue: { name } });
+    })();
+    return { ok: true, name };
   });
 
   app.get("/users", { preHandler: need("user.manage") }, async () =>

@@ -8,6 +8,7 @@ import ComingSoon from "./pages/ComingSoon";
 import Dashboard from "./pages/Dashboard";
 import EndOfDay from "./pages/EndOfDay";
 import Staff from "./pages/Staff";
+import { ActingGate } from "./components/ActingGate";
 import Finance from "./pages/Finance";
 import Inventory from "./pages/Inventory";
 import Login from "./pages/Login";
@@ -65,22 +66,22 @@ function Layout() {
   const loc = useLocation();
   if (!ready) return <div className="center" role="status">Loading…</div>;
   if (!me) return <Login />;
+  const wrap = (el: ReactElement) => (me.roles.includes("super_admin") ? <ActingGate>{el}</ActingGate> : el);
   // second-monitor window: /orders?station=orders shows only that screen, full width, and unlocks itself when the day reaches it
   const station = new URLSearchParams(loc.search).get("station");
   if (station === "orders" || station === "pos") {
     const path = station === "orders" ? "/orders" : "/pos";
     const Page = PAGES[path]!;
-    return (<DayProvider><div className="station"><DayBar /><main><Gate path={path}><Page /></Gate></main></div></DayProvider>);
+    return wrap(<DayProvider><div className="station"><DayBar /><main><Gate path={path}><Page /></Gate></main></div></DayProvider>);
   }
-  return (<DayProvider><Landing>
+  return wrap(<DayProvider><Landing>
     <div className="shell">
       <Sidebar theme={theme} />
       <main>
         <DayBar />
         <Outlet />
       </main>
-    </div></Landing></DayProvider>
-  );
+    </div></Landing></DayProvider>);
 }
 
 export default function App() {

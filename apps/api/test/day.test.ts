@@ -109,3 +109,24 @@ describe("staff logins", () => {
     for (const p of ["user.manage", "reports.business", "cash.verify"]) expect(me.permissions).not.toContain(p);
   });
 });
+
+describe("shared super admin login", () => {
+  it("holds every owner right, must name an owner, and that name is the one shown as in charge for the day", async () => {
+    const env = await makeEnv();
+    const tok = await signIn(env, "owner1");
+    expect((await call(env, tok, "POST", "/users", { username: "super", fullName: "Super Admin", password: "a-long-test-password", roles: ["super_admin"] })).statusCode).toBe(201);
+    const st = await signIn(env, "super", "a-long-test-password");
+    const me = (await call(env, st, "GET", "/me")).json() as { permissions: string[] };
+    for (const p of ["user.manage", "reports.business", "cash.verify", "pos.sell"]) expect(me.permissions).toContain(p);
+    const choices = (await call(env, st, "GET", "/acting/choices")).json() as { names: string[] };
+    expect(choices.names.length).toBeGreaterThan(0);
+    expect((await call(env, st, "POST", "/acting", { name: "Somebody Else" })).statusCode).toBe(400);
+    expect((await call(env, tok, "GET", "/acting/choices")).statusCode).toBe(403); // a personal owner login is never asked
+    const name = choices.names[0]!;
+    expect((await call(env, st, "POST", "/acting", { name })).statusCode).toBe(200);
+    expect((await call(env, st, "POST", "/safety/checklist", { itemKey: ((await call(env, st, "GET", "/safety/today")).json().items as { key: string; section: string; needsReading: boolean }[]).find((i) => i.section === "opening" && !i.needsReading)!.key, result: "pass" })).statusCode).toBe(200);
+    const d = (await call(env, st, "GET", "/day/status")).json() as { inCharge: { name: string } | null; operator: { name: string } | null };
+    expect(d.inCharge?.name).toBe(name);
+    expect(d.operator?.name).toBe(name);
+  });
+});

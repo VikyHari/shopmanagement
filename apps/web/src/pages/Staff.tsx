@@ -5,6 +5,7 @@ import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 interface User { id: string; username: string; fullName: string; active: boolean; roles: string[]; createdAt: string }
 const ROLES: [string, string][] = [
   ["cashier", "Cashier: runs the day (opening checks, POS, Orders, end of day)"],
+  ["super_admin", "Super admin: shared login with every owner right. It asks which owner is using it, every time"],
   ["inventory_manager", "Stock manager: stock and counts"],
   ["purchase_manager", "Purchase manager: buying and goods received"],
   ["accountant", "Accountant: finance and verifying the cash"],
