@@ -117,17 +117,23 @@ describe("shared super admin login", () => {
     expect((await call(env, tok, "POST", "/users", { username: "super", fullName: "Super Admin", password: "a-long-test-password", roles: ["super_admin"] })).statusCode).toBe(201);
     const st = await signIn(env, "super", "a-long-test-password");
     const me = (await call(env, st, "GET", "/me")).json() as { permissions: string[] };
-    for (const p of ["user.manage", "reports.business", "cash.verify", "pos.sell"]) expect(me.permissions).toContain(p);
+    for (const p of ["user.manage", "reports.business", "cash.verify", "stock.adjust.approve", "purchase.approve"]) expect(me.permissions).toContain(p);
+    for (const p of ["pos.sell", "stock.count", "cash.close"]) expect(me.permissions).not.toContain(p); // the day's work is the cashier's
     const choices = (await call(env, st, "GET", "/acting/choices")).json() as { names: string[] };
     expect(choices.names.length).toBeGreaterThan(0);
     expect((await call(env, st, "POST", "/acting", { name: "Somebody Else" })).statusCode).toBe(400);
     expect((await call(env, tok, "GET", "/acting/choices")).statusCode).toBe(403); // a personal owner login is never asked
     const name = choices.names[0]!;
     expect((await call(env, st, "POST", "/acting", { name })).statusCode).toBe(200);
-    expect((await call(env, st, "POST", "/safety/checklist", { itemKey: ((await call(env, st, "GET", "/safety/today")).json().items as { key: string; section: string; needsReading: boolean }[]).find((i) => i.section === "opening" && !i.needsReading)!.key, result: "pass" })).statusCode).toBe(200);
+    const key = ((await call(env, st, "GET", "/safety/today")).json().items as { key: string; section: string; needsReading: boolean }[]).find((i) => i.section === "opening" && !i.needsReading)!.key;
+    expect((await call(env, st, "POST", "/safety/checklist", { itemKey: key, result: "pass" })).statusCode).toBe(403); // the super admin watches the day, it does not record it
+    const ct = await signIn(env, "cash");
+    expect((await call(env, ct, "POST", "/safety/checklist", { itemKey: key, result: "pass" })).statusCode).toBe(200);
+    expect((await call(env, st, "GET", "/safety/today")).statusCode).toBe(200); // but it can read the report
+    expect((await call(env, st, "POST", "/shifts", { openingFloatPaise: 100000 })).statusCode).toBe(403);
     const d = (await call(env, st, "GET", "/day/status")).json() as { inCharge: { name: string } | null; operator: { name: string } | null };
     expect(d.inCharge?.name).toBe(name);
-    expect(d.operator?.name).toBe(name);
+    expect(d.operator?.name).toBe("cash"); // the cashier is running the day
   });
 });
 

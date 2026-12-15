@@ -1040,3 +1040,25 @@ describe("the shared super admin login", () => {
     expect(await screen.findByText("Elavarasan")).toBeInTheDocument();
   });
 });
+
+describe("the super admin watches the day but does not work it", () => {
+  const SUPER = [...PARTNER.filter((p) => !["pos.sell", "stock.count", "cash.close"].includes(p)), "purchase.request", "grn.write"];
+  const ITEMS = { day: "2026-12-10", dailyDone: 0, dailyTotal: 1, stopSale: false, issues: [], openingGate: false, temps: [], notes: [], licences: [],
+    items: [{ key: "a", label: "Opening A", section: "opening", state: "todo", needsReading: false, critical: false, responsibleRole: "any", passRule: "x" }] };
+  it("Safety check is a read-only report: no Pass or Failed buttons, no temperature form", async () => {
+    mockApi({ permissions: SUPER }, { "GET /safety/today": ITEMS });
+    renderAt("/safety-check");
+    await screen.findByText("Opening A");
+    expect(screen.getByText(/Monitoring view/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Done: Opening A|Pass/ })).toBeNull();
+    expect(screen.queryByText("Record a temperature")).toBeNull();
+  });
+  it("POS and Orders are not in the menu, but the monitoring and management screens are", async () => {
+    mockApi({ permissions: SUPER }, {});
+    renderAt("/reports");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).queryByRole("link", { name: /POS/ })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: /Orders/ })).toBeNull();
+    for (const n of ["Safety check", "Inventory", "Purchasing", "Reports", "Analysis", "Approvals"]) expect(within(nav).getByRole("link", { name: new RegExp(n) })).toBeInTheDocument();
+  });
+});

@@ -68,7 +68,8 @@ export default function EndOfDay() {
                 <td>
                   {i.state === "done" && <span className="chip ok"><span aria-hidden="true">✓</span> Done{i.doneBy ? ` by ${i.doneBy}` : ""}</span>}
                   {i.state === "failed" && <span className="chip bad"><span aria-hidden="true">⚠</span> Failed <Link to="/safety-check">fix it</Link></span>}
-                  {i.state === "todo" && <button type="button" aria-label={`Done: ${i.label}`} onClick={() => void tick(i.key)}>Done</button>}
+                  {i.state === "todo" && !can("pos.sell", "stock.count", "cash.close") && <span className="chip warn"><span aria-hidden="true">⏳</span> Waiting for the cashier</span>}
+                  {i.state === "todo" && can("pos.sell", "stock.count", "cash.close") && <button type="button" aria-label={`Done: ${i.label}`} onClick={() => void tick(i.key)}>Done</button>}
                 </td>
               </tr>
             ))}
@@ -87,7 +88,7 @@ export default function EndOfDay() {
         {registerOpen && shift.data && can("cash.close") && (
           <CloseRegister shift={shift.data} onDone={async (m) => { setFlash(m); await Promise.all([shift.reload(), reloadDay()]); }} />
         )}
-        {registerOpen && !can("cash.close") && <p className="sub">A person who may close the register must count the drawer here.</p>}
+        {registerOpen && !can("cash.close") && <p className="sub">The cashier counts the drawer and closes the register. You can see the result here, and verify the day on Finance afterwards.</p>}
         <p className="sub">Before you lock up: waste and staff meals noted, gas and power off, doors locked. A second owner verifies the day afterwards.</p>
       </div>
     </>

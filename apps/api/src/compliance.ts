@@ -13,7 +13,8 @@ export const inSafeRange = (kind: TempKind, c10: number): boolean => {
   return "max" in r ? c10 <= r.max * 10 : c10 >= r.min * 10;
 };
 
-const canRecord = (u: AuthUser) => ["pos.sell", "stock.count", "cash.close", "reports.business"].some((p) => u.permissions.has(p));
+// whoever works the day may record its checks; people who only monitor (reports) can read them but not record
+const canRecord = (u: AuthUser) => ["pos.sell", "stock.count", "cash.close"].some((p) => u.permissions.has(p));
 const need = (u: AuthUser) => { if (!canRecord(u)) throw new AppError("forbidden", 403, "You do not have permission for this"); };
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 

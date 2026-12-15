@@ -47,8 +47,10 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly string[]> = {
   sysadmin: ["user.manage", "system.config", "audit.view"],
 };
 
-// the shared super admin login holds every owner right; the person using it is asked for and recorded by name
-(ROLE_PERMISSIONS as Record<string, readonly string[]>).super_admin = ROLE_PERMISSIONS.owner;
+// the shared super admin login runs and monitors the business (stock, buying, money, reports, approvals, audit) but never works the day itself:
+// selling, the day's checks, the shelf count and closing the register belong to the cashier login. The person using it is asked for and recorded by name.
+const DAY_WORK = new Set(["pos.sell", "stock.count", "cash.close"]);
+(ROLE_PERMISSIONS as Record<string, readonly string[]>).super_admin = ROLE_PERMISSIONS.owner.filter((p) => !DAY_WORK.has(p));
 
 /** Which permission is needed to decide each approval action type. */
 export const APPROVAL_ACTIONS: Record<string, string> = {

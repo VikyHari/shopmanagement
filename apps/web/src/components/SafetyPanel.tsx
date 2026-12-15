@@ -24,6 +24,7 @@ const SECTIONS: [string, string][] = [["opening", "Opening checklist"], ["during
 export function SafetyPanel() {
   const { can } = useAuth();
   const owner = can("reports.business", "billing.config"); // a till login sees only the day's checks and temperatures
+  const doer = can("pos.sell", "stock.count", "cash.close"); // only whoever works the day records its checks; everyone else watches
   const { data: d, error, loading, reload } = useFetch<Safety>("/safety/today", 30000);
   const [msg, setMsg] = useState<{ kind: "ok" | "bad" | "warn"; text: string } | null>(null);
   const [t, setT] = useState({ kind: "chiller" as Kind, place: "", reading: "", action: "" });
@@ -54,7 +55,7 @@ export function SafetyPanel() {
           {i.state !== "todo" && <div className="sub">{i.doneBy}, {hhmm(i.doneAt!)}{i.readingC !== null ? `, ${i.readingC} °C` : ""}{i.actionTaken ? ` · action: ${i.actionTaken}` : ""}{i.isCorrection ? " · correction" : ""}</div>}
           {i.state === "failed" && <div role="alert"><b>What to do:</b> {i.correctiveAction}</div>}
         </div>
-        {!i.done && !i.needsReading && (
+        {doer && !i.done && !i.needsReading && (
           <span className="row">
             {f.fail && <Field label="Corrective action"><input aria-label={`Corrective action for ${i.label}`} value={f.action} onChange={(e) => setField(i, { action: e.target.value })} /></Field>}
             {!f.fail && <button type="button" onClick={() => void run(() => api("POST", "/safety/checklist", { itemKey: i.key, result: "pass" }), "Ticked.")} aria-label={`Done: ${i.label}`}>Pass</button>}
@@ -62,7 +63,7 @@ export function SafetyPanel() {
             {f.fail && <button type="button" className="btn-p" disabled={!f.action.trim()} onClick={() => void run(() => api("POST", "/safety/checklist", { itemKey: i.key, result: "fail", actionTaken: f.action }), "Failure recorded.")}>Record failure</button>}
           </span>
         )}
-        {!i.done && i.needsReading && (
+        {doer && !i.done && i.needsReading && (
           <span className="row">
             <Field label="Which one"><input style={{ width: 110 }} value={f.place} placeholder={kind === "freezer" ? "Freezer 1" : kind === "chiller" ? "Chiller 1" : "Dish"} onChange={(e) => setField(i, { place: e.target.value })} /></Field>
             <Field label="°C"><input inputMode="decimal" aria-label={`Reading for ${i.label}`} style={{ width: 80 }} value={f.reading} onChange={(e) => setField(i, { reading: e.target.value })} /></Field>
@@ -93,7 +94,8 @@ export function SafetyPanel() {
         <KpiCard variant="hi" label="Today's routine" value={`${d.dailyDone} / ${d.dailyTotal}`} note="opening, during the day and closing" />
         <KpiCard label="Temperature readings today" value={d.temps.length} note={d.temps.length === 0 ? "none yet: record at least morning and evening" : `${d.temps.filter((x) => !x.inRange).length} out of range`} />
       </section>
-      <Card title="Record a temperature">
+      {!doer && <Notice kind="warn">Monitoring view. The cashier records the day's checks and temperatures; you can see them here as they are done.</Notice>}
+      {doer && <Card title="Record a temperature">
         <form className="row" onSubmit={(e) => { e.preventDefault(); void run(() => api("POST", "/safety/temperature", { kind: t.kind, place: t.place, readingC: reading, actionTaken: t.action || undefined }), "Recorded.").then(() => setT({ ...t, reading: "", action: "" })); }}>
           <Field label="What"><select value={t.kind} onChange={(e) => setT({ ...t, kind: e.target.value as Kind })}>{Object.entries(SAFE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Field>
           <Field label="Which one (e.g. Chiller 1)"><input value={t.place} onChange={(e) => setT({ ...t, place: e.target.value })} /></Field>
@@ -103,7 +105,7 @@ export function SafetyPanel() {
         </form>
         {bad && <p className="chip bad"><span aria-hidden="true">✕</span> {SAFE[t.kind].label}. Food sales will stop until a new reading for this place is in range.</p>}
         <Tbl head={["Time", "What", "Which", "Reading", "Result", "Action", "By"]} num={[3]} empty="No readings yet today." rows={d.temps.map((x) => [hhmm(x.at), x.kind.replace("_", " "), x.place, `${x.readingC} °C`, x.inRange ? <StatusChip key="o" tone="ok" icon="✓" text="OK" /> : <StatusChip key="b" tone="bad" icon="✕" text="Out of range" />, x.actionTaken ?? "", x.by])} />
-      </Card>
+      </Card>}
       {SECTIONS.map(([k, label]) => <Card key={k} title={label}>{d.items.filter((i) => i.section === k).map(row)}</Card>)}
       {owner && <HoldsCard run={run} />}
       {owner && <PlacesCard run={run} canEdit={can("billing.config")} />}
