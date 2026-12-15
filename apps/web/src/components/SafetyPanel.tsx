@@ -17,11 +17,13 @@ const SAFE = { chiller: { max: 5, label: "Chiller: 5 °C or below" }, freezer: {
 type Kind = keyof typeof SAFE;
 const outOfRange = (kind: Kind, c: number) => { const r = SAFE[kind]; return "max" in r ? c > r.max : c < r.min; };
 const hhmm = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", timeStyle: "short" }).format(new Date(iso));
-const SECTIONS: [string, string][] = [["opening", "Opening checklist"], ["during", "During the day"], ["closing", "Closing checklist"], ["weekly", "Weekly"], ["monthly", "Monthly"]];
+// the daily routine only; weekly and monthly checks are not shown
+const SECTIONS: [string, string][] = [["opening", "Opening checklist"], ["during", "During the day"], ["closing", "Closing checklist"]];
 
 /** Today's safety and opening check: what is done, what failed, what is unsafe, and what to do about each. The server enforces the stop-sale; this screen explains it. */
 export function SafetyPanel() {
   const { can } = useAuth();
+  const owner = can("reports.business", "billing.config"); // a till login sees only the day's checks and temperatures
   const { data: d, error, loading, reload } = useFetch<Safety>("/safety/today", 30000);
   const [msg, setMsg] = useState<{ kind: "ok" | "bad" | "warn"; text: string } | null>(null);
   const [t, setT] = useState({ kind: "chiller" as Kind, place: "", reading: "", action: "" });
@@ -103,9 +105,9 @@ export function SafetyPanel() {
         <Tbl head={["Time", "What", "Which", "Reading", "Result", "Action", "By"]} num={[3]} empty="No readings yet today." rows={d.temps.map((x) => [hhmm(x.at), x.kind.replace("_", " "), x.place, `${x.readingC} °C`, x.inRange ? <StatusChip key="o" tone="ok" icon="✓" text="OK" /> : <StatusChip key="b" tone="bad" icon="✕" text="Out of range" />, x.actionTaken ?? "", x.by])} />
       </Card>
       {SECTIONS.map(([k, label]) => <Card key={k} title={label}>{d.items.filter((i) => i.section === k).map(row)}</Card>)}
-      <HoldsCard run={run} />
-      <PlacesCard run={run} canEdit={can("billing.config")} />
-      <Card title="Licences and permits">
+      {owner && <HoldsCard run={run} />}
+      {owner && <PlacesCard run={run} canEdit={can("billing.config")} />}
+      {owner && <Card title="Licences and permits">
         <Tbl head={["Licence", "Number", "Issued by", "Expires", "Status"]} empty="No licences recorded yet." rows={d.licences.map((l) => [<span key="n">{l.name}{l.required && <span className="sub"> · required to trade</span>}</span>, l.number, l.authority ?? "", l.expiresOn,
           l.status === "valid" ? <StatusChip key="s" tone="ok" icon="✓" text={`Valid, ${l.daysLeft} days left`} /> : l.status === "expiring" ? <StatusChip key="s" tone="warn" icon="⚠" text={`Expires in ${l.daysLeft} days`} /> : <StatusChip key="s" tone="bad" icon="✕" text="EXPIRED" />])} />
         {can("billing.config") && (
@@ -119,7 +121,7 @@ export function SafetyPanel() {
           </form>
         )}
         <p className="sub">To renew, add the licence again with the new expiry date. The old record stays as history. Check with the local food safety office which licences apply to you.</p>
-      </Card>
+      </Card>}
     </>
   );
 }

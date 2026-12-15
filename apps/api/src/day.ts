@@ -81,7 +81,7 @@ export function dayStatus(ctx: Ctx, user: AuthUser): DayStatus {
   const steps: DayStep[] = flags.map((f, i) => ({ key: f.key, label: f.label, detail: f.detail, state: f.done ? "done" : i === firstTodo ? "current" : "todo" }));
 
   const next = ((): DayStatus["next"] => {
-    if (previousDayOpen) return { path: "/finance", label: "Close the earlier day", why: `The cash register of ${previousDayOpen} is still open. Count and close it before anything else.` };
+    if (previousDayOpen) return { path: "/end-of-day", label: "Close the earlier day", why: `The cash register of ${previousDayOpen} is still open. Count and close it before anything else.` };
     switch (phase) {
       case "idle": return { path: "/safety-check", label: "Start the day", why: "Begin with the opening checks." };
       case "opening": return { path: "/safety-check", label: "Finish the opening checks", why: `${opening.length - openingDone} opening check(s) are still to do.` };

@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { UNITS, type BaseUom, api, fmtQty, useFetch } from "../api";
+import { UNITS, type BaseUom, api, fmtQty, parseRupees, useFetch } from "../api";
 import { useAuth } from "../auth";
 import type { Safety } from "../components/SafetyPanel";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
+import { useDay, useFrontline } from "../day";
 import { rupees } from "../format";
 
 interface Prod { id: string; name: string; base_uom: string; product_line: string; active: number; storage_type: string | null }
-interface Shift { open?: boolean; shiftNo?: string; shiftId?: string }
+interface Shift { open?: boolean; shiftNo?: string; shiftId?: string; openingFloatPaise?: number }
 interface Day { sales: { billCount: number; netPaise: number; voidedCount: number; voidedPaise: number } }
 interface CountResult { systemQtyMilli: number; varianceMilli: number }
 interface Done { name: string; uom: string; r: CountResult }
@@ -30,6 +31,7 @@ const unitLabel = (uom: string) => UNITS[uom as BaseUom]?.label ?? uom;
 export default function EndOfDay() {
   const { can } = useAuth();
   const [flash, setFlash] = useState<Flash>(null);
+  const { day: stage, reload: reloadDay } = useDay();
   const safety = useFetch<Safety>("/safety/today", 20000);
   const shift = useFetch<Shift>(can("cash.close", "cash.verify", "reports.business", "pos.sell") ? "/shifts/current" : null, 20000);
   const day = useFetch<Day>(can("reports.business") ? "/dashboard" : null, 30000);
@@ -80,12 +82,13 @@ export default function EndOfDay() {
       <div className="card">
         <h2>Step 3. Count the cash and close the register</h2>
         <Loading error={shift.error} loading={shift.loading} />
-        {shift.data && (registerOpen
-          ? <p className="sub"><span className="chip warn"><span aria-hidden="true">⏳</span> Register {shift.data.shiftNo} is still open</span></p>
-          : <p className="sub"><span className="chip ok"><span aria-hidden="true">✓</span> No register is open</span> Nothing left to close.</p>)}
-        {registerOpen && can("cash.close") && <p><Link to="/finance">Count the drawer and close the day on the Finance screen</Link>. A second owner then verifies it.</p>}
-        {registerOpen && !can("cash.close") && <p className="sub">A person who may close the register must count the drawer on the Finance screen.</p>}
-        <p className="sub">Before you lock up: waste and staff meals recorded on <Link to="/inventory">Inventory</Link>, gas and power off, doors locked.</p>
+        {shift.data && !registerOpen && <p className="sub"><span className="chip ok"><span aria-hidden="true">✓</span> No register is open</span> Nothing left to close.</p>}
+        {registerOpen && shift.data && stage?.previousDayOpen && <Notice kind="warn">This register is from {stage.previousDayOpen}, an earlier day that was never closed. Count and close it first.</Notice>}
+        {registerOpen && shift.data && can("cash.close") && (
+          <CloseRegister shift={shift.data} onDone={async (m) => { setFlash(m); await Promise.all([shift.reload(), reloadDay()]); }} />
+        )}
+        {registerOpen && !can("cash.close") && <p className="sub">A person who may close the register must count the drawer here.</p>}
+        <p className="sub">Before you lock up: waste and staff meals noted, gas and power off, doors locked. A second owner verifies the day afterwards.</p>
       </div>
     </>
   );
@@ -93,6 +96,7 @@ export default function EndOfDay() {
 
 /** "Is it there or not?" The count is blind: the system quantity is shown only after the count is saved. */
 function ShelfCheck({ setFlash }: { setFlash: (f: Flash) => void }) {
+  const frontline = useFrontline();
   const prods = useFetch<Prod[]>("/products");
   const [q, setQ] = useState("");
   const [showPrepared, setShowPrepared] = useState(false);
@@ -175,10 +179,40 @@ function ShelfCheck({ setFlash }: { setFlash: (f: Flash) => void }) {
               </tbody>
             </table>
           )}
-          {diffs.length > 0 && <p className="sub">Differences are kept as count differences. Explain them on <Link to="/inventory">Inventory</Link>; a correction to the stock needs a second person's approval.</p>}
+          {diffs.length > 0 && <p className="sub">Differences are kept as count differences. {frontline ? "The owners explain them." : <>Explain them on <Link to="/inventory">Inventory</Link>.</>} A correction to the stock needs a second person's approval.</p>}
           {done.failed.map((f) => <Notice key={f} kind="bad">{f}</Notice>)}
         </div>
       )}
     </div>
+  );
+}
+
+/** Count the drawer and close the day's register. The expected amount is shown only after closing, so the count is honest. */
+function CloseRegister({ shift, onDone }: { shift: Shift; onDone: (f: NonNullable<Flash>) => Promise<void> }) {
+  const [counted, setCounted] = useState("");
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const c = parseRupees(counted);
+  const go = async () => {
+    if (c === null) return;
+    setBusy(true);
+    try {
+      const r = await api<{ expectedCashPaise: number; variancePaise: number }>("POST", `/shifts/${shift.shiftId}/close`, { countedCashPaise: c, reason: reason.trim() || undefined, handoverNote: note.trim() || undefined });
+      await onDone({ kind: r.variancePaise === 0 ? "ok" : "warn", text: `Register closed. Expected ${rupees(r.expectedCashPaise)}, counted ${rupees(c)}, difference ${rupees(r.variancePaise)}.` });
+    } catch (e) { await onDone({ kind: "bad", text: errText(e) }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <>
+      <p><span className="chip warn"><span aria-hidden="true">⏳</span> Register {shift.shiftNo} is open</span></p>
+      <div className="row">
+        <Field label="Cash counted in the drawer (₹)"><input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} /></Field>
+        <Field label="Reason (needed if it does not match)"><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field label="Note for the next person (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <button type="button" className="btn-p" disabled={busy || c === null} onClick={() => void go()}>{busy ? "Closing…" : "Close the register"}</button>
+      </div>
+      <p className="sub">You will see the expected amount only after you close. The register cannot be reopened.</p>
+    </>
   );
 }

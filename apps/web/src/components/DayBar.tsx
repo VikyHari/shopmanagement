@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
-import { useDay } from "../day";
-import { access } from "../flow";
+import { useAccess, useDay } from "../day";
 import { SECTIONS } from "../sections";
 
 const SHORT: Record<string, string> = {
@@ -11,10 +10,11 @@ const SHORT: Record<string, string> = {
 /** The whole day in one strip: what is done, what is happening now, and the one thing to do next. */
 export function DayBar() {
   const { day } = useDay();
+  const check = useAccess();
   const { can } = useAuth();
   if (!day) return null;
   const sec = SECTIONS.find((s) => s.path === day.next.path);
-  const canGo = !!sec && can(...sec.perms) && access(day.next.path, day).mode === "open";
+  const canGo = !!sec && can(...sec.perms) && check(day.next.path).mode === "open";
   return (
     <section className="daybar" aria-label="Today's flow">
       <ol>

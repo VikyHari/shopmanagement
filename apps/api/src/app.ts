@@ -106,6 +106,11 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     return { id: u.id, username: u.username, fullName: u.fullName, roles: u.roles, permissions: [...u.permissions].sort() };
   });
 
+  app.get("/users", { preHandler: need("user.manage") }, async () =>
+    (db.prepare("SELECT id, username, full_name, active, created_at FROM user ORDER BY created_at, username").all() as { id: string; username: string; full_name: string; active: number; created_at: string }[]).map((u) => ({
+      id: u.id, username: u.username, fullName: u.full_name, active: u.active === 1, createdAt: u.created_at,
+      roles: (db.prepare("SELECT role_code r FROM user_role WHERE user_id = ? ORDER BY role_code").all(u.id) as { r: string }[]).map((r) => r.r),
+    })));
   app.post("/users", { preHandler: need("user.manage") }, async (req, reply) => {
     const body = z.object({ username: z.string(), fullName: z.string(), password: z.string(), roles: z.array(z.string()) }).parse(req.body);
     const id = await createUser(ctx, me(req), body);

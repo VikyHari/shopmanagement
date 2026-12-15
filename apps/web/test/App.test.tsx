@@ -84,7 +84,7 @@ describe("sign in and access", () => {
     expect(await screen.findByText(/Your role cannot open this page/)).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = [...nav.querySelectorAll("a")].map((a) => a.textContent?.replace(/[^\p{L} ]/gu, "").trim());
-    expect(names).toEqual(["Safety check", "End of day", "POS", "Orders", "Inventory", "Finance", "Approvals"]);
+    expect(names).toEqual(["Safety check", "End of day", "POS", "Orders"]);
   });
 });
 
@@ -866,10 +866,23 @@ describe("end of day", () => {
     renderAt("/end-of-day");
     await screen.findByRole("heading", { level: 1, name: "End of day" });
     expect(await screen.findByText("1 of 2 done")).toBeInTheDocument();
-    expect(await screen.findByText(/Register SH-000007 is still open/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Count the drawer and close the day/ })).toHaveAttribute("href", "/finance");
+    expect(await screen.findByText(/Register SH-000007 is open/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close the register" })).toBeDisabled(); // needs the counted cash first
     await user.click(screen.getByRole("button", { name: "Done: Kitchen, floor and bins cleaned" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/safety/checklist" && JSON.stringify(c.body) === JSON.stringify({ itemKey: "close_cleaning", result: "pass" }))).toBe(true));
+  });
+
+  it("a cashier counts the drawer and closes the register right here, and sees the expected amount only afterwards", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, { "GET /safety/today": SAFETY, "GET /shifts/current": { open: true, shiftNo: "DAY-2026-12-10", shiftId: "s7" }, "GET /products": PRODS,
+      "POST /shifts/s7/close": { expectedCashPaise: 127000, variancePaise: -2000 } });
+    renderAt("/end-of-day");
+    await screen.findByText(/Register DAY-2026-12-10 is open/);
+    expect(screen.queryByText(/127/)).toBeNull();
+    await user.type(screen.getByLabelText(/Cash counted in the drawer/), "1250");
+    await user.click(screen.getByRole("button", { name: "Close the register" }));
+    expect(await screen.findByText(/Expected ₹1,270, counted ₹1,250, difference/)).toBeInTheDocument();
+    expect(calls.find((c) => c.path === "/shifts/s7/close")?.body).toEqual({ countedCashPaise: 125000 });
   });
 
   it("counts only the items you fill in (blind), sends 0 for none left, hides ready-made dishes, then shows differences", async () => {
@@ -970,5 +983,42 @@ describe("the day's flow", () => {
     expect(within(dlg).getByRole("button", { name: /Sign out/ })).toBeInTheDocument();
     await user.click(within(dlg).getByRole("button", { name: "Stay signed in" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("the cashier login and the staff screen", () => {
+  it("a cashier sees only the four day screens; Inventory, Finance and Approvals are not even listed, and the Safety check has no weekly or monthly lists", async () => {
+    mockApi({ permissions: CASHIER }, { "GET /safety/today": { day: "2026-12-10", dailyDone: 0, dailyTotal: 3, stopSale: false, issues: [], openingGate: false, temps: [], notes: [], licences: [],
+      items: [{ key: "a", label: "Opening A", section: "opening", state: "todo", needsReading: false, critical: false, responsibleRole: "any", passRule: "x" }, { key: "w", label: "Weekly W", section: "weekly", state: "todo", needsReading: false, critical: false, responsibleRole: "any", passRule: "x" }] } });
+    renderAt("/safety-check");
+    await screen.findByText("Opening A");
+    expect(screen.queryByText("Weekly W")).toBeNull();
+    expect(screen.queryByText(/Licences and permits/i)).toBeNull();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    for (const gone of ["Inventory", "Finance", "Approvals"]) expect(within(nav).queryByText(new RegExp(gone))).toBeNull();
+    renderAt("/finance");
+    expect(await screen.findByRole("heading", { level: 1, name: "Owner screens are closed" })).toBeInTheDocument();
+  });
+
+  it("an owner creates a cashier login: the form refuses short or mismatched passwords, then sends role cashier", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: [...PARTNER, "user.manage"] }, { "GET /users": [{ id: "o1", username: "vigneshwar", fullName: "Vigneshwar", active: true, roles: ["owner"], createdAt: "x" }], "POST /users": { id: "n1" } });
+    renderAt("/staff");
+    await screen.findByRole("heading", { level: 1, name: "Staff logins" });
+    await user.type(screen.getByLabelText(/Full name/), "Till One");
+    await user.type(screen.getByLabelText(/^Username/), "till-1");
+    await user.type(screen.getByLabelText(/^Password/), "short");
+    expect(screen.getByRole("button", { name: "Create login" })).toBeDisabled();
+    expect(screen.getByText(/at least 10 characters/, { selector: "p" })).toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/^Password/));
+    await user.type(screen.getByLabelText(/^Password/), "a-long-test-pass");
+    await user.type(screen.getByLabelText(/Type it again/), "a-long-test-pasz");
+    expect(screen.getByRole("button", { name: "Create login" })).toBeDisabled();
+    await user.clear(screen.getByLabelText(/Type it again/));
+    await user.type(screen.getByLabelText(/Type it again/), "a-long-test-pass");
+    await user.click(screen.getByRole("button", { name: "Create login" }));
+    await screen.findByText(/Login till-1 created/);
+    expect(calls.find((c) => c.method === "POST" && c.path === "/users")?.body).toEqual({ username: "till-1", fullName: "Till One", password: "a-long-test-pass", roles: ["cashier"] });
+    expect(screen.queryByRole("button", { name: "Switch off" })).toBeNull(); // owners are never switched off here
   });
 });

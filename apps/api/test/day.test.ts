@@ -75,7 +75,7 @@ describe("the day's stage", () => {
     const s = dayStatus(env.ctx, cash);
     expect(s.phase).toBe("closing");
     expect(s.previousDayOpen).toBe("2026-12-10");
-    expect(s.next.path).toBe("/finance");
+    expect(s.next.path).toBe("/end-of-day");
   });
 
   it("the person at the POS is the operator, and the route works for any signed-in user", async () => {
@@ -89,5 +89,23 @@ describe("the day's stage", () => {
     expect(other.youAreOperator).toBe(false);
     expect(other.operator.name).toBe("owner1");
     expect((await call(env, "", "GET", "/day/status")).statusCode).toBe(401);
+  });
+});
+
+describe("staff logins", () => {
+  it("an owner lists staff and creates a cashier who then has the whole day's work and nothing more", async () => {
+    const env = await makeEnv();
+    const tok = await signIn(env, "owner1");
+    const made = await call(env, tok, "POST", "/users", { username: "till-1", fullName: "Till One", password: "a-long-test-password", roles: ["cashier"] });
+    expect(made.statusCode).toBe(201);
+    const list = (await call(env, tok, "GET", "/users")).json() as { username: string; roles: string[]; active: boolean }[];
+    expect(list.find((u) => u.username === "till-1")).toMatchObject({ roles: ["cashier"], active: true });
+    expect(JSON.stringify(list)).not.toMatch(/password|hash/i);
+    // the new cashier can run the day end to end but cannot manage users
+    const ct = await signIn(env, "cash");
+    expect((await call(env, ct, "GET", "/users")).statusCode).toBe(403);
+    const me = (await call(env, ct, "GET", "/me")).json() as { permissions: string[] };
+    for (const p of ["pos.sell", "cash.close", "stock.count"]) expect(me.permissions).toContain(p);
+    for (const p of ["user.manage", "reports.business", "cash.verify"]) expect(me.permissions).not.toContain(p);
   });
 });

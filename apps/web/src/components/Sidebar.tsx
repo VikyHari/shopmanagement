@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth";
-import { useDay } from "../day";
-import { access } from "../flow";
+import { useAccess, useDay } from "../day";
 import { SignOutDialog } from "./SignOutDialog";
 import { SECTIONS } from "../sections";
 import type { Theme } from "../useTheme";
@@ -12,6 +11,7 @@ export function Sidebar({ theme }: { theme: { theme: Theme; toggle: () => void }
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const { day } = useDay();
+  const check = useAccess();
   return (
     <aside className={`side${open ? " open" : ""}`}>
       <div className="side-top">
@@ -21,7 +21,7 @@ export function Sidebar({ theme }: { theme: { theme: Theme; toggle: () => void }
       <div className="side-body" id="main-nav">
       <nav className="nav" aria-label="Main" onClick={() => setOpen(false)}>
         {SECTIONS.filter((s) => can(...s.perms)).map((s) => {
-          const a = access(s.path, day);
+          const a = check(s.path);
           if (a.mode === "hidden") return null; // owner screens are not even listed while the day is running on this login
           if (a.mode === "locked") return <span key={s.path} className="locked" aria-disabled="true" title={a.reason}><span aria-hidden="true">🔒</span> {s.label}</span>;
           return (

@@ -7,6 +7,7 @@ import Audit from "./pages/Audit";
 import ComingSoon from "./pages/ComingSoon";
 import Dashboard from "./pages/Dashboard";
 import EndOfDay from "./pages/EndOfDay";
+import Staff from "./pages/Staff";
 import Finance from "./pages/Finance";
 import Inventory from "./pages/Inventory";
 import Login from "./pages/Login";
@@ -22,13 +23,13 @@ import OrderSetup from "./pages/OrderSetup";
 import Orders from "./pages/Orders";
 import { DayBar } from "./components/DayBar";
 import { Locked } from "./components/Locked";
-import { DayProvider, useDay } from "./day";
-import { access, landing } from "./flow";
+import { DayProvider, useAccess, useDay, useFrontline } from "./day";
+import { landing } from "./flow";
 import { SECTIONS } from "./sections";
 import { useTheme } from "./useTheme";
 
 const PAGES: Record<string, () => ReactElement | null> = {
-  "/": Dashboard, "/pos": Pos, "/orders": Orders, "/connections": OrderSetup, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/advisor": Advisor, "/safety-check": SafetyCheck, "/end-of-day": EndOfDay, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
+  "/": Dashboard, "/pos": Pos, "/orders": Orders, "/connections": OrderSetup, "/inventory": Inventory, "/finance": Finance, "/purchasing": Purchasing, "/reports": Reports, "/analysis": Analysis, "/advisor": Advisor, "/safety-check": SafetyCheck, "/end-of-day": EndOfDay, "/staff": Staff, "/menu": Menu, "/approvals": Approvals, "/audit": Audit,
 };
 
 /** Once per sign-in, send the person to the screen the day needs next (opening checks first thing). */
@@ -38,12 +39,13 @@ function Landing({ children }: { children: ReactElement }) {
   const loc = useLocation();
   const nav = useNavigate();
   const landed = useRef(false);
+  const frontline = useFrontline();
   useEffect(() => {
     if (landed.current || !day) return;
     landed.current = true;
     // only from the default entry point; a typed or bookmarked address is left alone (a locked one explains itself)
     if (loc.pathname === "/") {
-      const to = landing(day, can, SECTIONS);
+      const to = landing(day, can, SECTIONS, { frontline });
       if (to !== "/") nav(to, { replace: true });
     }
   }, [day, can, loc.pathname, nav]);
@@ -52,8 +54,7 @@ function Landing({ children }: { children: ReactElement }) {
 
 /** Shows the screen only when the day's stage allows it; otherwise says why and where to go. */
 function Gate({ path, children }: { path: string; children: ReactElement }) {
-  const { day } = useDay();
-  const a = access(path, day);
+  const a = useAccess()(path);
   if (a.mode === "open") return children;
   return <Locked path={path} reason={a.reason} hidden={a.mode === "hidden"} />;
 }

@@ -11,7 +11,10 @@ export interface DayStatus {
 }
 
 /** Screens that are not part of running the day. They stay hidden from the person running it. */
-export const OWNER_SCREENS = ["/", "/reports", "/analysis", "/advisor", "/audit", "/menu", "/purchasing", "/connections"];
+export const OWNER_SCREENS = ["/", "/reports", "/analysis", "/advisor", "/audit", "/menu", "/purchasing", "/connections", "/staff"];
+
+/** A till login (cashier) runs the day on four screens only: opening checks, POS, Orders, End of day. */
+const FRONTLINE_HIDDEN = ["/inventory", "/finance", "/approvals"];
 
 /** The daily routine and its support screens, by stage. */
 const OPEN_IN: Record<Phase, string[]> = {
@@ -26,7 +29,8 @@ const WORKING: Phase[] = ["opening", "ready", "trading", "closing"];
 
 export type Access = { mode: "open" } | { mode: "locked" | "hidden"; reason: string };
 
-export function access(path: string, day: DayStatus | null | undefined): Access {
+export function access(path: string, day: DayStatus | null | undefined, opts: { frontline?: boolean } = {}): Access {
+  if (opts.frontline && FRONTLINE_HIDDEN.includes(path)) return { mode: "hidden", reason: "This screen is for the owners. Your day is on four screens: Safety check, POS, Orders and End of day." };
   if (!day) return { mode: "open" }; // status not known (loading, or the server could not be reached): do not lock anyone out
   if (OWNER_SCREENS.includes(path)) {
     if (!WORKING.includes(day.phase)) return { mode: "open" };
@@ -50,8 +54,8 @@ function lockReason(path: string, day: DayStatus): string {
 }
 
 /** Where a person should land right after signing in. */
-export function landing(day: DayStatus, can: (...p: string[]) => boolean, sections: { path: string; perms: string[] }[]): string {
-  const usable = (p: string) => access(p, day).mode === "open" && sections.some((s) => s.path === p && can(...s.perms));
+export function landing(day: DayStatus, can: (...p: string[]) => boolean, sections: { path: string; perms: string[] }[], opts: { frontline?: boolean } = {}): string {
+  const usable = (p: string) => access(p, day, opts).mode === "open" && sections.some((s) => s.path === p && can(...s.perms));
   if (day.operator && !day.youAreOperator && usable("/")) return "/"; // a second owner arrives to look at the figures, not to run the till
   if (usable(day.next.path)) return day.next.path;
   const first = ["/safety-check", "/end-of-day", "/inventory", "/finance", "/approvals", "/"].find(usable);
