@@ -65,6 +65,7 @@ export class Outlet extends DurableObject<Env> {
     const ip = request.headers.get("cf-connecting-ip") ?? "0.0.0.0";
     const count = await this.countRequest();
     if (url.pathname === "/_setup/owners") return this.setupOwners(request);
+    if (url.pathname === "/_setup/reset") return this.resetEverything(request);
     if (url.pathname === "/_usage") return this.usage(request, count);
     if (url.pathname === "/_backup") { // a backup on demand (the same one the daily timer runs)
       if (!this.env.SETUP_TOKEN || request.headers.get("x-setup-token") !== this.env.SETUP_TOKEN) return new Response("forbidden", { status: 403 });
@@ -81,7 +82,16 @@ export class Outlet extends DurableObject<Env> {
     if (request.method !== "POST") return json({ code: "method", message: "POST only" }, 405);
     const have = (this.ctx.storage.sql.exec("SELECT COUNT(*) c FROM user").one() as { c: number }).c;
     if (have > 0) return json({ code: "already_set_up", message: "Users already exist; setup refused. Add users from the system instead." }, 409);
-    const body = (await request.json()) as { owners?: { username: string; fullName: string; password: string }[] };
+    const body = (await request.json()) as { owners?: { username: string; fullName: string; password: string }[]; accounts?: { username: string; fullName: string; password: string; role: string }[] };
+    if (body.accounts) { // the reset flow: super admin and cashier logins, no personal owner logins
+      const a = body.accounts;
+      if (a.length < 2 || a.length > 10 || !a.some((x) => x.role === "super_admin") || a.some((x) => !["super_admin", "cashier"].includes(x.role)) || new Set(a.map((x) => x.username.toLowerCase())).size !== a.length)
+        return json({ code: "invalid", message: "Send at least one super_admin and one cashier, roles super_admin or cashier only, with different usernames." }, 400);
+      const ctx2 = { db: this.db as unknown as Db, now: defaultNow };
+      try { for (const x of a) await createUser(ctx2, null, { username: x.username, fullName: x.fullName, password: x.password, roles: [x.role] }); }
+      catch (e) { return json({ code: "invalid", message: String((e as Error).message) }, 400); }
+      return json({ ok: true, created: a.map((x) => `${x.username} (${x.role})`) }, 201);
+    }
     const owners = body.owners ?? [];
     if (owners.length !== 3 || new Set(owners.map((o) => o.username.toLowerCase())).size !== 3) return json({ code: "need_three", message: "Send exactly three owners with three different usernames." }, 400);
     const ctx = { db: this.db as unknown as Db, now: defaultNow };
@@ -91,6 +101,23 @@ export class Outlet extends DurableObject<Env> {
       return json({ code: "invalid", message: String((e as Error).message) }, 400);
     }
     return json({ ok: true, created: owners.map((o) => o.username) }, 201);
+  }
+
+  // ------------------------------------------------------------------ erase everything (start from an empty shop)
+  /** Wipes ALL data (sales, stock, cash, audit, logins) and rebuilds empty tables. Needs the setup token and the words ERASE EVERYTHING. There is no undo. */
+  private async resetEverything(request: Request): Promise<Response> {
+    const json = (b: unknown, s: number) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
+    if (!this.env.SETUP_TOKEN || request.headers.get("x-setup-token") !== this.env.SETUP_TOKEN) return json({ code: "forbidden", message: "Wrong or missing setup token" }, 403);
+    if (request.method !== "POST") return json({ code: "method", message: "POST only" }, 405);
+    const body = (await request.json().catch(() => ({}))) as { confirm?: string };
+    if (body.confirm !== "ERASE EVERYTHING") return json({ code: "not_confirmed", message: "Send confirm: ERASE EVERYTHING" }, 400);
+    await this.ctx.storage.deleteAll();
+    this.migrate();
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS _usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL, warned80 INTEGER NOT NULL DEFAULT 0, warned100 INTEGER NOT NULL DEFAULT 0)");
+    await this.ctx.storage.setAlarm(Date.now() + 300_000);
+    this.db = new DoDb(this.ctx.storage);
+    this.app = buildApp(this.db as unknown as Db, { production: true });
+    return json({ ok: true, message: "Everything was erased. No logins exist now; run the setup script." }, 200);
   }
 
   // ------------------------------------------------------------------ usage counter and limit warning
