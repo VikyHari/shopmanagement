@@ -571,14 +571,20 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     return closeShift(ctx, me(req), idParam.parse(req.params).id, b.countedCashPaise, b.reason, b.handoverNote);
   });
   app.post("/shifts/:id/verify", async (req) => verifyShift(ctx, me(req), idParam.parse(req.params).id, z.object({ note: z.string().optional() }).parse(req.body ?? {}).note));
+  // The count at closing is blind: while a register is open, the person counting it does not get the expected cash from the server
+  // (the screen hides it, and now so does the data). Verifiers and reports see it.
+  const blindWhileOpen = <T extends { status?: string; expectedCashPaise?: unknown }>(u: ReturnType<typeof me>, s: T): T =>
+    s.status === "open" && !u.permissions.has("cash.verify") && !u.permissions.has("reports.business") ? { ...s, expectedCashPaise: null } : s;
   app.get("/shifts/current", async (req) => {
-    anyOf(me(req), ["cash.close", "cash.verify", "reports.business", "pos.sell"]);
+    const u = me(req);
+    anyOf(u, ["cash.close", "cash.verify", "reports.business", "pos.sell"]);
     const sid = openShiftId(ctx);
-    return sid ? shiftSummary(ctx, sid) : { open: false };
+    return sid ? blindWhileOpen(u, shiftSummary(ctx, sid)) : { open: false };
   });
   app.get("/shifts/:id", async (req) => {
-    anyOf(me(req), ["cash.close", "cash.verify", "reports.business"]);
-    return shiftSummary(ctx, idParam.parse(req.params).id);
+    const u = me(req);
+    anyOf(u, ["cash.close", "cash.verify", "reports.business"]);
+    return blindWhileOpen(u, shiftSummary(ctx, idParam.parse(req.params).id));
   });
   app.post("/cash-movements", async (req, reply) => {
     const b = z.object({ kind: z.enum(["bank_deposit", "float_topup"]), amountPaise: z.number().int().positive(), reference: z.string().optional(), reason: z.string() }).parse(req.body);

@@ -37,8 +37,22 @@ export function ensureDefs(ctx: Ctx) {
       kind ? SAFE_RANGES[kind].label : "Done as described, with no problem found", kind ? "Act on it now (move or discard food, close the door, call repair), then take a new reading." : "Fix the problem, then record the check again as passed.", ctx.now());
   }
 }
+/** Wording fixes for definitions already stored: the old text becomes version 2 with the new text (the old version stays as history). */
+const REWORDED: { key: string; from: string; to: string }[] = [
+  { key: "open_cash_float", from: "Cash register started with the opening cash counted", to: "Opening cash counted and ready to put in the register" },
+];
+function applyRewording(ctx: Ctx) {
+  for (const r of REWORDED) {
+    const cur = rows<{ version: number; label: string }>(ctx, "SELECT version, label FROM checklist_def WHERE item_key = ? ORDER BY version DESC LIMIT 1", r.key)[0];
+    if (!cur || cur.label !== r.from) continue;
+    ctx.db.prepare(`INSERT INTO checklist_def (id, item_key, version, section, label, responsible_role, frequency, evidence, reading_kind, critical, pass_rule, corrective_action, created_at)
+      SELECT ?, item_key, version + 1, section, ?, responsible_role, frequency, evidence, reading_kind, critical, pass_rule, corrective_action, ? FROM checklist_def WHERE item_key = ? AND version = ?`)
+      .run(newId(), r.to, ctx.now(), r.key, cur.version);
+  }
+}
 export function checklistDefs(ctx: Ctx, includeRetired = false): ChecklistDef[] {
   ensureDefs(ctx);
+  applyRewording(ctx);
   const all = rows<Record<string, string | number | null>>(ctx, "SELECT * FROM checklist_def ORDER BY item_key, version");
   const latest = new Map<string, Record<string, string | number | null>>();
   for (const d of all) latest.set(d.item_key as string, d);

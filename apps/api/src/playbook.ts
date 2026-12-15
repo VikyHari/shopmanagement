@@ -302,7 +302,7 @@ export const CHECKLISTS: ChecklistItem[] = [
   { key: "open_surfaces", section: "opening", label: "Counters, boards and equipment cleaned and sanitised" },
   { key: "open_stock_check", section: "opening", label: "Stock and expiry dates checked; oldest stock at the front" },
   { key: "open_staff_health", section: "opening", label: "Staff are well, in clean uniform, hair covered" },
-  { key: "open_cash_float", section: "opening", label: "Cash register started with the opening cash counted" },
+  { key: "open_cash_float", section: "opening", label: "Opening cash counted and ready to put in the register" },
   { key: "during_chiller_temp", section: "during", label: "Mid-day chiller temperature recorded", needsReading: true },
   { key: "during_freezer_temp", section: "during", label: "Mid-day freezer temperature recorded", needsReading: true },
   { key: "during_hot_hold", section: "during", label: "Hot food held at 60 degrees C or above (probe check)", needsReading: true },

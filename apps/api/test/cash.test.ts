@@ -188,7 +188,7 @@ describe("TC-UPI: settlement reconciliation", () => {
     const cash = await signIn(t.env, "cash");
     const open = await call(t.env, cash, "POST", "/shifts", { openingFloatPaise: 5000 });
     expect(open.statusCode).toBe(201);
-    expect((await call(t.env, cash, "GET", "/shifts/current")).json()).toMatchObject({ status: "open", expectedCashPaise: 5000 });
+    expect((await call(t.env, cash, "GET", "/shifts/current")).json()).toMatchObject({ status: "open", expectedCashPaise: null });
     expect((await call(t.env, cash, "GET", `/reports/upi-reconciliation?date=${today(t)}`)).statusCode).toBe(403);
     const acct = await signIn(t.env, "acct");
     expect((await call(t.env, acct, "GET", `/reports/upi-reconciliation?date=${today(t)}`)).statusCode).toBe(200);

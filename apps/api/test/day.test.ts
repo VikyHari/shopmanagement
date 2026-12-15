@@ -152,3 +152,29 @@ describe("owner names (audit only, no login)", () => {
     expect(((await call(env, st, "GET", "/acting/choices")).json() as { names: string[] }).names).not.toContain("Lakshman");
   });
 });
+
+describe("blind cash count and wording fix", () => {
+  it("the cashier's data does not carry the expected cash while the register is open; the super admin sees it", async () => {
+    const env = await makeEnv();
+    const cash = await who(env, "cash");
+    openShift(env.ctx, cash, 100000);
+    const ct = await signIn(env, "cash");
+    const mine = (await call(env, ct, "GET", "/shifts/current")).json() as { expectedCashPaise: number | null; openingFloatPaise: number };
+    expect(mine.expectedCashPaise).toBeNull();
+    expect(mine.openingFloatPaise).toBe(100000);
+    const ot = await signIn(env, "owner1");
+    expect(((await call(env, ot, "GET", "/shifts/current")).json() as { expectedCashPaise: number }).expectedCashPaise).toBe(100000);
+  });
+  it("an old opening-cash wording is replaced by a new version, once", async () => {
+    const env = await makeEnv();
+    const ot = await signIn(env, "owner1");
+    await call(env, ot, "GET", "/safety/today");
+    const stamp = (v: number, label: string) => env.db.prepare("UPDATE checklist_def SET label = ? WHERE item_key = 'open_cash_float' AND version = ?").run(label, v);
+    env.db.exec("DROP TRIGGER IF EXISTS checklist_def_no_update");
+    stamp(1, "Cash register started with the opening cash counted");
+    await call(env, ot, "GET", "/safety/today"); await call(env, ot, "GET", "/safety/today");
+    const rowsNow = env.db.prepare("SELECT version, label FROM checklist_def WHERE item_key = 'open_cash_float' ORDER BY version").all() as { version: number; label: string }[];
+    expect(rowsNow.map((r) => r.version)).toEqual([1, 2]);
+    expect(rowsNow[1]!.label).toBe("Opening cash counted and ready to put in the register");
+  });
+});
