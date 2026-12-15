@@ -15,6 +15,8 @@ const MIN = 10;
 /** Owners create and switch off the logins. The password is typed here, by the owner, and only its hash is stored. */
 export default function Staff() {
   const users = useFetch<User[]>("/users");
+  const names = useFetch<{ id: string; name: string; active: boolean }[]>("/owner-names");
+  const [newName, setNewName] = useState("");
   const [f, setF] = useState({ username: "", fullName: "", role: "cashier", pw: "", pw2: "" });
   const [msg, setMsg] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
   const [off, setOff] = useState<{ id: string; reason: string } | null>(null);
@@ -46,6 +48,17 @@ export default function Staff() {
           {problem && <p className="sub bad">{problem}</p>}
         </form>
         <p className="sub">Owners are not created here. A person who leaves is switched off below, never deleted, so their past records stay.</p>
+      </div>
+      <div className="card">
+        <h2>Owner names (for the super admin sign-in)</h2>
+        <p className="sub">These are names only, not logins. The super admin login asks "Who is signing in?" and the chosen name is written on the day's record.</p>
+        <form className="row" onSubmit={(e) => { e.preventDefault(); if (newName.trim()) void act(async () => { await api("POST", "/owner-names", { name: newName.trim() }); setNewName(""); await names.reload(); }, `${newName.trim()} added to the list`); }}>
+          <Field label="Owner's name"><input value={newName} onChange={(e) => setNewName(e.target.value)} autoComplete="off" /></Field>
+          <button type="submit" className="btn-p" disabled={!newName.trim()}>Add name</button>
+        </form>
+        <ul>
+          {names.data?.map((n) => <li key={n.id}>{n.name} {n.active ? <button type="button" onClick={() => void act(async () => { await api("POST", `/owner-names/${n.id}/off`, {}); await names.reload(); }, `${n.name} removed from the list`)}>Remove</button> : <span className="sub">(removed)</span>}</li>)}
+        </ul>
       </div>
       <div className="card">
         <h2>Logins</h2>

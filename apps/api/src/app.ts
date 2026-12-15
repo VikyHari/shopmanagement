@@ -107,7 +107,10 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   });
 
   // the shared super admin login says which owner is using it; asked at every sign-in and kept for the day
-  const ownerNames = () => (db.prepare("SELECT DISTINCT u.full_name n FROM user u JOIN user_role r ON r.user_id = u.id WHERE r.role_code = 'owner' AND u.active = 1 ORDER BY u.full_name").all() as { n: string }[]).map((r) => r.n);
+  const ownerNames = () => [...new Set([
+    ...(db.prepare("SELECT name n FROM owner_name WHERE active = 1").all() as { n: string }[]).map((r) => r.n),
+    ...(db.prepare("SELECT DISTINCT u.full_name n FROM user u JOIN user_role r ON r.user_id = u.id WHERE r.role_code = 'owner' AND u.active = 1").all() as { n: string }[]).map((r) => r.n),
+  ])].sort((a, b) => a.localeCompare(b));
   const needSuper = (req: Parameters<typeof me>[0]) => { if (!me(req).roles.includes("super_admin")) throw new AppError("forbidden", 403, "Only the super admin login is asked this"); };
   app.get("/acting/choices", async (req) => { needSuper(req); return { names: ownerNames() }; });
   app.post("/acting", async (req) => {
@@ -120,6 +123,28 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
       audit(ctx, { userId: u.id, action: "super_admin.acting_as", entityType: "user", entityId: u.id, newValue: { name } });
     })();
     return { ok: true, name };
+  });
+
+  app.get("/owner-names", { preHandler: need("user.manage") }, async () =>
+    (db.prepare("SELECT id, name, active FROM owner_name ORDER BY name").all() as { id: string; name: string; active: number }[]).map((r) => ({ id: r.id, name: r.name, active: r.active === 1 })));
+  app.post("/owner-names", { preHandler: need("user.manage") }, async (req, reply) => {
+    const { name } = z.object({ name: z.string().trim().min(1).max(80) }).parse(req.body);
+    const u = me(req);
+    try {
+      db.transaction(() => {
+        db.prepare("INSERT INTO owner_name (id, name, created_at) VALUES (?,?,?)").run(newId(), name, ctx.now());
+        audit(ctx, { userId: u.id, action: "owner_name.add", entityType: "owner_name", entityId: name, newValue: { name } });
+      })();
+    } catch (e) { if (e instanceof Error && /UNIQUE/.test(e.message)) throw new AppError("name_taken", 409, "That name is already on the list"); throw e; }
+    return reply.status(201).send({ ok: true });
+  });
+  app.post("/owner-names/:id/off", { preHandler: need("user.manage") }, async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    db.transaction(() => {
+      db.prepare("UPDATE owner_name SET active = 0 WHERE id = ?").run(id);
+      audit(ctx, { userId: me(req).id, action: "owner_name.off", entityType: "owner_name", entityId: id });
+    })();
+    return { ok: true };
   });
 
   app.get("/users", { preHandler: need("user.manage") }, async () =>

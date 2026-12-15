@@ -130,3 +130,19 @@ describe("shared super admin login", () => {
     expect(d.operator?.name).toBe(name);
   });
 });
+
+describe("owner names (audit only, no login)", () => {
+  it("the super admin's name list comes from owner names, so it works with no owner login at all", async () => {
+    const env = await makeEnv();
+    const tok = await signIn(env, "owner1");
+    expect((await call(env, tok, "POST", "/owner-names", { name: "Lakshman" })).statusCode).toBe(201);
+    expect((await call(env, tok, "POST", "/owner-names", { name: "lakshman" })).statusCode).toBe(409);
+    await call(env, tok, "POST", "/users", { username: "super", fullName: "Super Admin", password: "a-long-test-password", roles: ["super_admin"] });
+    const st = await signIn(env, "super", "a-long-test-password");
+    expect(((await call(env, st, "GET", "/acting/choices")).json() as { names: string[] }).names).toContain("Lakshman");
+    expect((await call(env, st, "POST", "/acting", { name: "Lakshman" })).statusCode).toBe(200);
+    const list = (await call(env, st, "GET", "/owner-names")).json() as { id: string; name: string }[];
+    expect((await call(env, st, "POST", `/owner-names/${list[0]!.id}/off`, {})).statusCode).toBe(200);
+    expect(((await call(env, st, "GET", "/acting/choices")).json() as { names: string[] }).names).not.toContain("Lakshman");
+  });
+});
