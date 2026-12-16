@@ -7,6 +7,8 @@ a{color:inherit;text-decoration:none}
 .brand{font-weight:700;font-size:16px;padding:8px 10px 16px;display:flex;gap:8px;align-items:center}
 .brand i{width:12px;height:12px;background:var(--lemon);display:inline-block;border-radius:3px}
 .brand img{display:block;max-width:100%;height:auto}
+html[data-theme="dark"] .brand img.on-light{display:none}
+html[data-theme="light"] .brand img.on-dark{display:none}
 .brand.logo{padding:4px 10px 10px}
 .brand.logo img{width:92px}
 .login .brand.logo{justify-content:center;padding:0 0 4px}

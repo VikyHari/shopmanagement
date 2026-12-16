@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type Theme = "dark" | "light";
-const KEY = "cipl-theme";
+const KEY = "bite-theme"; // new key so older saved "dark" choices from before the BITE ARENA look do not carry over
 
 function initial(): Theme {
   const stored = localStorage.getItem(KEY);

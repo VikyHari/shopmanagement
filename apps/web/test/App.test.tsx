@@ -224,7 +224,7 @@ describe("theme", () => {
     expect(screen.getByRole("img", { name: /BITE ARENA/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Switch to dark" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(localStorage.getItem("cipl-theme")).toBe("dark");
+    expect(localStorage.getItem("bite-theme")).toBe("dark");
   });
 });
 

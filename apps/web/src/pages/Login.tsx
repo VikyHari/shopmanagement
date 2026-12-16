@@ -16,7 +16,7 @@ export default function Login() {
   return (
     <div className="center">
       <form className="card login" onSubmit={submit} aria-label="Sign in">
-        <div className="brand logo"><img src="/logo-espresso.png" alt="BITE ARENA: play, eat, repeat" /></div>
+        <div className="brand logo"><img className="on-light" src="/logo-espresso.png" alt="BITE ARENA: play, eat, repeat" /><img className="on-dark" src="/logo-cream.png" alt="" aria-hidden="true" /></div>
         <h1>Sign in</h1>
         <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required autoFocus /></label>
         <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
