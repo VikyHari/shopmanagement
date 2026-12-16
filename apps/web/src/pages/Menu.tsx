@@ -13,8 +13,8 @@ interface Gst { gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; 
 interface MyApproval { id: string; actionType: string; subjectRef: string; amountPaise: number | null; status: string }
 type Flash = { kind: "ok" | "bad" | "warn"; text: string } | null;
 
-const CATEGORIES: [string, string][] = [["finished", "Finished products"], ["chicken", "Chicken"], ["frozen", "Frozen food"], ["beverages", "Beverages"], ["bakery", "Bakery products"], ["snacks_packaged", "Packaged snacks"], ["dairy", "Dairy"], ["vegetables", "Vegetables"], ["raw_material", "Raw materials"], ["packaging", "Packaging"], ["cleaning", "Cleaning supplies"]];
-const LINE_NAME = { prepared: "Made here", packaged: "Sold as bought", input: "Ingredient (not sold)" } as const;
+const CATEGORIES: [string, string][] = [["burgers", "Burgers"], ["fries_sides", "Fries & sides"], ["chicken_bites", "Chicken"], ["veg_snacks", "Veg snacks"], ["wraps", "Wraps"], ["sandwiches", "Sandwiches"], ["pasta", "Pasta"], ["shakes", "Shakes"], ["mocktails", "Mocktails"], ["finished", "Finished products"], ["chicken", "Chicken"], ["frozen", "Frozen food"], ["beverages", "Beverages"], ["bakery", "Bakery products"], ["snacks_packaged", "Packaged snacks"], ["dairy", "Dairy"], ["vegetables", "Vegetables"], ["raw_material", "Raw materials"], ["packaging", "Packaging"], ["cleaning", "Cleaning supplies"]];
+const LINE_NAME = { prepared: "Made here", packaged: "Sold as bought", input: "Ingredient" } as const;
 const whole = (t: string) => { const n = Number(t); return Number.isInteger(n) && n > 0 ? n : null; };
 const gstText = (g: Gst) => (g.gstMode === "none" ? "No GST on bills" : g.gstMode === "inclusive" ? `GST ${g.gstRateBp / 100}% is included in the prices` : `GST ${g.gstRateBp / 100}% is added on top of the prices`);
 
@@ -27,8 +27,15 @@ export default function Menu() {
   const [editing, setEditing] = useState<Prod | "new" | null>(null);
   const [search, setSearch] = useState("");
   const [showRemoved, setShowRemoved] = useState(false);
+  const [kind, setKind] = useState<"all" | Prod["product_line"]>("all");
   const all = prods.data ?? [];
-  const shown = all.filter((p) => (showRemoved || p.active === 1) && p.name.toLowerCase().includes(search.toLowerCase()));
+  const ORDER = { prepared: 0, packaged: 1, input: 2 } as const;
+  const catRank = (c: string) => { const k = CATEGORIES.findIndex(([code]) => code === c); return k < 0 ? 99 : k; };
+  const base = all.filter((p) => (showRemoved || p.active === 1) && p.name.toLowerCase().includes(search.toLowerCase()));
+  const count = (k: "all" | Prod["product_line"]) => base.filter((p) => k === "all" || p.product_line === k).length;
+  // dishes first, then packaged items, then ingredients; inside each, by menu section, then name
+  const shown = base.filter((p) => kind === "all" || p.product_line === kind).sort((a, b) => ORDER[a.product_line] - ORDER[b.product_line] || catRank(a.category_code) - catRank(b.category_code) || a.name.localeCompare(b.name));
+  const catName = (c: string) => CATEGORIES.find(([code]) => code === c)?.[1] ?? c;
   const act = async (fn: () => Promise<Flash | void>, ok: string) => {
     try { const r = await fn(); setFlash(r ?? { kind: "ok", text: ok }); await Promise.all([prods.reload(), bill.reload(), mine.reload()]); }
     catch (e) { setFlash({ kind: "bad", text: errText(e) }); }
@@ -62,17 +69,22 @@ export default function Menu() {
           <label className="sub"><input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} /> Show removed items</label>
           {can("product.write") && <button className="btn-p" type="button" onClick={() => setEditing("new")}>Add item</button>}
         </div>
-        <div className="scroll"><table>
-          <thead><tr><th>Item</th><th>Type</th><th className="n">Price</th><th>Sold as</th><th>Bought as</th><th>Stored in</th><th>Status</th><th /></tr></thead>
+        <div className="row" role="group" aria-label="Show">
+          {([["all", "All"], ["prepared", "Made here"], ["packaged", "Sold as bought"], ["input", "Ingredients"]] as const).map(([k, label]) => (
+            <button key={k} type="button" className={`pill${kind === k ? " on" : ""}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{label} <span className="sub">{count(k)}</span></button>
+          ))}
+        </div>
+        <div className="scroll"><table className="items">
+          <thead><tr><th>Item</th><th>Type</th><th className="n">Price</th><th>Sold as</th><th>Bought in</th><th>Stored in</th><th>Status</th><th /></tr></thead>
           <tbody>{shown.map((p) => (
             <tr key={p.id}>
-              <td>{p.name}<div className="sub">{p.sku}</div></td>
+              <td><b>{p.name}</b><div className="sub">{catName(p.category_code)} · {p.sku}</div></td>
               <td>{LINE_NAME[p.product_line]}{p.product_line === "prepared" && !p.has_recipe && <div className="chip warn"><span aria-hidden="true">⚠</span> no recipe yet</div>}</td>
               <td className="n">{p.product_line === "input" ? "—" : p.price_paise === null ? <span className="chip warn"><span aria-hidden="true">⚠</span> not set</span> : rupees(p.price_paise)}</td>
               <td>{p.product_line === "input" ? "—" : p.sale_unit_label ?? (p.base_uom === "pcs" ? "1 pc" : p.base_uom === "g" ? "1 g" : "1 ml")}</td>
-              <td>{p.pack_size_milli ? `${p.pack_label ?? "packet"} of ${p.pack_size_milli / 1000}` : "—"}</td>
-              <td>{p.product_line === "prepared" ? "—" : p.storage_type ? STORE_LABEL[p.storage_type] : <span className="chip warn"><span aria-hidden="true">⚠</span> not set</span>}</td>
-              <td>{p.active === 1 ? <span className="chip ok"><span aria-hidden="true">✓</span> On menu</span> : <span className="chip warn"><span aria-hidden="true">–</span> Removed</span>}</td>
+              <td>{p.pack_size_milli ? (p.pack_label && /\d/.test(p.pack_label) ? p.pack_label : `${p.pack_label ?? "packet"} of ${p.pack_size_milli / 1000}`) : "—"}</td>
+              <td>{p.product_line === "prepared" ? "—" : p.storage_type ? STORE_LABEL[p.storage_type] : <span className="sub">Not set</span>}</td>
+              <td>{p.active === 1 ? <span className="sub">{p.product_line === "input" ? "In use" : "On the menu"}</span> : <span className="chip warn"><span aria-hidden="true">–</span> Removed</span>}</td>
               <td>{can("product.write") && <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>Edit</button>}</td>
             </tr>
           ))}</tbody>

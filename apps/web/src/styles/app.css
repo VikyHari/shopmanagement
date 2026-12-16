@@ -484,3 +484,11 @@ html[data-theme]:has(.paper){--bg:#FAF6EF;--card:#FFFDFA;--surface:#FAF6EF;--tex
 @media(max-width:560px){.paper-head h1{font-size:28px}.paper-cols{columns:1}}
 .paper-head .paper-table{display:inline-block;margin:6px 0 2px;padding:3px 14px;border:1px solid var(--caramel);border-radius:999px;font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--caramel)}
 @media(min-width:561px){.paper-item{grid-template-columns:1fr auto auto}.paper-item .row,.paper-item>.chip{grid-column:auto;margin:0}.paper-item .pr{min-width:44px}.paper-item .row button{width:30px;min-width:30px;height:30px;min-height:30px;font-size:16px}.paper-item .row span{min-width:18px}}
+
+/* ---- Menu & billing table: readable, headings in normal case, chips never wrap ---- */
+table.items th{text-transform:none;letter-spacing:0;font-size:14px;font-weight:700;color:var(--text-muted);white-space:nowrap}
+table.items td{vertical-align:middle}
+table.items .chip{white-space:nowrap}
+.pill{min-height:36px;padding:0 14px;border-radius:999px;font-weight:600}
+.pill.on{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.pill.on .sub{color:inherit;opacity:.8}
