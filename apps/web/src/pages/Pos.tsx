@@ -1,3 +1,4 @@
+import { catName, catRank } from "../categories";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api, newKey, parseRupees, useFetch } from "../api";
 import { OfflineConflicts } from "../components/OfflineConflicts";
@@ -70,6 +71,7 @@ export default function Pos() {
   const billing = useFetch<{ current: Gst }>("/billing-config");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [search, setSearch] = useState("");
+  const [cat, setCat] = useState("all");
   const [service, setService] = useState<"" | "dine_in" | "takeaway">("");
   const [tableNo, setTableNo] = useState("");
   const [step, setStep] = useState<Step>("serve");
@@ -110,7 +112,10 @@ export default function Pos() {
   const serviceOk = service === "takeaway" || (service === "dine_in" && tableNo.trim().length > 0);
   const serviceBody = service ? { service, ...(service === "dine_in" ? { tableLabel: tableNo.trim() } : {}) } : {};
   const ready = lines.length > 0 && serviceOk && paid === payable && total >= 0 && (discount === 0 || approval?.status === "approved");
-  const shown = items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()));
+  const matching = items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()));
+  const cats = [...new Set(items.map((i) => i.category))].sort((a, b) => catRank(a) - catRank(b));
+  // things that can be sold now come first; sold-out ones follow, dimmed
+  const shown = matching.filter((i) => cat === "all" || i.category === cat).sort((a, b) => Number(b.availableMilli >= 1000) - Number(a.availableMilli >= 1000) || catRank(a.category) - catRank(b.category) || a.name.localeCompare(b.name));
 
   const add = (i: Item, d: number) =>
     setCart((c) => {
@@ -223,17 +228,19 @@ export default function Pos() {
     <div className="tiles">
       {shown.map((i) => {
         const out = i.availableMilli < 1000;
+        const left = Math.floor(i.availableMilli / 1000);
         return (
-          <button key={i.id} type="button" className="tile" disabled={out} onClick={() => add(i, 1)} aria-label={`Add ${i.name}`}>
-            <b>{i.name}</b>
-            {i.unitLabel && <span className="sub">{i.unitLabel} per order</span>}
-            <span className="price">{rupees(i.pricePaise)}</span>
-            {out ? <span className="chip bad"><span aria-hidden="true">✕</span> Out of stock</span>
-              : Math.floor(i.availableMilli / 1000) <= 5 ? <span className="chip warn"><span aria-hidden="true">!</span> Only {Math.floor(i.availableMilli / 1000)} left</span> : null}
+          <button key={i.id} type="button" className={`tile${out ? " out" : ""}`} disabled={out} onClick={() => add(i, 1)} aria-label={`Add ${i.name}`}>
+            <span className="t-name">{i.name}</span>
+            {i.unitLabel && <span className="t-sub">{i.unitLabel} per order</span>}
+            <span className="t-foot">
+              <span className="price">{rupees(i.pricePaise)}</span>
+              {out ? <span className="t-tag bad">Out of stock</span> : left <= 5 ? <span className="t-tag warn">{left} left</span> : null}
+            </span>
           </button>
         );
       })}
-      {catalog.data && shown.length === 0 && <p className="sub">No items. Items appear here once they have a price (and a recipe, for prepared items).</p>}
+      {catalog.data && shown.length === 0 && <p className="sub">{items.length === 0 ? "No items. Items appear here once they have a price (and a recipe, for prepared items)." : "No item matches. Clear the search or choose another section."}</p>}
     </div>
   );
   const CartLine = ({ l }: { l: { item: Item; qty: number } }) => (
@@ -329,6 +336,13 @@ export default function Pos() {
             <section aria-label="Items">
               <h2 className="stephead">What would they like?</h2>
               <input type="search" placeholder="Search items" aria-label="Search items" value={search} onChange={(e) => setSearch(e.target.value)} className="search" />
+              {cats.length > 1 && (
+                <div className="catbar" role="group" aria-label="Menu section">
+                  {[["all", "All"] as const, ...cats.map((c) => [c, catName(c)] as const)].map(([c, label]) => (
+                    <button key={c} type="button" className={`pill${cat === c ? " on" : ""}`} aria-pressed={cat === c} onClick={() => setCat(c)}>{label}</button>
+                  ))}
+                </div>
+              )}
               {Tiles()}
             </section>
             <aside className="card cart" aria-label="Order so far">

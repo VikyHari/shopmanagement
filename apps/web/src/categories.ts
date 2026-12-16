@@ -1,0 +1,4 @@
+/** Menu sections in the order the shop set them up, with their names. Shared by Menu & billing and the POS. */
+export const CATEGORIES: [string, string][] = [["burgers", "Burgers"], ["fries_sides", "Fries & sides"], ["chicken_bites", "Chicken"], ["veg_snacks", "Veg snacks"], ["wraps", "Wraps"], ["sandwiches", "Sandwiches"], ["pasta", "Pasta"], ["shakes", "Shakes"], ["mocktails", "Mocktails"], ["finished", "Finished products"], ["chicken", "Chicken"], ["frozen", "Frozen food"], ["beverages", "Beverages"], ["bakery", "Bakery products"], ["snacks_packaged", "Packaged snacks"], ["dairy", "Dairy"], ["vegetables", "Vegetables"], ["raw_material", "Raw materials"], ["packaging", "Packaging"], ["cleaning", "Cleaning supplies"]];
+export const catName = (code: string): string => CATEGORIES.find(([c]) => c === code)?.[1] ?? code;
+export const catRank = (code: string): number => { const k = CATEGORIES.findIndex(([c]) => c === code); return k < 0 ? 99 : k; };

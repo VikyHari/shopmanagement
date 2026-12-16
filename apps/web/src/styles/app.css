@@ -492,3 +492,23 @@ table.items .chip{white-space:nowrap}
 .pill{min-height:36px;padding:0 14px;border-radius:999px;font-weight:600}
 .pill.on{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
 .pill.on .sub{color:inherit;opacity:.8}
+
+/* ---- POS: compact tiles, section buttons, dimmed sold-out items ---- */
+.pos .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pos .tile{min-height:72px;padding:10px 12px;gap:4px;border-radius:10px;justify-content:space-between;border:1px solid var(--border);background:var(--card);text-align:left}
+.pos .tile .t-name{font-size:14px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pos .tile .t-sub{font-size:14px;color:var(--text-muted);line-height:1.2}
+.pos .tile .t-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}
+.pos .tile .price{font-size:14px;font-weight:800;color:var(--text)}
+.pos .tile .t-tag{font-size:12px;font-weight:700;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.pos .tile .t-tag.bad{color:var(--error);background:color-mix(in srgb,var(--error) 12%,transparent)}
+.pos .tile .t-tag.warn{color:var(--warning);background:color-mix(in srgb,var(--warning) 14%,transparent)}
+.pos .tile:not(:disabled):hover{border-color:var(--caramel);box-shadow:0 1px 8px color-mix(in srgb,var(--caramel) 25%,transparent)}
+.pos .tile:not(:disabled):active{transform:scale(.98)}
+.pos .tile.out{opacity:.5;background:transparent;border-style:dashed}
+.catbar{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;margin-bottom:4px;scrollbar-width:thin}
+.catbar .pill{flex:0 0 auto;white-space:nowrap}
+.pos .search{margin-bottom:8px}
+.pos .stephead{font-size:16px;text-transform:none;letter-spacing:0;color:var(--text);margin-bottom:8px}
+.pos .cart{position:sticky;top:12px}
+.pos .cart h2{font-size:16px;text-transform:none;letter-spacing:0;color:var(--text)}

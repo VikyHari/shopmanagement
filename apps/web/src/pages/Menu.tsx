@@ -1,3 +1,4 @@
+import { CATEGORIES, catName, catRank } from "../categories";
 import { useState } from "react";
 import { api, newKey, parseRupees, useFetch } from "../api";
 import { useAuth } from "../auth";
@@ -13,7 +14,7 @@ interface Gst { gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; 
 interface MyApproval { id: string; actionType: string; subjectRef: string; amountPaise: number | null; status: string }
 type Flash = { kind: "ok" | "bad" | "warn"; text: string } | null;
 
-const CATEGORIES: [string, string][] = [["burgers", "Burgers"], ["fries_sides", "Fries & sides"], ["chicken_bites", "Chicken"], ["veg_snacks", "Veg snacks"], ["wraps", "Wraps"], ["sandwiches", "Sandwiches"], ["pasta", "Pasta"], ["shakes", "Shakes"], ["mocktails", "Mocktails"], ["finished", "Finished products"], ["chicken", "Chicken"], ["frozen", "Frozen food"], ["beverages", "Beverages"], ["bakery", "Bakery products"], ["snacks_packaged", "Packaged snacks"], ["dairy", "Dairy"], ["vegetables", "Vegetables"], ["raw_material", "Raw materials"], ["packaging", "Packaging"], ["cleaning", "Cleaning supplies"]];
+
 const LINE_NAME = { prepared: "Made here", packaged: "Sold as bought", input: "Ingredient" } as const;
 const whole = (t: string) => { const n = Number(t); return Number.isInteger(n) && n > 0 ? n : null; };
 const gstText = (g: Gst) => (g.gstMode === "none" ? "No GST on bills" : g.gstMode === "inclusive" ? `GST ${g.gstRateBp / 100}% is included in the prices` : `GST ${g.gstRateBp / 100}% is added on top of the prices`);
@@ -30,12 +31,11 @@ export default function Menu() {
   const [kind, setKind] = useState<"all" | Prod["product_line"]>("all");
   const all = prods.data ?? [];
   const ORDER = { prepared: 0, packaged: 1, input: 2 } as const;
-  const catRank = (c: string) => { const k = CATEGORIES.findIndex(([code]) => code === c); return k < 0 ? 99 : k; };
   const base = all.filter((p) => (showRemoved || p.active === 1) && p.name.toLowerCase().includes(search.toLowerCase()));
   const count = (k: "all" | Prod["product_line"]) => base.filter((p) => k === "all" || p.product_line === k).length;
   // dishes first, then packaged items, then ingredients; inside each, by menu section, then name
   const shown = base.filter((p) => kind === "all" || p.product_line === kind).sort((a, b) => ORDER[a.product_line] - ORDER[b.product_line] || catRank(a.category_code) - catRank(b.category_code) || a.name.localeCompare(b.name));
-  const catName = (c: string) => CATEGORIES.find(([code]) => code === c)?.[1] ?? c;
+
   const act = async (fn: () => Promise<Flash | void>, ok: string) => {
     try { const r = await fn(); setFlash(r ?? { kind: "ok", text: ok }); await Promise.all([prods.reload(), bill.reload(), mine.reload()]); }
     catch (e) { setFlash({ kind: "bad", text: errText(e) }); }
