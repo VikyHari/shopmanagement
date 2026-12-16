@@ -14,7 +14,7 @@ export default function ComingSoon({ path }: { path: string }) {
       </header>
       <div className="card">
         <h2>Status</h2>
-        <p><span className="chip warn"><span aria-hidden="true">⏳</span> Not built yet</span> &nbsp;Planned in {s.phase}.</p>
+        <p><span className="chip warn"><span aria-hidden="true">⏳</span> Not built yet</span> &nbsp;This screen is planned.</p>
         <p>{s.description}</p>
         <p className="sub">{s.backend}</p>
       </div>

@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth";
@@ -21,13 +22,13 @@ export function Sidebar({ theme }: { theme: { theme: Theme; toggle: () => void }
       </div>
       <div className="side-body" id="main-nav">
       <nav className="nav" aria-label="Main" onClick={() => setOpen(false)}>
-        {SECTIONS.filter((s) => can(...s.perms)).map((s) => {
+        {SECTIONS.filter((s) => s.built && can(...s.perms)).map((s) => {
           const a = check(s.path);
           if (a.mode === "hidden") return null; // owner screens are not even listed while the day is running on this login
-          if (a.mode === "locked") return <span key={s.path} className="locked" aria-disabled="true" title={a.reason}><span aria-hidden="true">🔒</span> {s.label}</span>;
+          if (a.mode === "locked") return <span key={s.path} className="locked" aria-disabled="true" title={a.reason}><Icon name="lock" /> {s.label}</span>;
           return (
             <NavLink key={s.path} to={s.path} end={s.path === "/"} className={day && day.next.path === s.path ? "next" : undefined}>
-              <span aria-hidden="true">{s.icon}</span> {s.label}{day && day.next.path === s.path && day.phase !== "closed" && <span className="nexttag"> next</span>}
+              <Icon name={s.path} /> {s.label}{day && day.next.path === s.path && day.phase !== "closed" && <span className="nexttag"> next</span>}
             </NavLink>
           );
         })}

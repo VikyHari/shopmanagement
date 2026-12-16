@@ -20,3 +20,6 @@ deploy/windows/shop.env
 # Cloudflare Worker
 apps/worker/.wrangler/
 apps/worker/src/migrations.generated.ts
+
+# owner business files (costs, supplier rates): never committed
+private/

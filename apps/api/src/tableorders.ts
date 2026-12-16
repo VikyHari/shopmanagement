@@ -111,8 +111,11 @@ export function publicMenu(ctx: Ctx, token: string, tableLabel?: string) {
     const left = Math.floor(p.availableMilli / 1000);
     return { id: p.id, name: p.name, category: p.category, line: p.line, pricePaise: p.pricePaise, unitLabel: p.unitLabel ?? null, orderable: !foodBlocked && left > 0, maxQty: Math.min(left, LIMITS.qtyPerLine), reason: foodBlocked ? "Not available right now" : left <= 0 ? "Sold out" : null };
   });
+  // shown the way the printed menu is: sections in the order they were set up, with their proper names, and dishes in the order they were added
+  const ord = new Map(rows<{ id: string; pr: number; cr: number; cn: string }>(ctx, "SELECT p.id id, p.rowid pr, c.rowid cr, c.name cn FROM product p JOIN product_category c ON c.code = p.category_code").map((x) => [x.id, x]));
+  const shown = items.map((i) => ({ ...i, categoryName: ord.get(i.id)?.cn ?? i.category })).sort((a, b) => (ord.get(a.id)?.cr ?? 0) - (ord.get(b.id)?.cr ?? 0) || (ord.get(a.id)?.pr ?? 0) - (ord.get(b.id)?.pr ?? 0));
   const tables = r.shop ? rows<{ label: string }>(ctx, "SELECT label FROM dining_table WHERE active = 1 ORDER BY label").map((t) => t.label) : null;
-  return { table: r.table?.label ?? null, tables, stopped, gstMode: gst.gstMode, gstRateBp: gst.gstRateBp, items, limits: { qtyPerLine: LIMITS.qtyPerLine, noteChars: LIMITS.noteChars } };
+  return { table: r.table?.label ?? null, tables, stopped, gstMode: gst.gstMode, gstRateBp: gst.gstRateBp, items: shown, limits: { qtyPerLine: LIMITS.qtyPerLine, noteChars: LIMITS.noteChars } };
 }
 
 export interface NewTableOrder { table?: string; phone: string; name?: string; note?: string; lines: { productId: string; qty: number }[]; clientKey: string }

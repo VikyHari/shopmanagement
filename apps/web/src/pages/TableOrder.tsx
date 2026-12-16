@@ -4,7 +4,7 @@ import { ApiError, api, newKey } from "../api";
 import { rupees } from "../format";
 import { useTheme } from "../useTheme";
 
-interface MenuItem { id: string; name: string; category: string; line: string; pricePaise: number; unitLabel: string | null; orderable: boolean; maxQty: number; reason: string | null }
+interface MenuItem { id: string; name: string; category: string; categoryName?: string; line: string; pricePaise: number; unitLabel: string | null; orderable: boolean; maxQty: number; reason: string | null }
 interface Menu { table: string | null; tables: string[] | null; stopped: boolean; gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; items: MenuItem[]; limits: { qtyPerLine: number; noteChars: number } }
 interface Order { orderNo: string; table: string; status: string; reason: string | null; payablePaise: number; lines: { name: string; qty: number; totalPaise: number }[]; payment: string }
 
@@ -97,32 +97,42 @@ export default function TableOrder() {
   }
 
   const cats = [...new Set(items.map((i) => i.category))];
+  const heading = menu.table ? `Table ${menu.table}` : chosen && tableOk ? `Table ${chosen}` : "Order from your table";
+  const gstNote = menu.gstMode === "inclusive" ? "Inclusive of GST" : menu.gstMode === "exclusive" ? "GST added at billing" : null;
   return (
-    <main className="cust">
-      <div className="brand logo"><img className="on-light" src="/logo-espresso.png" alt="BITE ARENA" style={{ width: 84 }} /><img className="on-dark" src="/logo-cream.png" alt="" aria-hidden="true" style={{ width: 84 }} /></div>
-      <header className="top"><div><h1>{menu.table ? `Table ${menu.table}` : chosen && tableOk ? `Table ${chosen}` : "Order from your table"}</h1><p className="sub">Choose what you would like. Pay at the counter or your table.</p></div></header>
+    <main className="cust paper">
+      <header className="paper-head">
+        <img src="/logo-espresso.png" alt="BITE ARENA: play, eat, repeat" />
+        <h1>The food menu</h1>
+        <h2 className="paper-table">{heading}</h2>
+        <p className="sub">Choose what you would like. Pay at the counter or your table.</p>
+      </header>
       {menu.tables && (
-        <section className="card sec" aria-label="Your table">
+        <section className="paper-box" aria-label="Your table">
           <h2>Which table are you at?</h2>
           {menu.tables.length === 0 ? <p>No tables are open for ordering. Please ask the staff.</p>
             : <div className="row" role="group" aria-label="Choose your table">{menu.tables.map((t) => <button key={t} type="button" className={chosen === t ? "btn-p" : undefined} aria-pressed={chosen === t} onClick={() => pick(t)}>{t}</button>)}</div>}
         </section>
       )}
-      {menu.stopped && <div className="card" role="alert"><span className="chip warn"><span aria-hidden="true">⚠</span> Some food is not available right now</span></div>}
-      {cats.map((c) => (
-        <section key={c} className="card sec" aria-label={c}>
-          <h2>{c}</h2>
-          {items.filter((i) => i.category === c).map((i) => (
-            <div key={i.id} className="cust-item">
-              <div><b>{i.name}</b>{i.unitLabel ? <span className="sub"> · {i.unitLabel}</span> : null}<div className="sub">{rupees(i.pricePaise)}{menu.gstMode === "inclusive" ? " (GST included)" : menu.gstMode === "exclusive" ? " + GST" : ""}</div></div>
-              {i.orderable
-                ? <div className="row"><button type="button" aria-label={`Remove one ${i.name}`} disabled={!cart[i.id]} onClick={() => change(i, -1)}>−</button><span aria-live="polite" style={{ minWidth: 22, textAlign: "center" }}>{cart[i.id] ?? 0}</span><button type="button" aria-label={`Add one ${i.name}`} disabled={(cart[i.id] ?? 0) >= i.maxQty} onClick={() => change(i, 1)}>+</button></div>
-                : <span className="chip warn"><span aria-hidden="true">⊘</span> {i.reason}</span>}
-            </div>
-          ))}
-        </section>
-      ))}
-      <section className="card sec" aria-label="Your details">
+      {menu.stopped && <div className="paper-box" role="alert"><span className="chip warn"><span aria-hidden="true">⚠</span> Some food is not available right now</span></div>}
+      <div className="paper-cols">
+        {cats.map((c) => (
+          <section key={c} className="paper-sec" aria-label={items.find((i) => i.category === c)?.categoryName ?? c}>
+            <h2>{items.find((i) => i.category === c)?.categoryName ?? c}</h2>
+            {items.filter((i) => i.category === c).map((i) => (
+              <div key={i.id} className="paper-item">
+                <div className="nm">{i.name}{i.unitLabel ? <span className="sub"> · {i.unitLabel}</span> : null}</div>
+                <div className="pr">{rupees(i.pricePaise)}</div>
+                {i.orderable
+                  ? <div className="row"><button type="button" aria-label={`Remove one ${i.name}`} disabled={!cart[i.id]} onClick={() => change(i, -1)}>−</button><span aria-live="polite">{cart[i.id] ?? 0}</span><button type="button" aria-label={`Add one ${i.name}`} disabled={(cart[i.id] ?? 0) >= i.maxQty} onClick={() => change(i, 1)}>+</button></div>
+                  : <span className="chip warn"><span aria-hidden="true">⊘</span> {i.reason}</span>}
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+      <p className="paper-foot">All prices in INR{gstNote ? ` • ${gstNote}` : ""}<br /><b>BITE ARENA</b></p>
+      <section className="paper-box" aria-label="Your details">
         <h2>Your details</h2>
         <label className="field"><span>Mobile number (required)</span><input inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Mobile number" placeholder="10-digit number" /></label>
         <label className="field"><span>Name (optional)</span><input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" maxLength={40} /></label>

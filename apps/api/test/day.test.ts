@@ -178,3 +178,17 @@ describe("blind cash count and wording fix", () => {
     expect(rowsNow[1]!.label).toBe("Opening cash counted and ready to put in the register");
   });
 });
+
+describe("setup checklist", () => {
+  it("lists what a new shop still has to enter, without inventing anything; the till login cannot read it", async () => {
+    const env = await makeEnv();
+    const owner = await signIn(env, "owner1");
+    const r = (await call(env, owner, "GET", "/setup/status")).json() as { steps: { key: string; done: boolean }[]; total: number };
+    expect(r.total).toBe(10);
+    const by = Object.fromEntries(r.steps.map((x) => [x.key, x.done]));
+    expect(by.gst).toBe(false);
+    expect(by.licence).toBe(false);
+    const cash = await signIn(env, "cash");
+    expect((await call(env, cash, "GET", "/setup/status")).statusCode).toBe(403);
+  });
+});

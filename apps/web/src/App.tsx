@@ -1,3 +1,4 @@
+import { Boundary } from "./components/Boundary";
 import { type ReactElement, useEffect, useRef } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./auth";
@@ -74,14 +75,16 @@ function Layout() {
     const Page = PAGES[path]!;
     return wrap(<DayProvider><div className="station"><DayBar /><main><Gate path={path}><Page /></Gate></main></div></DayProvider>);
   }
-  return wrap(<DayProvider><Landing>
+  return wrap(<DayProvider><Landing><>
+    <a className="skip" href="#main">Skip to the main content</a>
+    <PageTitle />
     <div className="shell">
       <Sidebar theme={theme} />
-      <main>
+      <main id="main" tabIndex={-1}>
         <DayBar />
-        <Outlet />
+        <Boundary key={loc.pathname}><Outlet /></Boundary>
       </main>
-    </div></Landing></DayProvider>);
+    </div></></Landing></DayProvider>);
 }
 
 export default function App() {
@@ -101,6 +104,18 @@ export default function App() {
       </Route>
     </Routes>
   );
+}
+
+/** Puts the current screen's name in the browser tab and tells screen readers the screen has changed. */
+function PageTitle() {
+  const loc = useLocation();
+  const s = SECTIONS.find((x) => x.path === loc.pathname);
+  useEffect(() => {
+    document.title = s ? `${s.label} · BITE ARENA` : "BITE ARENA";
+    const m = document.getElementById("main");
+    if (m && !document.activeElement?.closest("main")) m.focus({ preventScroll: true });
+  }, [s]);
+  return null;
 }
 
 function NoAccess() {

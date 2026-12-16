@@ -1,3 +1,4 @@
+import { setupStatus } from "./setup.js";
 import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -640,6 +641,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   });
   app.get("/pos/catalog", { preHandler: need("pos.sell") }, async () => posCatalog(ctx));
   app.get("/dashboard", async (req) => dashboard(ctx, me(req)));
+  app.get("/setup/status", { preHandler: need("reports.business") }, async (req) => setupStatus(ctx, me(req)));
 
   // ---- purchasing lists and more reports ----
   const PURCH = ["purchase.request", "grn.write", "purchase.approve", "invoice.write", "supplier.write"];

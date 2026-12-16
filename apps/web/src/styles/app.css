@@ -440,3 +440,47 @@ h1,.kpi .v,.totals .grand,.posbar-sum b,.choice,.big{font-size:20px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:50;padding:16px}
 .modal-card{max-width:520px;width:100%}
 ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
+
+/* ---- polish: skip link, setup checklist, motion ---- */
+.skip{position:absolute;left:-999px;top:8px;z-index:100;background:var(--primary);color:var(--on-primary);padding:10px 14px;border-radius:var(--radius);font-weight:600}
+.skip:focus{left:8px}
+main:focus{outline:none}
+.setup .meter{height:8px;border-radius:4px;background:var(--border);overflow:hidden;margin:6px 0 10px}
+.setup .meter span{display:block;height:100%;background:var(--caramel);border-radius:4px;transition:width .3s}
+.setup ol{list-style:none;padding:0;display:grid;gap:2px}
+.setup li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border)}
+.setup li:first-child{border-top:0}
+.setup .tick{flex:0 0 22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:14px;border:2px solid var(--border);color:transparent}
+.setup li.done .tick{background:var(--success);border-color:var(--success);color:#fff}
+.setup li.done b{color:var(--text-muted);font-weight:600}
+.setup li .go{margin-left:auto;font-weight:600;white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){.card{transition:box-shadow .15s}.card:hover{box-shadow:0 2px 14px color-mix(in srgb,var(--espresso) 8%,transparent)}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---- customer menu: looks like the printed BITE ARENA menu (cream paper, espresso text, caramel section names, two columns) ---- */
+html[data-theme]:has(.paper){--bg:#FAF6EF;--card:#FFFDFA;--surface:#FAF6EF;--text:#49240F;--text-muted:#77604D;--border:#E5D9CA;--primary:#49240F;--on-primary:#FAF6EF;--accent-text:#49240F;--success:#2E7D5B;--warning:#8A5200;--error:#B3261E;color-scheme:light}
+.paper{max-width:860px;padding:22px 18px 120px;font-family:"Lato","Poppins","Segoe UI",system-ui,sans-serif}
+.paper>*+*{margin-top:18px}
+.paper-head{text-align:center;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.paper-head img{width:112px;height:auto;display:block;margin:0 auto 6px}
+.paper-head h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:32px;letter-spacing:.01em;margin:4px 0}
+.paper-head .sub{font-size:14px}
+.paper-box{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px}
+.paper-box h2{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--caramel);margin-bottom:10px}
+.paper-cols{columns:2 300px;column-gap:44px}
+.paper-sec{break-inside:avoid;margin-bottom:26px}
+.paper-sec h2{font-size:16px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--caramel);padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:4px}
+.paper-item{display:grid;grid-template-columns:1fr auto;column-gap:12px;align-items:center;padding:9px 0}
+.paper-item .nm{font-size:15px}
+.paper-item .pr{font-weight:800;font-size:15px;text-align:right}
+.paper-item .row,.paper-item>.chip{grid-column:1 / -1;justify-self:end;margin:2px 0 0}
+.paper-item .row{display:flex;flex-direction:row;align-items:center;gap:8px}
+.paper-item .row button{width:36px;min-width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;font-size:18px;background:var(--card);border:1px solid var(--caramel);color:var(--text)}
+.paper-item .row button:not(:disabled):hover{background:var(--caramel);color:#fff}
+.paper-item .row span{min-width:24px;text-align:center;font-weight:800}
+.paper-foot{text-align:center;color:var(--text-muted);font-size:14px;border-top:1px solid var(--border);padding-top:14px}
+.paper-foot b{color:var(--caramel);letter-spacing:.06em}
+.paper .cust-bar{background:var(--card);border-top:1px solid var(--border)}
+@media(max-width:560px){.paper-head h1{font-size:28px}.paper-cols{columns:1}}
+.paper-head .paper-table{display:inline-block;margin:6px 0 2px;padding:3px 14px;border:1px solid var(--caramel);border-radius:999px;font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--caramel)}
+@media(min-width:561px){.paper-item{grid-template-columns:1fr auto auto}.paper-item .row,.paper-item>.chip{grid-column:auto;margin:0}.paper-item .pr{min-width:44px}.paper-item .row button{width:30px;min-width:30px;height:30px;min-height:30px;font-size:16px}.paper-item .row span{min-width:18px}}

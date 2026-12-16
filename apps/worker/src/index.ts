@@ -6,6 +6,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { buildApp } from "../../api/src/app.js";
 import { createUser } from "../../api/src/auth.js";
+import { loadCatalog, type CatalogFile } from "../../api/src/catalogload.js";
+import { permissionsFor } from "../../api/src/permissions.js";
 import { defaultNow } from "../../api/src/core.js";
 import { sendPending } from "../../api/src/delivery.js";
 import type { Db } from "../../api/src/db.js";
@@ -66,6 +68,7 @@ export class Outlet extends DurableObject<Env> {
     const count = await this.countRequest();
     if (url.pathname === "/_setup/owners") return this.setupOwners(request);
     if (url.pathname === "/_setup/reset") return this.resetEverything(request);
+    if (url.pathname === "/_setup/catalog") return this.loadMenu(request);
     if (url.pathname === "/_usage") return this.usage(request, count);
     if (url.pathname === "/_backup") { // a backup on demand (the same one the daily timer runs)
       if (!this.env.SETUP_TOKEN || request.headers.get("x-setup-token") !== this.env.SETUP_TOKEN) return new Response("forbidden", { status: 403 });
@@ -101,6 +104,23 @@ export class Outlet extends DurableObject<Env> {
       return json({ code: "invalid", message: String((e as Error).message) }, 400);
     }
     return json({ ok: true, created: owners.map((o) => o.username) }, 201);
+  }
+
+  // ------------------------------------------------------------------ load the owner's menu file (suppliers, ingredients, dishes, recipes, prices, GST)
+  /** Needs the setup token. Adds only what is missing, a few items per call (send again until complete is true). Everything is recorded in the audit log under the super admin. */
+  private async loadMenu(request: Request): Promise<Response> {
+    const json = (b: unknown, s: number) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
+    if (!this.env.SETUP_TOKEN || request.headers.get("x-setup-token") !== this.env.SETUP_TOKEN) return json({ code: "forbidden", message: "Wrong or missing setup token" }, 403);
+    if (request.method !== "POST") return json({ code: "method", message: "POST only" }, 405);
+    const cat = (await request.json().catch(() => null)) as CatalogFile | null;
+    if (!cat || !Array.isArray(cat.ingredients) || !Array.isArray(cat.dishes) || !cat.gst) return json({ code: "invalid", message: "Send the menu file." }, 400);
+    const u = this.ctx.storage.sql.exec("SELECT u.id, u.username, u.full_name FROM user u JOIN user_role r ON r.user_id = u.id WHERE r.role_code = 'super_admin' AND u.active = 1 ORDER BY u.created_at LIMIT 1").toArray()[0] as { id: string; username: string; full_name: string } | undefined;
+    if (!u) return json({ code: "no_super_admin", message: "Create the super admin login first." }, 409);
+    const actor = { id: u.id, username: u.username, fullName: u.full_name, roles: ["super_admin"], permissions: permissionsFor(["super_admin"]), sessionId: "setup" };
+    try {
+      const r = loadCatalog({ db: this.db as unknown as Db, now: defaultNow }, actor, cat, 12);
+      return json({ ok: true, complete: r.complete, added: { suppliers: r.suppliers, ingredients: r.ingredients, dishes: r.dishes, recipes: r.recipes, gst: r.gst } }, 200);
+    } catch (e) { return json({ code: "load_failed", message: String((e as Error).message) }, 400); }
   }
 
   // ------------------------------------------------------------------ erase everything (start from an empty shop)
@@ -171,16 +191,28 @@ export class Outlet extends DurableObject<Env> {
   }
 }
 
+/** Browser safety rules on every response: no framing (clickjacking), no content-type guessing, HTTPS only, and the page may load only its own files. */
+function secure(res: Response): Response {
+  const h = new Headers(res.headers);
+  h.set("X-Content-Type-Options", "nosniff");
+  h.set("X-Frame-Options", "DENY");
+  h.set("Referrer-Policy", "same-origin");
+  h.set("Strict-Transport-Security", "max-age=31536000");
+  h.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  h.set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith("/api/")) return secure(await env.ASSETS.fetch(request));
     // the API sees the path without the /api prefix, exactly as it did behind Caddy / the Vite proxy
     const inner = new URL(request.url);
     inner.pathname = url.pathname.slice(4);
     const id = env.OUTLET.idFromName("main");
     const stub = env.OUTLET.get(id, { locationHint: "apac" });
-    return stub.fetch(new Request(inner, request));
+    return secure(await stub.fetch(new Request(inner, request)));
   },
 
   async scheduled(_event: ScheduledController, env: Env, _ctx: ExecutionContext) {
