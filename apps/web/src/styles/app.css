@@ -512,3 +512,29 @@ table.items .chip{white-space:nowrap}
 .pos .stephead{font-size:16px;text-transform:none;letter-spacing:0;color:var(--text);margin-bottom:8px}
 .pos .cart{position:sticky;top:12px}
 .pos .cart h2{font-size:16px;text-transform:none;letter-spacing:0;color:var(--text)}
+
+/* POS: steps Type / Extras / Check / Pay */
+.pos-flow>.card{padding:20px}
+.pos-flow .stephead{font-size:16px;text-transform:none;letter-spacing:0;color:var(--text);margin:0 0 12px;font-weight:700}
+.pos-flow .stephead.addons{margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+.stepper{gap:6px}
+.stepper li{padding:5px 12px;font-size:14px}
+.stepper li.on{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.stepper li.on span{background:var(--on-primary);color:var(--primary)}
+.row>.choice,.choice{flex:1 1 180px;max-width:280px;height:auto;min-height:84px;padding:14px 18px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left;border-radius:14px}
+.choice b{font-size:18px}
+.choice .sub{font-size:14px;color:inherit;opacity:.8}
+.cart-line.confirm{grid-template-columns:1fr auto;padding:10px 0;font-size:16px}
+.pos-flow .totals{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin:14px 0}
+.pos-flow .totals>div{padding:3px 0;font-size:15px}
+.pos-flow .totals .grand{font-size:20px;border-top:1px solid var(--border);margin-top:6px;padding-top:8px}
+.pos-flow details{margin-top:12px}
+.pos-flow summary{cursor:pointer;font-size:14px;color:var(--text-muted);padding:6px 0}
+.payrow{display:grid;grid-template-columns:120px 1fr auto;gap:8px;margin-bottom:8px}
+.payrow input[placeholder="Txn ref"]{grid-column:1/3}
+.payrow select,.payrow input{height:44px;font-size:16px}
+.payrow button{height:44px;min-width:64px}
+.pos-flow .big{margin-top:14px}
+.cancelrow{margin-top:8px;justify-content:center}
+.linkbtn{background:none;border:0;color:var(--text-muted);text-decoration:underline;height:auto;min-height:0;font-size:14px}
+@media(max-width:480px){.payrow{grid-template-columns:1fr auto}.payrow select{grid-column:1/3}.payrow input[placeholder="Txn ref"]{grid-column:1/3}}

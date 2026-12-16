@@ -321,10 +321,10 @@ export default function Pos() {
 
         {step === "serve" && (
           <section className="card" aria-label="Dine-in or takeaway">
-            <h2>Dine-in or takeaway?</h2>
+            <h2 className="stephead">How is this order served?</h2>
             <div className="row" role="group" aria-label="How is this order served?">
-              <button type="button" className={`choice ${service === "dine_in" ? "btn-p" : ""}`} aria-pressed={service === "dine_in"} onClick={() => setService("dine_in")}>Dine-in</button>
-              <button type="button" className={`choice ${service === "takeaway" ? "btn-p" : ""}`} aria-pressed={service === "takeaway"} onClick={() => setService("takeaway")}>Takeaway</button>
+              <button type="button" className={`choice ${service === "dine_in" ? "btn-p" : ""}`} aria-label="Dine-in" aria-pressed={service === "dine_in"} onClick={() => setService("dine_in")}><b>Dine-in</b><span className="sub">Eat at a table</span></button>
+              <button type="button" className={`choice ${service === "takeaway" ? "btn-p" : ""}`} aria-label="Takeaway" aria-pressed={service === "takeaway"} onClick={() => setService("takeaway")}><b>Takeaway</b><span className="sub">Packed to go</span></button>
             </div>
             {service === "dine_in" && <Field label="Table"><input aria-label="Table" value={tableNo} maxLength={20} placeholder="e.g. T5" onChange={(e) => setTableNo(e.target.value)} /></Field>}
           </section>
@@ -357,7 +357,7 @@ export default function Pos() {
         {step === "extras" && (
           <div className="pos">
             <section className="card" aria-label="Extras and changes">
-              <h2>Anything extra or to change?</h2>
+              <h2 className="stephead">Anything extra or to change?</h2>
               <p className="sub">Type a change for an item (for example “no onion”), or add an extra below.</p>
               {lines.map((l) => (
                 <div className="cart-line" key={l.item.id}>
@@ -366,7 +366,7 @@ export default function Pos() {
                   <span className="n">{rupees(l.item.pricePaise * l.qty)}</span>
                 </div>
               ))}
-              <h2>Add-ons</h2>
+              <h2 className="stephead addons">Add-ons</h2>
               <input type="search" placeholder="Search add-ons" aria-label="Search add-ons" value={search} onChange={(e) => setSearch(e.target.value)} className="search" />
               {Tiles()}
             </section>
@@ -380,7 +380,7 @@ export default function Pos() {
 
         {step === "confirm" && (
           <section className="card" aria-label="Confirm the order">
-            <h2>Please check the order</h2>
+            <h2 className="stephead">Please check the order</h2>
             <p><b>{serviceText}</b></p>
             {lines.map((l) => (
               <div className="cart-line confirm" key={l.item.id}>
@@ -412,10 +412,10 @@ export default function Pos() {
 
         {step === "pay" && (
           <section className="card" aria-label="Payment">
-            <h2>Payment</h2>
-                        <div className="totals"><div className="grand"><span>Total to pay</span><span>{rupees(payable)}</span></div></div>
+            <h2 className="stephead">Payment</h2>
+            <div className="totals"><div className="grand"><span>Total to pay</span><span>{rupees(payable)}</span></div></div>
             {pays.map((p, idx) => (
-              <div className="row" key={idx}>
+              <div className="payrow" key={idx}>
                 <select aria-label={`Payment ${idx + 1} method`} value={p.method} onChange={(e) => setPays(pays.map((q, i) => (i === idx ? { ...q, method: e.target.value as Pay["method"] } : q)))}>
                   <option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option>
                 </select>
@@ -430,7 +430,7 @@ export default function Pos() {
             </div>
             <p className="sub">{paid === payable ? "Amount matches. Ready to charge." : `Paid ${rupees(paid)} of ${rupees(Math.max(payable, 0))}. The amounts must match.`}</p>
             <button className="btn-p big" type="button" disabled={!ready || busy} onClick={() => void charge()}>{busy ? "Saving…" : `Charge ${rupees(Math.max(payable, 0))}`}</button>
-            <div className="row"><button type="button" onClick={reset}>Cancel this order</button></div>
+            <div className="row cancelrow"><button type="button" className="linkbtn" onClick={reset}>Cancel this order</button></div>
           </section>
         )}
         {step === "pay" && bar("confirm", null)}
