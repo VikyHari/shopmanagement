@@ -6,8 +6,8 @@ const KEY = "cipl-theme";
 function initial(): Theme {
   const stored = localStorage.getItem(KEY);
   if (stored === "dark" || stored === "light") return stored;
-  // Dark is the default; OS preference is honoured only on first visit (THEME_RULES #1)
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  // The warm cream look is the BITE ARENA brand, so light is the default. A person can still switch to dark and it is remembered.
+  return "light";
 }
 
 export function useTheme(): { theme: Theme; toggle: () => void } {

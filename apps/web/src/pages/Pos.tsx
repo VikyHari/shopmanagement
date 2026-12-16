@@ -32,7 +32,7 @@ function ReceiptView({ r }: { r: Receipt }) {
   const copy = r.copyNo ?? 0;
   return (
     <div className="receipt" aria-label={`Bill ${r.billNo}`}>
-      <div className="r-c"><b>CIPL Outlet</b></div>
+      <div className="r-c"><b>BITE ARENA</b></div>
       {r.provisional && <div className="r-c"><b>*** PROVISIONAL: NOT A FINAL BILL ***</b><br />Saved offline, not yet sent</div>}
       {copy > 0 && <div className="r-c"><b>*** DUPLICATE COPY {copy} ***</b></div>}
       {r.status === "voided" && <div className="r-c"><b>*** CANCELLED BILL ***</b></div>}

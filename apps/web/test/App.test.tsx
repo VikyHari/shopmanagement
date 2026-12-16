@@ -215,15 +215,16 @@ describe("navigation", () => {
 });
 
 describe("theme", () => {
-  it("is dark by default, toggles, and remembers the choice", async () => {
+  it("is the warm light brand look by default, can switch to dark, and remembers the choice", async () => {
     const user = userEvent.setup();
     mockApi({ permissions: PARTNER });
     renderAt();
-    await screen.findByRole("button", { name: "Switch to light" });
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    await user.click(screen.getByRole("button", { name: "Switch to light" }));
+    await screen.findByRole("button", { name: "Switch to dark" });
     expect(document.documentElement.dataset.theme).toBe("light");
-    expect(localStorage.getItem("cipl-theme")).toBe("light");
+    expect(screen.getByRole("img", { name: /BITE ARENA/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Switch to dark" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("cipl-theme")).toBe("dark");
   });
 });
 

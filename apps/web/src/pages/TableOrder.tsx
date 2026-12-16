@@ -99,6 +99,7 @@ export default function TableOrder() {
   const cats = [...new Set(items.map((i) => i.category))];
   return (
     <main className="cust">
+      <div className="brand logo"><img src="/logo-espresso.png" alt="BITE ARENA" style={{ width: 84 }} /></div>
       <header className="top"><div><h1>{menu.table ? `Table ${menu.table}` : chosen && tableOk ? `Table ${chosen}` : "Order from your table"}</h1><p className="sub">Choose what you would like. Pay at the counter or your table.</p></div></header>
       {menu.tables && (
         <section className="card sec" aria-label="Your table">

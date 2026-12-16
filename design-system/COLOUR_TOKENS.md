@@ -1,3 +1,5 @@
+> **2026-12-16: the palette below is replaced.** Brand colours are now Cream #FAF6EF, Espresso #49240F, Caramel #A66A36, Mocha #77604D (see `tokens.css` and DECISION_LOG D-040). Old names (--lemon, --lavender, --charcoal) remain as aliases pointing at the new colours. Caramel is accent-only (4.1:1 on cream); text and buttons use espresso.
+
 # Colour Tokens
 
 Brand colours are fixed by the owner (MP §27). Tokens live in `design-system/tokens.css`; **no raw hex outside that file**.
