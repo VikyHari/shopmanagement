@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { actor, call, makeEnv, signIn } from "./helpers.js";
 import { type CatalogFile, loadCatalog, supplierFor } from "../src/catalogload.js";
 import { checklistDefs, tickChecklist } from "../src/compliance.js";
+import { computeTax } from "../src/billing.js";
 import { closeShift, openShift, verifyShift } from "../src/cash.js";
 import { dayStatus } from "../src/day.js";
 
@@ -65,10 +66,12 @@ run("one full trading day with the BITE ARENA menu: buy, receive, sell, give out
       if (sec === "opening") expect(dayStatus(env.ctx, cash).phase).toBe("ready");
       if (sec === "opening") openShift(env.ctx, cash, 200000);
     }
+    // the bill total is what the customer pays: the price, plus GST when the owner has chosen to add it on top
+    const pay = (price: number) => computeTax({ gstMode: cat.gst.mode, gstRateBp: Math.round(cat.gst.ratePercent * 100) }, price).payablePaise;
     const bills: { totalPaise?: number; netPaise?: number; taxPaise?: number }[] = [];
     let billed = 0;
     for (const d of cat.dishes) {
-      const sale = (await J("cash", "POST", "/sales", { lines: [{ productId: loaded.ids[d.name], qtyMilli: 1000 }], payments: [{ method: d.pricePaise % 2 ? "upi" : "cash", amountPaise: d.pricePaise }], service: "dine_in", tableLabel: "T1" })) as { totalPaise?: number; netPaise?: number; taxPaise?: number };
+      const sale = (await J("cash", "POST", "/sales", { lines: [{ productId: loaded.ids[d.name], qtyMilli: 1000 }], payments: [pay(d.pricePaise) % 2 ? { method: "upi", amountPaise: pay(d.pricePaise), reference: `RHRSL-${d.sku}` } : { method: "cash", amountPaise: pay(d.pricePaise) }], service: "dine_in", tableLabel: "T1" })) as { totalPaise?: number; netPaise?: number; taxPaise?: number };
       bills.push(sale); billed += d.pricePaise;
     }
     report.bills = bills.length;
@@ -81,7 +84,7 @@ run("one full trading day with the BITE ARENA menu: buy, receive, sell, give out
     report.mealStatus = (await J("inv", "GET", `/outward-docs/${meal.id}`));
 
     const shift = env.db.prepare("SELECT id FROM shift").get() as { id: string };
-    const cashSales = cat.dishes.filter((d) => !(d.pricePaise % 2)).reduce((a, d) => a + d.pricePaise, 0);
+    const cashSales = cat.dishes.filter((d) => !(pay(d.pricePaise) % 2)).reduce((a, d) => a + pay(d.pricePaise), 0);
     closeShift(env.ctx, cash, shift.id, 200000 + cashSales);
     expect(dayStatus(env.ctx, cash).phase).toBe("closed");
     verifyShift(env.ctx, await actor(env, "owner2"), shift.id);

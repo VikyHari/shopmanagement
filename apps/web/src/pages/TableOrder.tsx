@@ -98,7 +98,7 @@ export default function TableOrder() {
 
   const cats = [...new Set(items.map((i) => i.category))];
   const heading = menu.table ? `Table ${menu.table}` : chosen && tableOk ? `Table ${chosen}` : "Order from your table";
-  const gstNote = menu.gstMode === "inclusive" ? "Inclusive of GST" : menu.gstMode === "exclusive" ? "GST added at billing" : null;
+  const gstNote = menu.gstMode === "inclusive" ? "Inclusive of GST" : menu.gstMode === "exclusive" ? `Prices exclude GST. ${menu.gstRateBp / 100}% GST is added to your bill` : null;
   return (
     <main className="cust paper">
       <header className="paper-head">
@@ -141,7 +141,7 @@ export default function TableOrder() {
       </section>
       {err && <div className="card" role="alert"><p>{err}</p></div>}
       <div className="cust-bar">
-        <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? " + GST" : ""}</span>
+        <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? <span className="sub"> + {menu.gstRateBp / 100}% GST = <b>{rupees(total + Math.round((total * menu.gstRateBp) / 10000))}</b></span> : null}</span>
         <button type="button" className="btn-p" disabled={busy || count === 0 || !phoneOk || !tableOk} onClick={() => void send()}>{busy ? "Sending…" : "Place order"}</button>
       </div>
       {count > 0 && !tableOk && <p className="sub" style={{ textAlign: "center" }}>Choose your table above to place the order.</p>}
