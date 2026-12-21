@@ -218,7 +218,7 @@ export default function Pos() {
   /** One bar at the bottom of every step: what the order is so far, and the Back and Next buttons. */
   const bar = (back: Step | null, next: { label: string; go: () => void; disabled?: boolean } | null) => (
     <div className="posbar" role="group" aria-label="Back and next">
-      <span className="posbar-sum">{lines.length > 0 ? <><b>{rupees(Math.max(payable, 0))}</b> <span className="sub">· {lines.reduce((a, l) => a + l.qty, 0)} item(s){serviceText ? ` · ${serviceText}` : ""}</span></> : <span className="sub">{serviceText || "New order"}</span>}</span>
+      <span className="posbar-sum">{lines.length > 0 ? <><b>{rupees(Math.max(payable, 0))}</b> <span className="sub">· {lines.reduce((a, l) => a + l.qty, 0)} item(s){serviceText ? ` · ${serviceText}` : ""}</span>{step === "items" && <button type="button" className="linkbtn viewcart" onClick={() => document.getElementById("order-cart")?.scrollIntoView({ behavior: "smooth", block: "start" })}>View order</button>}</> : <span className="sub">{serviceText || "New order"}</span>}</span>
       {back && <button type="button" onClick={() => setStep(back)}>Back</button>}
       {next && <button type="button" className="btn-p" disabled={next.disabled} onClick={next.go}>{next.label}</button>}
     </div>
@@ -231,6 +231,7 @@ export default function Pos() {
         const left = Math.floor(i.availableMilli / 1000);
         return (
           <button key={i.id} type="button" className={`tile${out ? " out" : ""}`} disabled={out} onClick={() => add(i, 1)} aria-label={`Add ${i.name}`}>
+            {(() => { const n = lines.find((l) => l.item.id === i.id)?.qty ?? 0; return n > 0 ? <span className="t-qty" aria-hidden="true">{n}</span> : null; })()}
             <span className="t-name">{i.name}</span>
             {i.unitLabel && <span className="t-sub">{i.unitLabel} per order</span>}
             <span className="t-foot">
@@ -345,7 +346,7 @@ export default function Pos() {
               )}
               {Tiles()}
             </section>
-            <aside className="card cart" aria-label="Order so far">
+            <aside className="card cart" id="order-cart" aria-label="Order so far">
               <h2>Order</h2>
               {lines.length === 0 && <p className="sub">Tap an item to add it.</p>}
               {lines.map((l) => <Fragment key={l.item.id}>{CartLine({ l })}</Fragment>)}
@@ -360,7 +361,7 @@ export default function Pos() {
               <h2 className="stephead">Anything extra or to change?</h2>
               <p className="sub">Type a change for an item (for example “no onion”), or add an extra below.</p>
               {lines.map((l) => (
-                <div className="cart-line" key={l.item.id}>
+                <div className="cart-line noteline" key={l.item.id}>
                   <span>{l.item.name}<br /><span className="sub">{l.qty} × {rupees(l.item.pricePaise)}</span></span>
                   <input aria-label={`Note for ${l.item.name}`} placeholder="Change or note" maxLength={80} value={notes[l.item.id] ?? ""} onChange={(e) => setNotes({ ...notes, [l.item.id]: e.target.value })} />
                   <span className="n">{rupees(l.item.pricePaise * l.qty)}</span>
@@ -429,11 +430,10 @@ export default function Pos() {
               {pays.length > 1 && <button type="button" onClick={() => setPays(pays.slice(0, -1))}>Remove last</button>}
             </div>
             <p className="sub">{paid === payable ? "Amount matches. Ready to charge." : `Paid ${rupees(paid)} of ${rupees(Math.max(payable, 0))}. The amounts must match.`}</p>
-            <button className="btn-p big" type="button" disabled={!ready || busy} onClick={() => void charge()}>{busy ? "Saving…" : `Charge ${rupees(Math.max(payable, 0))}`}</button>
             <div className="row cancelrow"><button type="button" className="linkbtn" onClick={reset}>Cancel this order</button></div>
           </section>
         )}
-        {step === "pay" && bar("confirm", null)}
+        {step === "pay" && bar("confirm", { label: busy ? "Saving…" : `Charge ${rupees(Math.max(payable, 0))}`, go: () => void charge(), disabled: !ready || busy })}
       </div>}
       {posNow.data?.mine && (
         <details className="card sec" aria-label="Today's bills">

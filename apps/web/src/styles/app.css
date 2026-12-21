@@ -694,3 +694,33 @@ td>.sub,td>div.sub{margin-top:2px}
 label:has(>input[type=checkbox]),label:has(>input[type=radio]),.row label.sub,label.inline{flex-direction:row;align-items:center;gap:var(--sp-2);width:auto;flex:0 1 auto;min-height:44px;font-weight:400;font-size:14px}
 .sheet .row:has(>.field){grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:600px){.sheet .row:has(>.field){grid-template-columns:1fr}}
+
+/* ===== POS order steps on a phone ===== */
+.tile{position:relative}
+.t-qty{position:absolute;top:8px;right:8px;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:var(--primary);color:var(--on-primary);font-size:14px;font-weight:700;display:grid;place-items:center}
+.tile .t-name{padding-right:28px}
+.posbar-sum{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.viewcart{font-size:14px;color:var(--text);text-decoration:underline;font-weight:600;height:auto;min-height:32px;padding:0}
+.cart-line.noteline{grid-template-columns:1fr auto;row-gap:8px}
+.cart-line.noteline>input{grid-column:1/-1;grid-row:2}
+.cart-line.noteline>.n{grid-column:2;grid-row:1}
+.cart .cart-line .qty{justify-self:end}
+.cart{scroll-margin-top:calc(var(--topbar) + 72px)}
+@media(max-width:600px){
+  .daybar .nextline .sub{display:none}
+  .pos-flow>*+*{margin-top:var(--sp-3)}
+  .stepper{flex-wrap:nowrap;gap:6px;justify-content:space-between}
+  .stepper li{font-size:0;padding:4px;gap:0;flex:0 0 auto}
+  .stepper li span{font-size:14px;width:28px;height:28px}
+  .stepper li.on{font-size:14px;padding:4px 14px 4px 4px;gap:8px;flex:1 1 auto;justify-content:flex-start}
+  .posbar{position:sticky;bottom:0;margin-inline:-4px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-radius:14px 14px 0 0;gap:8px}
+  .posbar-sum{flex:1 1 100%;font-size:14px}
+  .posbar button{flex:1 1 0;min-width:0}
+  .posbar .btn-p{flex:2 1 0;min-width:0}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .tile{min-height:92px}
+  .catbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+  .catbar .pill{flex:0 0 auto}
+  .pos-flow .cart-line{padding:10px 0}
+  .pos-flow .choice{max-width:none;flex:1 1 calc(50% - 8px);min-width:0}
+}
