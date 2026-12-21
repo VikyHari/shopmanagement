@@ -558,3 +558,139 @@ a.fg-step:hover{border-color:var(--caramel)}
 .navhint{font-size:14px;font-weight:400;opacity:.75}
 .nav a:has(.navhint){min-height:48px}
 .menusum a,.card .sub a{text-decoration:underline;font-weight:600}
+
+/* ===== Fixed page header, pop-up forms, and a clean phone layout ===== */
+:root{--topbar:0px}
+header.top{position:sticky;top:var(--topbar);z-index:12;background:var(--bg);padding:10px 0;margin-bottom:var(--s3);border-bottom:1px solid var(--border)}
+header.top h1{margin:0}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+
+.sheet-back{position:fixed;inset:0;z-index:100;background:rgba(36,18,8,.55);display:flex;align-items:flex-start;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 12px 12px}
+.sheet{background:var(--card);color:var(--text);border-radius:16px;width:min(760px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border)}
+.sheet-head h2{margin:0;font-size:18px;text-transform:none;letter-spacing:0;color:var(--text)}
+.sheet-x{min-width:44px;padding:0;border-radius:50%}
+.sheet-body{overflow-y:auto;padding:16px 18px;flex:1;min-height:0}
+.sheet-body>*+*{margin-top:12px}
+.sheet-foot{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--border)}
+.sheet .notice{display:block}
+
+@media(max-width:860px){
+  :root{--topbar:62px}
+  .side{padding:6px 12px;min-height:62px}
+  .side-top{width:100%}
+  .brand.logo{padding:0}
+  .brand.logo img{width:50px}
+  .menu-btn{min-height:42px}
+  .side-body{max-height:calc(100vh - 62px)}
+  main{padding:10px 12px 28px}
+  header.top{padding:8px 0}
+  header.top h1{font-size:20px}
+  header.top .sub{font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
+  .tools,header.top .btn-p{flex:0 0 auto}
+}
+@media(max-width:600px){
+  .daybar{padding:8px 12px;margin-bottom:8px}
+  .daybar ol{margin:0 0 4px}
+  .daybar li:not(.current){display:none}
+  .daybar>p.sub{display:none}
+  .daybar .sub{display:none}
+  .daybar .nextline .sub{display:inline}
+  .flowguide ol{gap:6px;margin-bottom:var(--s2)}
+  .flowguide li{flex:1 1 0}
+  .fg-step{padding:8px 10px;gap:8px;align-items:center}
+  .fg-t{display:none}
+  .fg-n{flex-basis:22px;height:22px;font-size:14px}
+  .card{padding:14px}
+  .scroll{overflow:visible}
+  .sheet-back{padding:0}
+  .sheet{width:100%;max-height:100vh;max-height:100dvh;height:100vh;height:100dvh;border-radius:0}
+  .sheet-foot button{flex:1 1 auto}
+  .sheet-foot .btn-p{flex:1 1 100%;order:-1}
+  .row[role="tablist"],.row[role="group"]{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .row[role="tablist"]>*,.row[role="group"]>*{flex:0 0 auto}
+  /* every table row becomes a small card */
+  main table:not(.keep){display:block;border:0}
+  main table:not(.keep) thead{display:none}
+  main table:not(.keep) tbody{display:block}
+  main table:not(.keep) tr{display:block;border:1px solid var(--border);border-radius:12px;padding:8px 12px;margin:0 0 10px;background:var(--card)}
+  main table:not(.keep) td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border:0;text-align:right;min-width:0}
+  main table:not(.keep) td::before{content:attr(data-label);color:var(--text-muted);font-size:14px;text-align:left;flex:0 0 36%}
+  main table:not(.keep) td[data-label=""]::before{display:none}
+  main table:not(.keep) td:first-child{display:block;text-align:left;font-weight:600;border-bottom:1px solid var(--border);margin-bottom:4px;padding-bottom:8px}
+  main table:not(.keep) td:first-child::before{display:none}
+  main table:not(.keep) td:empty{display:none}
+  main table:not(.keep) td>div{text-align:inherit}
+  main table:not(.keep) td button{min-width:96px}
+  .items td .chip{white-space:normal}
+}
+@media(max-width:600px){
+  header.top{flex-wrap:nowrap;align-items:center;gap:8px}
+  header.top>div:first-child{min-width:0;flex:1}
+  header.top .sub{display:none}
+  header.top .btn-p{min-height:40px;padding:0 12px;white-space:nowrap}
+}
+
+/* =====================================================================================================
+   ONE SPACING SYSTEM (this block wins over the older rules above)
+   4 = label to its box · 12 = items in a row of buttons · 16 = field to field, block to block · 24 = section to section
+   Every box is 44px high, every field sits in an equal-width column, inputs line up along the bottom of each row.
+   ===================================================================================================== */
+:root{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px}
+
+/* controls: one height, one text size (16px also stops iPhones zooming in on tap) */
+input,select,textarea{height:44px;min-height:44px;font-size:16px;padding:0 12px;width:100%;box-sizing:border-box}
+textarea{height:auto;min-height:88px;padding:10px 12px}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;flex:0 0 20px}
+select{text-overflow:ellipsis}
+input[inputmode="decimal"],input[inputmode="numeric"]{text-align:right;font-variant-numeric:tabular-nums}
+button{height:44px;min-height:44px}
+
+/* a field = its label, then its box */
+.field,label.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0;flex:1 1 180px;font-size:14px;font-weight:600;color:var(--text);line-height:1.25}
+.field>input,.field>select,.field>textarea{font-weight:400}
+
+/* a row of fields becomes equal columns that line up; a row of buttons keeps an even gap */
+.row{display:flex;flex-wrap:wrap;gap:var(--sp-4);align-items:center;margin:0}
+.row:has(>.field){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));align-items:end;gap:var(--sp-4)}
+.row:has(>.field)>button,.row:has(>.field)>a.btn{justify-self:start}
+.row:not(:has(>.field)){gap:var(--sp-3)}
+.row>.field{flex:1 1 180px}
+.row label.sub,label.inline{display:flex;align-items:center;gap:var(--sp-2);min-height:44px;font-size:14px;font-weight:400}
+
+/* blocks inside a card, a pop-up or a form always sit 16px apart; a heading sits 12px above what it introduces */
+.card>*+*,.sheet-body>*+*{margin-top:var(--sp-4)}
+.card>h2+*,.sheet-body>h2+*{margin-top:var(--sp-3)}
+.card>h2+p.sub{margin-top:var(--sp-2)}
+.card>p.sub+*{margin-top:var(--sp-4)}
+.card>h2,.sheet-body>h2{margin-bottom:0}
+.card>h2:not(:first-child){margin-top:var(--sp-5)}
+.sheet-body{padding:var(--sp-4) var(--sp-5) var(--sp-5)}
+.sheet-head,.sheet-foot{padding-inline:var(--sp-5)}
+.sheet-foot{gap:var(--sp-3)}
+.sheet-body>.row:not(:has(>.field))+p.sub{margin-top:var(--sp-3)}
+.card{padding:var(--sp-4) var(--sp-5) var(--sp-5)}
+main>*+*{margin-top:var(--sp-4)}
+main>header.top+*,main>.daybar+header.top{margin-top:0}
+.grid,.grid.cols{gap:var(--sp-4)}
+
+/* tables: every cell breathes the same, numbers line up on the right */
+th,td{padding:var(--sp-3) var(--sp-3);vertical-align:middle}
+th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
+td>.sub,td>div.sub{margin-top:2px}
+
+/* chips, pills and tabs: equal gaps */
+.pills,.row[role="group"],.row[role="tablist"]{gap:var(--sp-2)}
+
+@media(max-width:600px){
+  main{padding-inline:var(--sp-4)}
+  .card{padding:var(--sp-4)}
+  .sheet-body{padding:var(--sp-4)}
+  .sheet-head,.sheet-foot{padding-inline:var(--sp-4)}
+  .row:has(>.field){grid-template-columns:1fr}
+  .row:has(>.field)>button,.row:has(>.field)>a.btn{justify-self:stretch}
+  th,td{padding:var(--sp-2) 0}
+}
+label:has(>input[type=checkbox]),label:has(>input[type=radio]),.row label.sub,label.inline{flex-direction:row;align-items:center;gap:var(--sp-2);width:auto;flex:0 1 auto;min-height:44px;font-weight:400;font-size:14px}
+.sheet .row:has(>.field){grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){.sheet .row:has(>.field){grid-template-columns:1fr}}

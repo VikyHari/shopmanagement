@@ -51,7 +51,9 @@ export default function Menu() {
 
   return (
     <>
-      <PageHeader title="Menu and billing" sub="What you sell, its price, and the GST on the bill" />
+      <PageHeader title="Menu and billing" sub="What you sell, its price, and the GST on the bill">
+        {can("product.write") && <button className="btn-p" type="button" onClick={() => { setFlash(null); setEditing("new"); }}>Add item</button>}
+      </PageHeader>
       <FlowGuide here="/menu" />
       {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
       <Loading error={prods.error ?? bill.error} loading={prods.loading} />
@@ -79,7 +81,6 @@ export default function Menu() {
         <div className="row">
           <input type="search" aria-label="Search items" placeholder="Search items" value={search} onChange={(e) => setSearch(e.target.value)} />
           <label className="sub"><input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} /> Show removed items</label>
-          {can("product.write") && <button className="btn-p" type="button" onClick={() => setEditing("new")}>Add item</button>}
         </div>
         <div className="row" role="group" aria-label="Show">
           {([["all", "All"], ["prepared", "Made here"], ["packaged", "Sold as bought"], ["need", "Cannot be billed yet"]] as const).map(([k, label]) => (
@@ -101,7 +102,7 @@ export default function Menu() {
                   : st === "out" ? <><span className="chip bad"><span aria-hidden="true">▼</span> Out of stock</span><div className="sub">{p.product_line === "prepared" ? "Buy its ingredients" : "Buy it"} to sell it</div></>
                   : st === "recipe" ? <><span className="chip warn"><span aria-hidden="true">⚠</span> No recipe yet</span><div className="sub">Edit, then add the recipe</div></>
                   : <><span className="chip warn"><span aria-hidden="true">⚠</span> No price yet</span><div className="sub">Edit and set a price</div></>}</td>
-                <td>{can("product.write") && <button type="button" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>Edit</button>}</td>
+                <td>{can("product.write") && <button type="button" onClick={() => { setFlash(null); setEditing(p); }} aria-label={`Edit ${p.name}`}>Edit</button>}</td>
               </tr>
             );
           })}</tbody>
@@ -112,7 +113,7 @@ export default function Menu() {
 
       {can("billing.config") && bill.data && <GstCard cfg={bill.data.current} history={bill.data.history} act={act} />}
 
-      {editing && <ItemForm key={editing === "new" ? "new" : editing.id} item={editing === "new" ? null : editing} all={all} mine={mine.data ?? []} act={act} close={() => setEditing(null)} newLines={["prepared", "packaged"]} />}
+      {editing && <ItemForm key={editing === "new" ? "new" : editing.id} item={editing === "new" ? null : editing} all={all} mine={mine.data ?? []} act={act} close={() => setEditing(null)} flash={flash} newLines={["prepared", "packaged"]} />}
     </>
   );
 }

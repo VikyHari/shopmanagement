@@ -49,13 +49,15 @@ export default function Inventory() {
 
   return (
     <>
-      <PageHeader title="Inventory" sub="What is on the shelf right now. Goods appear here once they are received in Purchasing" />
+      <PageHeader title="Inventory" sub="What is on the shelf right now. Goods appear here once they are received in Purchasing">
+        {can("product.write") && <button className="btn-p" type="button" onClick={() => { setFlash(null); setEditing("new"); }}>Add ingredient</button>}
+      </PageHeader>
       <FlowGuide here="/inventory" />
       {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
       {can("stock.view") && (
         <section className="grid cols">
           <div className="card">
-            <div className="row"><h2>Stock on hand</h2>{can("product.write") && <button type="button" className="btn-s" onClick={() => setEditing("new")}>Add ingredient</button>}</div>
+            <h2>Stock on hand</h2>
             <p className="sub">Ingredients and items you sell as bought. Dishes made here use up their ingredients when sold, so they are not listed. An item with nothing on the shelf needs a purchase order. <Link to="/purchasing">Order goods</Link>.</p>
             <Loading error={stock.error} loading={stock.loading} />
             <div className="row" role="tablist" aria-label="Storage type">
@@ -73,7 +75,7 @@ export default function Inventory() {
                       <td>{r.name}<div className="sub">{r.sku}</div></td><td>{LINE_NAME[r.product_line as keyof typeof LINE_NAME] ?? r.product_line}</td><td>{r.storage_type ? STORE_TAB[r.storage_type] : "Not set"}</td>
                       <td className="n">{r.balance_milli <= 0 ? <span className="chip bad"><span aria-hidden="true">▼</span> None</span> : fmtQty(r.balance_milli, r.base_uom)}</td>
                       <td>{low && r.balance_milli > 0 && <span className="chip bad"><span aria-hidden="true">▼</span> Low</span>}</td>
-                      <td>{can("product.write") && byId.get(r.product_id) && <button type="button" onClick={() => setEditing(byId.get(r.product_id)!)} aria-label={`Edit ${r.name}`}>Edit</button>}</td>
+                      <td>{can("product.write") && byId.get(r.product_id) && <button type="button" onClick={() => { setFlash(null); setEditing(byId.get(r.product_id)!); }} aria-label={`Edit ${r.name}`}>Edit</button>}</td>
                     </tr>
                   );
                 })}
@@ -94,7 +96,7 @@ export default function Inventory() {
           </div>
         </section>
       )}
-      {editing && <ItemForm key={editing === "new" ? "new" : editing.id} item={editing === "new" ? null : editing} all={prods.data ?? []} mine={mine.data ?? []} act={itemAct} close={() => setEditing(null)} newLines={["input"]} />}
+      {editing && <ItemForm key={editing === "new" ? "new" : editing.id} item={editing === "new" ? null : editing} all={prods.data ?? []} mine={mine.data ?? []} act={itemAct} close={() => setEditing(null)} flash={flash} newLines={["input"]} />}
       {can("outward.request") && <OutwardCard prods={list} act={act} />}
       {can("stock.count") && <CountCard prods={list} act={act} setFlash={setFlash} />}
       {can("stock.view") && (

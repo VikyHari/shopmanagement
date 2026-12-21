@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, newKey, parseRupees } from "../api";
 import { CATEGORIES } from "../categories";
-import { Field } from "./ui";
+import { Field, Modal } from "./ui";
 import { rupees } from "../format";
 
 export interface Prod {
@@ -20,7 +20,7 @@ export const LINE_NAME = { prepared: "Made here", packaged: "Sold as bought", in
 
 export const STORE_LABEL = { dry: "Dry stock", chiller: "Chiller", freezer: "Freezer" } as const;
 
-export function ItemForm({ item, all, mine, act, close, newLines }: { item: Prod | null; all: Prod[]; mine: MyApproval[]; act: ActFn; close: () => void; /** the kinds of item this screen may add (the first is the default) */ newLines?: Prod["product_line"][] }) {
+export function ItemForm({ item, all, mine, act, close, newLines, flash }: { item: Prod | null; all: Prod[]; mine: MyApproval[]; act: ActFn; close: () => void; /** the page's latest message, so a failed save is shown inside the form */ flash?: Flash; /** the kinds of item this screen may add (the first is the default) */ newLines?: Prod["product_line"][] }) {
   const isNew = item === null;
   const [f, setF] = useState({
     name: item?.name ?? "", line: item?.product_line ?? newLines?.[0] ?? "prepared", uom: item?.base_uom ?? "pcs", category: item?.category_code ?? "finished",
@@ -66,9 +66,18 @@ export function ItemForm({ item, all, mine, act, close, newLines }: { item: Prod
     return { kind: "ok", text: "Saved." } as Flash;
   }
 
+  const title = isNew ? (f.line === "input" && kinds.length === 1 ? "Add ingredient" : "Add item") : `Edit ${item.name}`;
+  const buttons = (
+    <>
+      <button className="btn-p" type="button" disabled={invalid} onClick={() => void act(async () => { const r = await save(); if (!(r && r.kind === "bad")) close(); return r; }, "Saved")}>{isNew ? (f.line === "input" && kinds.length === 1 ? "Add ingredient" : "Add item") : "Save changes"}</button>
+      <button type="button" onClick={close}>Cancel</button>
+      {!isNew && item.active === 1 && <button type="button" onClick={() => void act(async () => { await api("PATCH", `/products/${item.id}`, { active: false }); close(); }, `${item.name} removed from the menu. Its history is kept.`)}>Remove from menu</button>}
+      {!isNew && item.active === 0 && <button type="button" onClick={() => void act(async () => { await api("PATCH", `/products/${item.id}`, { active: true }); close(); }, `${item.name} is back on the menu`)}>Put back on menu</button>}
+    </>
+  );
   return (
-    <div className="card">
-      <h2>{isNew ? (f.line === "input" && kinds.length === 1 ? "Add ingredient" : "Add item") : `Edit ${item.name}`}</h2>
+    <Modal title={title} onClose={close} footer={buttons}>
+      {flash?.kind === "bad" && <p className="chip bad notice" role="alert"><span aria-hidden="true">⚠</span> {flash.text}</p>}
       <div className="row">
         <Field label="Item name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         {f.line !== "prepared" && <Field label="Stored in"><select value={f.storage} onChange={(e) => setF({ ...f, storage: e.target.value as typeof f.storage })}><option value="">{isNew ? "Choose…" : "Not set"}</option><option value="dry">Dry stock</option><option value="chiller">Chiller</option><option value="freezer">Freezer</option></select></Field>}
@@ -97,14 +106,8 @@ export function ItemForm({ item, all, mine, act, close, newLines }: { item: Prod
         {!isNew && sellable && price !== item.price_paise && item.price_paise !== null && <Field label="Reason for price change"><input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>}
       </div>
       {pending && <p className="chip warn"><span aria-hidden="true">⏳</span> A price change is already waiting for approval</p>}
-      <div className="row">
-        <button className="btn-p" type="button" disabled={invalid} onClick={() => void act(async () => { const r = await save(); if (!(r && r.kind === "bad")) close(); return r; }, "Saved")}>{isNew ? (f.line === "input" && kinds.length === 1 ? "Add ingredient" : "Add item") : "Save changes"}</button>
-        <button type="button" onClick={close}>Cancel</button>
-        {!isNew && item.active === 1 && <button type="button" onClick={() => void act(async () => { await api("PATCH", `/products/${item.id}`, { active: false }); close(); }, `${item.name} removed from the menu. Its history is kept.`)}>Remove from menu</button>}
-        {!isNew && item.active === 0 && <button type="button" onClick={() => void act(async () => { await api("PATCH", `/products/${item.id}`, { active: true }); close(); }, `${item.name} is back on the menu`)}>Put back on menu</button>}
-      </div>
       {!isNew && item.product_line === "prepared" && <Recipe item={item} all={all} act={act} />}
-    </div>
+    </Modal>
   );
 }
 

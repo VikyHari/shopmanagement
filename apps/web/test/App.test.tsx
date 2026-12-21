@@ -312,6 +312,18 @@ describe("menu and billing", () => {
     expect(calls.find((c) => c.method === "POST" && c.path === "/products")!.body).toMatchObject({ name: "Frozen Nuggets", productLine: "input", baseUom: "pcs", packSizeMilli: 50000, storageType: "freezer" });
   });
 
+  it("opens the item form as a pop-up pinned to the top, and Esc closes it", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: ["stock.view", "catalog.view", "product.write"] }, { "GET /products": [NUG], "GET /stock": [], "GET /stock/alerts": [], "GET /variances": [] });
+    renderAt("/inventory");
+    await user.click(await screen.findByRole("button", { name: "Add ingredient" }));
+    const dlg = screen.getByRole("dialog", { name: "Add ingredient" });
+    expect(dlg).toHaveAttribute("aria-modal", "true");
+    expect(within(dlg).getByLabelText("Item name")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("shows on the menu which items cannot be billed yet and why", async () => {
     mockApi({ permissions: ["product.write", "billing.config", "purchase.request"] }, {
       "GET /products": [{ ...NUG, orders_now: 0 }, { ...NUG, id: "n2", sku: "N2", name: "Veg Burger", orders_now: 12 }, { ...NUG, id: "i1", sku: "I1", name: "Frozen Nuggets", product_line: "input", orders_now: null, price_paise: null, has_recipe: 0 }],

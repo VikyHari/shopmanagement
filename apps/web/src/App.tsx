@@ -28,6 +28,7 @@ import { Locked } from "./components/Locked";
 import { DayProvider, useAccess, useDay, useFrontline } from "./day";
 import { landing } from "./flow";
 import { SECTIONS } from "./sections";
+import { useTableLabels } from "./useTableLabels";
 import { useTheme } from "./useTheme";
 
 const PAGES: Record<string, () => ReactElement | null> = {
@@ -63,6 +64,7 @@ function Gate({ path, children }: { path: string; children: ReactElement }) {
 
 function Layout() {
   const theme = useTheme();
+  useTableLabels();
   const { me, ready } = useAuth();
   const loc = useLocation();
   if (!ready) return <div className="center" role="status">Loading…</div>;
