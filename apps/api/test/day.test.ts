@@ -127,6 +127,7 @@ describe("shared super admin login", () => {
     expect((await call(env, st, "POST", "/acting", { name })).statusCode).toBe(200);
     const key = ((await call(env, st, "GET", "/safety/today")).json().items as { key: string; section: string; needsReading: boolean }[]).find((i) => i.section === "opening" && !i.needsReading)!.key;
     expect((await call(env, st, "POST", "/safety/checklist", { itemKey: key, result: "pass" })).statusCode).toBe(403); // the super admin watches the day, it does not record it
+    expect((await call(env, st, "GET", "/tables")).statusCode).toBe(200); // but it sets the tables up, so it must be able to see them
     const ct = await signIn(env, "cash");
     expect((await call(env, ct, "POST", "/safety/checklist", { itemKey: key, result: "pass" })).statusCode).toBe(200);
     expect((await call(env, st, "GET", "/safety/today")).statusCode).toBe(200); // but it can read the report
