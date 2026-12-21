@@ -7,26 +7,41 @@ import { APPROVAL_ACTIONS } from "./permissions.js";
 import { dailySales } from "./sales.js";
 import { upiReconciliation } from "./upi.js";
 
+type SellRow = { id: string; sku: string; name: string; category_code: string; product_line: string; base_uom: string; mrp_paise: number | null; sale_unit_milli: number; sale_unit_label: string | null };
+
+/** How many orders of a sellable product the shelf can make right now (expired batches do not count). null = no recipe, so it cannot be made. */
+function ordersAvailable(ctx: Ctx, p: SellRow, today: string): number | null {
+  const avail = (productId: string) =>
+    (ctx.db.prepare("SELECT COALESCE(SUM(remaining_milli),0) a FROM v_batch_balance WHERE product_id = ? AND remaining_milli > 0 AND (expiry_date IS NULL OR expiry_date >= ?)").get(productId, today) as { a: number }).a;
+  let available: number;
+  if (p.product_line === "packaged") available = avail(p.id);
+  else {
+    const rv = ctx.db.prepare("SELECT rv.id, rv.yield_qty_milli y FROM recipe_version rv JOIN recipe r ON r.id = rv.recipe_id WHERE r.product_id = ? ORDER BY rv.version DESC LIMIT 1").get(p.id) as { id: string; y: number } | undefined;
+    if (!rv) return null;
+    const lines = ctx.db.prepare("SELECT input_product_id i, qty_milli q FROM recipe_line WHERE version_id = ?").all(rv.id) as { i: string; q: number }[];
+    available = lines.length === 0 ? 0 : Math.min(...lines.map((l) => Math.floor((avail(l.i) * rv.y) / l.q)));
+  }
+  return Math.max(0, Math.floor((available * 1000) / p.sale_unit_milli));
+}
+
+/** Orders the shelf can make right now, for every active item that is sold (the Menu screen shows this next to each price). */
+export function ordersNow(ctx: Ctx): Map<string, number | null> {
+  const today = ctx.now().slice(0, 10);
+  const prods = ctx.db.prepare("SELECT id, sku, name, category_code, product_line, base_uom, mrp_paise, sale_unit_milli, sale_unit_label FROM product WHERE active = 1 AND product_line IN ('prepared','packaged')").all() as SellRow[];
+  return new Map(prods.map((p) => [p.id, ordersAvailable(ctx, p, today)]));
+}
+
 /** Everything the POS screen needs: sellable, priced products and how many can be sold right now. */
 export function posCatalog(ctx: Ctx) {
   const today = ctx.now().slice(0, 10);
-  const prods = ctx.db.prepare("SELECT id, sku, name, category_code, product_line, base_uom, mrp_paise, sale_unit_milli, sale_unit_label FROM product WHERE active = 1 AND product_line IN ('prepared','packaged') ORDER BY name").all() as
-    { id: string; sku: string; name: string; category_code: string; product_line: string; base_uom: string; mrp_paise: number | null; sale_unit_milli: number; sale_unit_label: string | null }[];
-  const avail = (productId: string) =>
-    (ctx.db.prepare("SELECT COALESCE(SUM(remaining_milli),0) a FROM v_batch_balance WHERE product_id = ? AND remaining_milli > 0 AND (expiry_date IS NULL OR expiry_date >= ?)").get(productId, today) as { a: number }).a;
+  const prods = ctx.db.prepare("SELECT id, sku, name, category_code, product_line, base_uom, mrp_paise, sale_unit_milli, sale_unit_label FROM product WHERE active = 1 AND product_line IN ('prepared','packaged') ORDER BY name").all() as SellRow[];
   const out = [];
   for (const p of prods) {
     const price = (ctx.db.prepare("SELECT price_paise p FROM product_price WHERE product_id = ? AND effective_from <= ? ORDER BY effective_from DESC, rowid DESC LIMIT 1").get(p.id, ctx.now()) as { p: number } | undefined)?.p ?? null;
     if (price === null) continue; // unpriced items cannot be sold, so they are not offered
-    let available: number;
-    if (p.product_line === "packaged") available = avail(p.id);
-    else {
-      const rv = ctx.db.prepare("SELECT rv.id, rv.yield_qty_milli y FROM recipe_version rv JOIN recipe r ON r.id = rv.recipe_id WHERE r.product_id = ? ORDER BY rv.version DESC LIMIT 1").get(p.id) as { id: string; y: number } | undefined;
-      if (!rv) continue; // no recipe, cannot deduct, not offered
-      const lines = ctx.db.prepare("SELECT input_product_id i, qty_milli q FROM recipe_line WHERE version_id = ?").all(rv.id) as { i: string; q: number }[];
-      available = Math.min(...lines.map((l) => Math.floor((avail(l.i) * rv.y) / l.q)));
-    }
-    out.push({ id: p.id, sku: p.sku, name: p.name, category: p.category_code, line: p.product_line, pricePaise: price, mrpPaise: p.mrp_paise, unitMilli: p.sale_unit_milli, unitLabel: p.sale_unit_label, availableMilli: Math.max(0, Math.floor((available * 1000) / p.sale_unit_milli)) });
+    const orders = ordersAvailable(ctx, p, today);
+    if (orders === null) continue; // no recipe, cannot deduct, not offered
+    out.push({ id: p.id, sku: p.sku, name: p.name, category: p.category_code, line: p.product_line, pricePaise: price, mrpPaise: p.mrp_paise, unitMilli: p.sale_unit_milli, unitLabel: p.sale_unit_label, availableMilli: orders });
   }
   return out;
 }

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Buy, stock and menu made clear: the sidebar is grouped (Today, Stock and menu in the order goods travel, Money and reports, Shop settings); a Buy, Stock, Menu strip on all three screens; Menu and billing lists only what is sold and shows per item whether it can be billed now (out of stock, no recipe, no price) with what to do; ingredients moved to Inventory (add and edit there); `GET /products` now returns `orders_now`.
 - Whole-system polish: "Get your shop ready" checklist on the Dashboard (`GET /setup/status`, reads records only); one consistent set of menu icons; unbuilt screens hidden from the menu; skip-to-content link, page titles and focus on screen change; a safety net so one broken screen cannot blank the app; installable app (manifest); browser security headers (CSP, no framing, HSTS, nosniff) on every response.
 - Guided working day: `GET /day/status` works out the stage (idle, opening, ready, trading, closing, closed) from existing records; screens follow it (locked when not needed, owner screens hidden from whoever runs the day), a progress strip with the next step, a second-monitor window (`/orders?station=orders`), a "Before you sign out" dialog, and an End of day screen.
 - Free go-live kit: deploy/ (setup, update, Caddy, systemd, Drive backup sync), docs/GO_LIVE.md, TRUST_PROXY=1 so rate limits are per visitor behind the proxy.

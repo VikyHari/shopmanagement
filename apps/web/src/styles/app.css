@@ -538,3 +538,23 @@ table.items .chip{white-space:nowrap}
 .cancelrow{margin-top:8px;justify-content:center}
 .linkbtn{background:none;border:0;color:var(--text-muted);text-decoration:underline;height:auto;min-height:0;font-size:14px}
 @media(max-width:480px){.payrow{grid-template-columns:1fr auto}.payrow select{grid-column:1/3}.payrow input[placeholder="Txn ref"]{grid-column:1/3}}
+
+/* Buy -> Stock -> Menu guide, grouped sidebar, menu summary */
+.flowguide ol{list-style:none;display:flex;gap:8px;padding:0;margin:0 0 var(--s3);flex-wrap:wrap}
+.flowguide li{flex:1 1 220px;display:flex}
+.fg-step{display:flex;gap:12px;align-items:flex-start;width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);text-decoration:none}
+a.fg-step:hover{border-color:var(--caramel)}
+.fg-step b{display:block;font-size:15px}
+.fg-t{display:block;font-size:14px;color:var(--text-muted);line-height:1.35}
+.fg-n{flex:0 0 26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--border);font-weight:700;font-size:14px}
+.flowguide li.here .fg-step{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.flowguide li.here .fg-n{background:var(--primary);color:var(--on-primary)}
+.menusum{padding:12px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card);margin-bottom:var(--s3);font-size:15px}
+.items tr.removed{opacity:.6}
+.navgroup{display:flex;flex-direction:column;gap:2px}
+.navgroup+.navgroup{margin-top:10px}
+.navhead{padding:6px 12px 4px;font-size:14px;font-weight:600;letter-spacing:.04em;color:var(--sidebar-muted)}
+.navtxt{display:flex;flex-direction:column;line-height:1.2}
+.navhint{font-size:14px;font-weight:400;opacity:.75}
+.nav a:has(.navhint){min-height:48px}
+.menusum a,.card .sub a{text-decoration:underline;font-weight:600}

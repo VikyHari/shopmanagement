@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { requestApproval, decideApproval } from "../src/approvals.js";
 import { createProduct, createRecipeVersion, currentPrice, recipeCost, setPrice } from "../src/catalog.js";
 import { AppError } from "../src/core.js";
+import { ordersNow } from "../src/views.js";
 import { issueStock, prorate, stockAlerts } from "../src/inventory.js";
 import { approvePurchaseOrder, createPurchaseOrder, createSupplier, receiveGoods, recordSupplierInvoice } from "../src/purchasing.js";
 import { type Env, actor, call, makeEnv, signIn } from "./helpers.js";
@@ -356,5 +357,18 @@ describe("prorate()", () => {
     expect(prorate(1000, 2, 3)).toBe(667);
     expect(prorate(100_000_000, 9_000_000_000, 10_000_000_000)).toBe(90_000_000);
     expect(prorate(5, 1, 0)).toBe(0);
+  });
+});
+
+describe("what the menu can sell right now", () => {
+  it("is 0 for a bought item and a dish with no stock, and null for a dish that has no recipe", async () => {
+    const s = await setup();
+    let m = ordersNow(s.env.ctx);
+    expect(m.get(s.cola)).toBe(0);
+    expect(m.get(s.sandwich)).toBeNull(); // no recipe yet
+    expect(m.has(s.chicken)).toBe(false); // ingredients are not sold
+    createRecipeVersion(s.env.ctx, s.owner, s.sandwich, { yieldQtyMilli: 1000, lines: [{ inputProductId: s.chicken, qtyMilli: 150_000 }] });
+    m = ordersNow(s.env.ctx);
+    expect(m.get(s.sandwich)).toBe(0); // recipe exists but the chicken has not been bought
   });
 });

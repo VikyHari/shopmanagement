@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { UNITS, type BaseUom, api, fmtQty, newKey, useFetch } from "../api";
 import { useAuth } from "../auth";
+import { Link } from "react-router-dom";
+import { FlowGuide } from "../components/FlowGuide";
+import { ItemForm, LINE_NAME, type ActFn, type MyApproval, type Prod as FullProd } from "../components/ItemForm";
 import { VoidGoods } from "../components/VoidGoods";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 
@@ -26,23 +29,34 @@ export default function Inventory() {
   const { can } = useAuth();
   const stock = useFetch<StockRow[]>(can("stock.view") ? "/stock" : null, 20000);
   const alerts = useFetch<Alert[]>(can("stock.view") ? "/stock/alerts" : null, 20000);
-  const prods = useFetch<Prod[]>(can("catalog.view") ? "/products" : null);
+  const prods = useFetch<FullProd[]>(can("catalog.view") ? "/products" : null);
+  const mine = useFetch<MyApproval[]>(can("product.write") ? "/approvals?scope=mine" : null);
+  const [editing, setEditing] = useState<FullProd | "new" | null>(null);
   const vars = useFetch<Variance[]>(can("stock.view") ? "/variances" : null, 20000);
   const [flash, setFlash] = useState<Flash>(null);
   const [store, setStore] = useState<"all" | "dry" | "chiller" | "freezer" | "unset">("all");
-  const refresh = () => Promise.all([stock.reload(), alerts.reload(), vars.reload()]);
+  const refresh = () => Promise.all([stock.reload(), alerts.reload(), vars.reload(), prods.reload()]);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); setFlash({ kind: "ok", text: ok }); await refresh(); } catch (e) { setFlash({ kind: "bad", text: errText(e) }); }
   };
   const list = (prods.data ?? []).filter((p) => p.active === 1);
+  // the item form can answer with its own message (for example "needs approval")
+  const itemAct: ActFn = async (fn, ok) => {
+    try { const r = await fn(); setFlash(r ?? { kind: "ok", text: ok }); await refresh(); await mine.reload(); } catch (e) { setFlash({ kind: "bad", text: errText(e) }); }
+  };
+  const byId = new Map((prods.data ?? []).map((p) => [p.id, p]));
+  const shelf = (stock.data ?? []).filter((r) => r.product_line !== "prepared" && byId.get(r.product_id)?.active !== 0);
+
   return (
     <>
-      <PageHeader title="Inventory" sub="Live stock from the stock ledger" />
+      <PageHeader title="Inventory" sub="What is on the shelf right now. Goods appear here once they are received in Purchasing" />
+      <FlowGuide here="/inventory" />
       {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
       {can("stock.view") && (
         <section className="grid cols">
           <div className="card">
-            <h2>Stock on hand</h2>
+            <div className="row"><h2>Stock on hand</h2>{can("product.write") && <button type="button" className="btn-s" onClick={() => setEditing("new")}>Add ingredient</button>}</div>
+            <p className="sub">Ingredients and items you sell as bought. Dishes made here use up their ingredients when sold, so they are not listed. An item with nothing on the shelf needs a purchase order. <Link to="/purchasing">Order goods</Link>.</p>
             <Loading error={stock.error} loading={stock.loading} />
             <div className="row" role="tablist" aria-label="Storage type">
               {(["all", "dry", "chiller", "freezer", "unset"] as const).map((k) => (
@@ -50,20 +64,22 @@ export default function Inventory() {
               ))}
             </div>
             <table>
-              <thead><tr><th>Item</th><th>Type</th><th>Stored in</th><th className="n">On hand</th><th /></tr></thead>
+              <thead><tr><th>Item</th><th>Type</th><th>Stored in</th><th className="n">On hand</th><th /><th /></tr></thead>
               <tbody>
-                {stock.data?.filter((r) => store === "all" || (store === "unset" ? r.storage_type === null : r.storage_type === store)).map((r) => {
+                {shelf.filter((r) => store === "all" || (store === "unset" ? r.storage_type === null : r.storage_type === store)).map((r) => {
                   const low = r.min_stock_milli > 0 && r.balance_milli < r.min_stock_milli;
                   return (
                     <tr key={r.product_id}>
-                      <td>{r.name}<div className="sub">{r.sku}</div></td><td>{r.product_line}</td><td>{r.storage_type ? STORE_TAB[r.storage_type] : "Not set"}</td>
-                      <td className="n">{fmtQty(r.balance_milli, r.base_uom)}</td>
-                      <td>{low && <span className="chip bad"><span aria-hidden="true">▼</span> Low</span>}</td>
+                      <td>{r.name}<div className="sub">{r.sku}</div></td><td>{LINE_NAME[r.product_line as keyof typeof LINE_NAME] ?? r.product_line}</td><td>{r.storage_type ? STORE_TAB[r.storage_type] : "Not set"}</td>
+                      <td className="n">{r.balance_milli <= 0 ? <span className="chip bad"><span aria-hidden="true">▼</span> None</span> : fmtQty(r.balance_milli, r.base_uom)}</td>
+                      <td>{low && r.balance_milli > 0 && <span className="chip bad"><span aria-hidden="true">▼</span> Low</span>}</td>
+                      <td>{can("product.write") && byId.get(r.product_id) && <button type="button" onClick={() => setEditing(byId.get(r.product_id)!)} aria-label={`Edit ${r.name}`}>Edit</button>}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            {stock.data && shelf.length === 0 && <p className="sub">Nothing here yet. Add your ingredients, then buy them in Purchasing.</p>}
           </div>
           <div className="card">
             <h2>Alerts</h2>
@@ -78,6 +94,7 @@ export default function Inventory() {
           </div>
         </section>
       )}
+      {editing && <ItemForm key={editing === "new" ? "new" : editing.id} item={editing === "new" ? null : editing} all={prods.data ?? []} mine={mine.data ?? []} act={itemAct} close={() => setEditing(null)} newLines={["input"]} />}
       {can("outward.request") && <OutwardCard prods={list} act={act} />}
       {can("stock.count") && <CountCard prods={list} act={act} setFlash={setFlash} />}
       {can("stock.view") && (

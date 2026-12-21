@@ -3,6 +3,7 @@ import { UNITS, type BaseUom, api, fmtQty, newKey, parseRupees, useFetch } from 
 import { useAuth } from "../auth";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 import { rupees } from "../format";
+import { FlowGuide } from "../components/FlowGuide";
 
 interface Supplier { id: string; name: string; phone: string | null; creditDays: number }
 interface Po { id: string; poNo: string; createdAt: string; supplier: string; createdBy: string; expectedPaise: number; status: string; delivery: string }
@@ -32,7 +33,8 @@ export default function Purchasing() {
   const buyable = (prods.data ?? []).filter((p) => p.active === 1 && p.product_line !== "prepared");
   return (
     <>
-      <PageHeader title="Purchasing" sub="Order, approve, receive and match supplier invoices" />
+      <PageHeader title="Purchasing" sub="Order goods from suppliers, approve, receive them onto the shelf, and match invoices" />
+      <FlowGuide here="/purchasing" />
       {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
       <div className="card">
         <h2>Purchase orders</h2>

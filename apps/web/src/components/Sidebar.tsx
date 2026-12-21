@@ -4,7 +4,16 @@ import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useAccess, useDay, useFrontline } from "../day";
 import { SignOutDialog } from "./SignOutDialog";
-import { SECTIONS } from "../sections";
+import { SECTIONS, type Section } from "../sections";
+
+/** The menu is grouped by what you are doing. Stock and menu are in the order the goods really travel. */
+const GROUPS: [string, string[]][] = [
+  ["Today", ["/", "/safety-check", "/pos", "/orders", "/end-of-day"]],
+  ["Stock and menu", ["/purchasing", "/inventory", "/menu"]],
+  ["Money and reports", ["/finance", "/approvals", "/reports", "/analysis", "/advisor", "/ai"]],
+  ["Shop settings", ["/connections", "/staff", "/audit"]],
+];
+const HINTS: Record<string, string> = { "/purchasing": "1 · Buy goods", "/inventory": "2 · On the shelf", "/menu": "3 · What you sell" };
 import type { Theme } from "../useTheme";
 
 export function Sidebar({ theme }: { theme: { theme: Theme; toggle: () => void } }) {
@@ -22,14 +31,24 @@ export function Sidebar({ theme }: { theme: { theme: Theme; toggle: () => void }
       </div>
       <div className="side-body" id="main-nav">
       <nav className="nav" aria-label="Main" onClick={() => setOpen(false)}>
-        {SECTIONS.filter((s) => s.built && can(...s.perms)).map((s) => {
-          const a = check(s.path);
-          if (a.mode === "hidden") return null; // owner screens are not even listed while the day is running on this login
-          if (a.mode === "locked") return <span key={s.path} className="locked" aria-disabled="true" title={a.reason}><Icon name="lock" /> {s.label}</span>;
+        {GROUPS.map(([heading, paths]) => {
+          const items = paths.map((p) => SECTIONS.find((s) => s.path === p)).filter((s): s is Section => !!s && s.built && can(...s.perms)).map((s) => ({ s, a: check(s.path) })).filter((x) => x.a.mode !== "hidden"); // owner screens are not even listed while the day is running on this login
+          if (items.length === 0) return null;
           return (
-            <NavLink key={s.path} to={s.path} end={s.path === "/"} className={day && day.next.path === s.path ? "next" : undefined}>
-              <Icon name={s.path} /> {s.label}{day && day.next.path === s.path && day.phase !== "closed" && <span className="nexttag"> next</span>}
-            </NavLink>
+            <div className="navgroup" key={heading} role="group" aria-label={heading}>
+              <div className="navhead" aria-hidden="true">{heading}</div>
+              {items.map(({ s, a }) => {
+                const hint = HINTS[s.path];
+                if (a.mode === "locked") return <span key={s.path} className="locked" aria-disabled="true" title={a.reason}><Icon name="lock" /> {s.label}</span>;
+                return (
+                  <NavLink key={s.path} to={s.path} end={s.path === "/"} className={day && day.next.path === s.path ? "next" : undefined}>
+                    <Icon name={s.path} />
+                    <span className="navtxt">{s.label}{hint && <span className="navhint">{hint}</span>}</span>
+                    {day && day.next.path === s.path && day.phase !== "closed" && <span className="nexttag"> next</span>}
+                  </NavLink>
+                );
+              })}
+            </div>
           );
         })}
       </nav>

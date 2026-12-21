@@ -17,7 +17,7 @@ import { moveReserve, partnerStatement, recordCapitalEntry } from "./partnercapi
 import { paySupplier, supplierBalances, listSupplierPayments } from "./supplierpay.js";
 import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement, recordExpense, shiftSummary, verifyShift } from "./cash.js";
 import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, expenseReport, wastageAndFreeIssues, discountsAndCancellations, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
-import { dashboard, listApprovals, posCatalog } from "./views.js";
+import { dashboard, listApprovals, ordersNow, posCatalog } from "./views.js";
 import { dayStatus } from "./day.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
 import { createSale, dailySales, getSale, listBills, recordBillPrint, voidSale } from "./sales.js";
@@ -215,10 +215,14 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     storageType: z.enum(["dry", "chiller", "freezer"]).optional(),
   });
   app.post("/products", async (req, reply) => reply.status(201).send({ id: createProduct(ctx, me(req), productBody.parse(req.body)) }));
-  app.get("/products", { preHandler: need("catalog.view") }, async () =>
-    db.prepare(`SELECT p.id, p.sku, p.name, p.category_code, p.product_line, p.base_uom, p.purchase_uom, p.mrp_paise, p.perishable, p.active, p.sale_unit_milli, p.sale_unit_label, p.pack_size_milli, p.pack_label, p.storage_type,
+  app.get("/products", { preHandler: need("catalog.view") }, async () => {
+    const orders = ordersNow(ctx);
+    const rows = db.prepare(`SELECT p.id, p.sku, p.name, p.category_code, p.product_line, p.base_uom, p.purchase_uom, p.mrp_paise, p.perishable, p.active, p.sale_unit_milli, p.sale_unit_label, p.pack_size_milli, p.pack_label, p.storage_type,
       p.min_stock_milli, (SELECT price_paise FROM product_price x WHERE x.product_id = p.id AND x.effective_from <= ? ORDER BY x.effective_from DESC, x.rowid DESC LIMIT 1) AS price_paise,
-      EXISTS (SELECT 1 FROM recipe r WHERE r.product_id = p.id) AS has_recipe FROM product p ORDER BY p.name`).all(ctx.now()));
+      EXISTS (SELECT 1 FROM recipe r WHERE r.product_id = p.id) AS has_recipe FROM product p ORDER BY p.name`).all(ctx.now()) as { id: string }[];
+    // orders the shelf can make right now (null for ingredients, and for dishes that have no recipe)
+    return rows.map((r) => ({ ...r, orders_now: orders.get(r.id) ?? null }));
+  });
   app.patch("/products/:id", async (req) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
     const b = z.object({

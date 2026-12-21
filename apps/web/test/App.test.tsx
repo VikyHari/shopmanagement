@@ -84,7 +84,7 @@ describe("sign in and access", () => {
     expect(await screen.findByText(/Your role cannot open this page/)).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = [...nav.querySelectorAll("a")].map((a) => a.textContent?.replace(/[^\p{L} ]/gu, "").trim());
-    expect(names).toEqual(["Safety check", "End of day", "POS", "Orders"]);
+    expect(names).toEqual(["Safety check", "POS", "Orders", "End of day"]);
   });
 });
 
@@ -287,15 +287,41 @@ describe("menu and billing", () => {
     expect(await screen.findByText("Chicken Nuggets")).toBeInTheDocument();
     expect(screen.getByText("4 pcs")).toBeInTheDocument();
     expect(screen.getByText(/No GST on bills/)).toBeInTheDocument();
+    // the menu only adds things you sell; ingredients are added from Inventory
     await user.click(screen.getByRole("button", { name: "Add item" }));
+    expect(screen.getByLabelText("Type")).not.toHaveTextContent("Ingredient");
+  });
+
+  it("adds an ingredient from Inventory with a packet size and where it is stored", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: ["stock.view", "catalog.view", "product.write"] }, {
+      "GET /products": [NUG],
+      "GET /stock": [],
+      "GET /stock/alerts": [],
+      "GET /variances": [],
+      "POST /products": { id: "new1" },
+    });
+    renderAt("/inventory");
+    await user.click(await screen.findByRole("button", { name: "Add ingredient" }));
     await user.type(screen.getByLabelText("Item name"), "Frozen Nuggets");
-    await user.selectOptions(screen.getByLabelText("Type"), "input");
     await user.type(screen.getByLabelText(/Pieces in one purchase packet/), "50");
-    expect(screen.getAllByRole("button", { name: "Add item" }).at(-1)).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: "Add ingredient" }).at(-1)).toBeDisabled();
     await user.selectOptions(screen.getByLabelText("Stored in"), "freezer");
-    await user.click(screen.getAllByRole("button", { name: "Add item" }).at(-1)!);
+    await user.click(screen.getAllByRole("button", { name: "Add ingredient" }).at(-1)!);
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/products")).toBe(true));
     expect(calls.find((c) => c.method === "POST" && c.path === "/products")!.body).toMatchObject({ name: "Frozen Nuggets", productLine: "input", baseUom: "pcs", packSizeMilli: 50000, storageType: "freezer" });
+  });
+
+  it("shows on the menu which items cannot be billed yet and why", async () => {
+    mockApi({ permissions: ["product.write", "billing.config", "purchase.request"] }, {
+      "GET /products": [{ ...NUG, orders_now: 0 }, { ...NUG, id: "n2", sku: "N2", name: "Veg Burger", orders_now: 12 }, { ...NUG, id: "i1", sku: "I1", name: "Frozen Nuggets", product_line: "input", orders_now: null, price_paise: null, has_recipe: 0 }],
+      "GET /billing-config": { current: { gstMode: "none", gstRateBp: 0, setAt: null, setBy: null, reason: null }, history: [] },
+    });
+    renderAt("/menu");
+    expect(await screen.findByText(/1 of 2/)).toBeInTheDocument();
+    expect(screen.getByText("Out of stock")).toBeInTheDocument();
+    expect(screen.queryByText("Frozen Nuggets")).toBeNull(); // ingredients are not on the menu
+    expect(screen.getByRole("link", { name: "Buy goods now" })).toBeInTheDocument();
   });
 
   it("saves GST as a rate with a reason", async () => {
