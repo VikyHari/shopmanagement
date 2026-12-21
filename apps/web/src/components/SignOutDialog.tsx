@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -32,7 +33,7 @@ export function SignOutDialog({ onClose }: { onClose: () => void }) {
   if (day && day.phase === "closing") tasks.push({ key: "eod", text: `The day is not finished: ${day.next.why}`, done: false });
   const open = tasks.filter((t) => !t.done);
 
-  return (
+  return createPortal(
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="so-title">
       <div className="card modal-card">
         <h2 id="so-title">Before you sign out</h2>
@@ -49,6 +50,7 @@ export function SignOutDialog({ onClose }: { onClose: () => void }) {
           <button type="button" className={open.length === 0 ? "btn-p" : undefined} onClick={() => void signOut()}>{open.length === 0 ? "Sign out" : "Sign out anyway"}</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
