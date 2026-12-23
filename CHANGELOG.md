@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Public website rebuilt: animated hero, about, menu with tabs and real ingredients, how it is made, how to order, questions and contact; scroll effects in `visit.js`, still readable without it and calm when the phone asks for reduced motion.
 - Public website at `/visit/`: one page about the cafe (opening menu, address, hours, Google map), with search tags, `robots.txt` and `sitemap.xml`. The till's offline cache leaves it alone.
 - Customer QR orders can be limited to the cafe Wi-Fi (D-042), off until switched on: staff save the connection with "This is the cafe Wi-Fi" (Orders or Logins & setup); away from it the order page shows the network name and password and refuses the order. Rate limits are higher for the cafe's own shared address.
 - GST added on top of prices (exclusive) is the shop default (D-041); the customer QR page shows the price, the GST and the total; the menu rehearsal test runs with GST on top.
