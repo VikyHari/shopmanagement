@@ -6,6 +6,14 @@
   if (!("IntersectionObserver" in window)) return;
   root.classList.add("js");
 
+  // the menu button
+  var button = document.querySelector(".burger"), links = document.querySelector(".links");
+  function open(yes) { links.classList.toggle("open", yes); button.setAttribute("aria-expanded", String(yes)); }
+  button.addEventListener("click", function () { open(!links.classList.contains("open")); });
+  links.addEventListener("click", function () { open(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") open(false); });
+  document.addEventListener("click", function (e) { if (!links.contains(e.target) && !button.contains(e.target)) open(false); });
+
   // menu tabs
   var tabs = all(".tab");
   function show(key) {
