@@ -782,6 +782,21 @@ describe("customer table ordering", () => {
     await user.click(place);
     await waitFor(() => expect(calls.find((c) => c.path === "/public/table/shop/orders")?.body).toMatchObject({ table: "T6", phone: "9876543210" }));
   });
+  it("away from the cafe Wi-Fi it shows how to connect and holds the order until the phone is on it", async () => {
+    const user = userEvent.setup();
+    mockApi(null, { "GET /public/table/tok": { ...MENU, wifi: { required: true, here: false, ssid: "BITE ARENA Guest", password: "playeat123" } } });
+    renderAt("/t/tok");
+    const box = await screen.findByRole("alert", { name: "Connect to our Wi-Fi" });
+    expect(box).toHaveTextContent("BITE ARENA Guest");
+    expect(box).toHaveTextContent("playeat123");
+    await user.click(screen.getByRole("button", { name: "Add one Cola" }));
+    await user.type(screen.getByLabelText("Mobile number"), "9876543210");
+    expect(screen.getByRole("button", { name: "Place order" })).toBeDisabled();
+    mockApi(null, { "GET /public/table/tok": { ...MENU, wifi: { required: true, here: true, ssid: "", password: "" } } });
+    await user.click(screen.getByRole("button", { name: "I have connected" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Place order" })).toBeEnabled());
+    expect(screen.queryByRole("alert", { name: "Connect to our Wi-Fi" })).not.toBeInTheDocument();
+  });
   it("cannot add more than is left, and a dead QR says so", async () => {
     const user = userEvent.setup();
     mockApi(null, { "GET /public/table/tok": MENU });

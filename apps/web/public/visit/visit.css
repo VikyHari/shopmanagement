@@ -1,0 +1,27 @@
+@font-face{font-family:Poppins;src:url(/visit/poppins-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Poppins;src:url(/visit/poppins-latin-600-normal.woff2) format("woff2");font-weight:600;font-display:swap}
+:root{--cream:#FAF6EF;--card:#FFFDFA;--espresso:#49240F;--caramel:#A66A36;--mocha:#77604D;--line:#E5D9CA}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:Poppins,"Segoe UI",system-ui,sans-serif;font-size:16px;line-height:1.6;background:var(--cream);color:var(--espresso)}
+h1,h2,h3{line-height:1.3;font-weight:600}
+h1,h2{font-size:20px}
+h3{font-size:16px;margin-bottom:6px}
+.hero{background:var(--espresso);color:var(--cream);text-align:center;padding:40px 20px 48px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.logo{width:min(260px,70vw);height:auto}
+.soon{border:1px solid #D9A877;color:#E9C39C;border-radius:999px;padding:4px 16px;font-size:14px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:6px}
+.btn{display:inline-block;min-height:44px;padding:9px 22px;border-radius:999px;border:1px solid currentColor;color:inherit;text-decoration:none;font-weight:600}
+.hero .btn.solid{background:var(--cream);color:var(--espresso);border-color:var(--cream)}
+.card .btn.solid{background:var(--espresso);color:var(--cream);border-color:var(--espresso);margin-top:14px}
+.btn:focus-visible{outline:3px solid var(--caramel);outline-offset:2px}
+main{max-width:1000px;margin:0 auto;padding:0 20px}
+section{padding:36px 0 0}
+h2{margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card p,.card li{color:var(--mocha)}
+.card ul{list-style:none}
+.find{max-width:460px}
+address{font-style:normal;color:var(--mocha);margin-bottom:14px}
+footer{margin-top:40px;text-align:center;padding:24px 20px;border-top:1px solid var(--line);color:var(--mocha);font-size:14px}

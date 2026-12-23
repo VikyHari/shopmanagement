@@ -2,6 +2,7 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { api, useFetch } from "../api";
 import { StatusChip } from "../components/StatusChip";
+import { CafeWifi, type Wifi } from "../components/CafeWifi";
 import { Card } from "../components/Tbl";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 
@@ -14,6 +15,7 @@ export default function OrderSetup() {
     <>
       <PageHeader title="Logins and connections" sub="Connect the delivery apps, print the shop QR code, and choose the tables customers can pick. Orders themselves are on the Orders page." />
       <Partners />
+      <CafeWifi details />
       <Tables />
     </>
   );
@@ -55,13 +57,15 @@ function Partners() {
   );
 }
 
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 function Qr({ url, label }: { url: string; label: string }) {
+  const wifi = useFetch<Wifi>("/order-wifi").data;
   const [src, setSrc] = useState("");
   useEffect(() => { void QRCode.toDataURL(url, { margin: 2, width: 320 }).then(setSrc).catch(() => setSrc("")); }, [url]);
   const print = () => {
     const w = window.open("", "_blank", "width=420,height=560");
     if (!w) return;
-    w.document.write(`<title>${label}</title><body style="font-family:sans-serif;text-align:center"><h1>${label}</h1><img src="${src}" width="300" height="300" alt="QR code"><p>Scan with your phone camera, choose your table and order</p><p style="font-size:12px;color:#555">Payment is made at the counter or your table</p></body>`);
+    w.document.write(`<title>${label}</title><body style="font-family:sans-serif;text-align:center"><h1>${label}</h1><img src="${src}" width="300" height="300" alt="QR code">${wifi?.ssid ? `<p>First join our Wi-Fi: <b>${esc(wifi.ssid)}</b>${wifi.password ? `<br>Password: <b>${esc(wifi.password)}</b>` : ""}</p>` : ""}<p>Scan with your phone camera, choose your table and order</p><p style="font-size:12px;color:#555">Payment is made at the counter or your table</p></body>`);
     w.document.close(); w.focus(); w.print();
   };
   return <div>{src ? <img src={src} width={160} height={160} alt={`QR code: ${label}`} /> : <p className="sub">Making QR…</p>}<div><button type="button" onClick={print} disabled={!src}>Print QR</button></div></div>;

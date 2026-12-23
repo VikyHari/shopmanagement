@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /visit/
+Disallow: /api/
+Disallow: /t/
+
+Sitemap: https://cipl-outlet.vikyhari321.workers.dev/sitemap.xml

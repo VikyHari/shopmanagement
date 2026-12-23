@@ -5,7 +5,7 @@ import { rupees } from "../format";
 import { useTheme } from "../useTheme";
 
 interface MenuItem { id: string; name: string; category: string; categoryName?: string; line: string; pricePaise: number; unitLabel: string | null; orderable: boolean; maxQty: number; reason: string | null }
-interface Menu { table: string | null; tables: string[] | null; stopped: boolean; gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; items: MenuItem[]; limits: { qtyPerLine: number; noteChars: number } }
+interface Menu { table: string | null; tables: string[] | null; stopped: boolean; gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; items: MenuItem[]; limits: { qtyPerLine: number; noteChars: number }; wifi?: { required: boolean; here: boolean; ssid: string; password: string } }
 interface Order { orderNo: string; table: string; status: string; reason: string | null; payablePaise: number; lines: { name: string; qty: number; totalPaise: number }[]; payment: string }
 
 const STEPS: [string, string][] = [["placed", "Order sent"], ["accepted", "Kitchen accepted"], ["ready", "Ready"], ["served", "Served"], ["billed", "Paid"]];
@@ -29,6 +29,16 @@ export default function TableOrder() {
     catch (e) { setProblem(e instanceof ApiError && e.status === 404 ? e.message : "We could not load the menu. Check your internet and try again."); }
   }, [token]);
   useEffect(() => { void loadMenu(); }, [loadMenu]);
+
+  // while the phone is not on the cafe Wi-Fi, look again by itself: when the customer comes back from the phone's settings the page is ready
+  const offWifi = !!menu?.wifi && !menu.wifi.here;
+  useEffect(() => {
+    if (!offWifi) return;
+    const again = () => { if (document.visibilityState === "visible") void loadMenu(); };
+    const t = setInterval(again, 6000);
+    document.addEventListener("visibilitychange", again); window.addEventListener("online", again);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", again); window.removeEventListener("online", again); };
+  }, [offWifi, loadMenu]);
 
   // come back to an order already placed from this phone
   useEffect(() => {
@@ -62,7 +72,7 @@ export default function TableOrder() {
       setOrder(o); setCart({}); key.current = newKey();
     } catch (e) {
       setErr(e instanceof ApiError && e.status !== 0 ? e.message : "Could not reach the restaurant. Check your internet and press Place order again; it will not be sent twice.");
-      if (e instanceof ApiError && e.status === 409) void loadMenu();
+      if (e instanceof ApiError && (e.status === 409 || e.status === 403)) void loadMenu();
     } finally { setBusy(false); }
   }
   async function cancel() {
@@ -71,7 +81,7 @@ export default function TableOrder() {
   }
   const another = () => { setOrder(null); try { localStorage.removeItem(saved(token)); } catch { /* optional */ } };
 
-  if (problem) return <main className="cust"><div className="card" role="alert"><h1>Table ordering</h1><p>{problem}</p><button type="button" onClick={() => void loadMenu()}>Try again</button></div></main>;
+  if (problem && !offWifi) return <main className="cust"><div className="card" role="alert"><h1>Table ordering</h1><p>{problem}</p><button type="button" onClick={() => void loadMenu()}>Try again</button></div></main>;
   if (!menu) return <main className="cust"><div className="center" role="status">Loading the menu…</div></main>;
 
   if (order) {
@@ -107,6 +117,19 @@ export default function TableOrder() {
         <h2 className="paper-table">{heading}</h2>
         <p className="sub">Choose what you would like. Pay at the counter or your table.</p>
       </header>
+      {offWifi && menu.wifi && (
+        <section className="paper-box" aria-label="Connect to our Wi-Fi" role="alert">
+          <h2>Connect to our Wi-Fi to order</h2>
+          <p>Orders can only be placed from inside the cafe. Open your phone's Wi-Fi settings, join our network, then come back to this page.</p>
+          {menu.wifi.ssid && <p>Network: <b>{menu.wifi.ssid}</b></p>}
+          {menu.wifi.password && <p>Password: <b>{menu.wifi.password}</b></p>}
+          <div className="row">
+            {menu.wifi.password && <button type="button" onClick={() => void navigator.clipboard?.writeText(menu.wifi!.password).catch(() => undefined)}>Copy password</button>}
+            <button type="button" className="btn-p" onClick={() => void loadMenu()}>I have connected</button>
+          </div>
+          <p className="sub">You can also order at the counter.</p>
+        </section>
+      )}
       {menu.tables && (
         <section className="paper-box" aria-label="Your table">
           <h2>Which table are you at?</h2>
@@ -142,7 +165,7 @@ export default function TableOrder() {
       {err && <div className="card" role="alert"><p>{err}</p></div>}
       <div className="cust-bar">
         <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? <span className="sub"> + {menu.gstRateBp / 100}% GST = <b>{rupees(total + Math.round((total * menu.gstRateBp) / 10000))}</b></span> : null}</span>
-        <button type="button" className="btn-p" disabled={busy || count === 0 || !phoneOk || !tableOk} onClick={() => void send()}>{busy ? "Sending…" : "Place order"}</button>
+        <button type="button" className="btn-p" disabled={busy || count === 0 || !phoneOk || !tableOk || offWifi} onClick={() => void send()}>{busy ? "Sending…" : "Place order"}</button>
       </div>
       {count > 0 && !tableOk && <p className="sub" style={{ textAlign: "center" }}>Choose your table above to place the order.</p>}
       {count > 0 && tableOk && !phoneOk && <p className="sub" style={{ textAlign: "center" }}>Enter a valid 10-digit mobile number to place the order.</p>}

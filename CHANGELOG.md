@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Public website at `/visit/`: one page about the cafe (opening menu, address, hours, Google map), with search tags, `robots.txt` and `sitemap.xml`. The till's offline cache leaves it alone.
+- Customer QR orders can be limited to the cafe Wi-Fi (D-042), off until switched on: staff save the connection with "This is the cafe Wi-Fi" (Orders or Logins & setup); away from it the order page shows the network name and password and refuses the order. Rate limits are higher for the cafe's own shared address.
 - GST added on top of prices (exclusive) is the shop default (D-041); the customer QR page shows the price, the GST and the total; the menu rehearsal test runs with GST on top.
 - Buy, stock and menu made clear: the sidebar is grouped (Today, Stock and menu in the order goods travel, Money and reports, Shop settings); a Buy, Stock, Menu strip on all three screens; Menu and billing lists only what is sold and shows per item whether it can be billed now (out of stock, no recipe, no price) with what to do; ingredients moved to Inventory (add and edit there); `GET /products` now returns `orders_now`.
 - Whole-system polish: "Get your shop ready" checklist on the Dashboard (`GET /setup/status`, reads records only); one consistent set of menu icons; unbuilt screens hidden from the menu; skip-to-content link, page titles and focus on screen change; a safety net so one broken screen cannot blank the app; installable app (manifest); browser security headers (CSP, no framing, HSTS, nosniff) on every response.

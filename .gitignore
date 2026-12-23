@@ -23,3 +23,19 @@ apps/worker/src/migrations.generated.ts
 
 # owner business files (costs, supplier rates): never committed
 private/
+
+# business management: files with money, ownership or supplier terms stay on this computer
+business/BUDGET.md
+business/INVESTMENT_TRACKER.md
+business/EXPENSE_TRACKER.md
+business/FINANCIAL_PLAN.md
+business/BREAK_EVEN_ANALYSIS.md
+business/MENU_COSTING.md
+business/PROCUREMENT_PLAN.md
+business/SUPPLIER_REGISTRY.md
+business/PARTNER_RESPONSIBILITIES.md
+business/DAILY_REPORTS/*
+business/MONTHLY_REPORTS/*
+!business/DAILY_REPORTS/.gitkeep
+!business/MONTHLY_REPORTS/.gitkeep
+business/OPENING_MENU_PROPOSAL.md

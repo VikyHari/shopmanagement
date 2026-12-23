@@ -14,7 +14,7 @@ const one = <T>(ctx: Ctx, sql: string, ...a: (string | number)[]) => ctx.db.prep
 const rows = <T>(ctx: Ctx, sql: string, ...a: (string | number)[]) => ctx.db.prepare(sql).all(...a) as T[];
 
 /** Limits that stop a printed QR from being used to flood the kitchen. Small enough for a cafe, easy to change. */
-export const LIMITS = { linesPerOrder: 30, qtyPerLine: 20, openPerPhone: 3, openPerTable: 12, orderRequestsPerIpPerMin: 8, readRequestsPerIpPerMin: 120, noteChars: 200 };
+export const LIMITS = { linesPerOrder: 30, qtyPerLine: 20, openPerPhone: 3, openPerTable: 12, orderRequestsPerIpPerMin: 8, readRequestsPerIpPerMin: 120, cafeReadRequestsPerMin: 900, cafeOrderRequestsPerMin: 40, noteChars: 200 };
 
 export function phoneOf(raw: string): string {
   let d = (raw ?? "").replace(/[^\d]/g, "");

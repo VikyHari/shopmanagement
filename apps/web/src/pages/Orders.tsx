@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, newKey, useFetch } from "../api";
 import { useAuth } from "../auth";
+import { CafeWifi } from "../components/CafeWifi";
 import { StatusChip, type Tone } from "../components/StatusChip";
 import { Card } from "../components/Tbl";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
@@ -24,6 +25,7 @@ export default function Orders() {
     <>
       <PageHeader title="Orders" sub="Every order in one list: orders from the POS, customers' table QR orders, and delivery-app orders. Each has a label: its table, TAKEAWAY, or the app (SWG, ZMT). Owners connect the apps and print the QR on the Logins & setup page." />
       <Board />
+      <CafeWifi />
     </>
   );
 }

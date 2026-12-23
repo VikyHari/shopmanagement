@@ -28,6 +28,7 @@ import { existingByClientId } from "./sales.js";
 import { exportCsv } from "./exports.js";
 import { recordReview, reviewPack, reviewPlan } from "./reviews.js";
 import { addPartner, configurePartner, listPartners, mapItem, partnerEvent, receiveOrder, sendPending, type Sender, verifySignature } from "./delivery.js";
+import { assertOnCafeWifi, onCafeNetwork, publicWifi, registerCafeNetwork, setWifiCheck, setWifiDetails, wifiStatus } from "./cafewifi.js";
 import { LIMITS, listPosBills, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, placeStaffOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
 import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
@@ -491,14 +492,16 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   });
   // ---- customer table QR ordering: public side (no sign-in), then staff side ----
   const limit = makeLimiter(ctx);
-  const pubRead = (req: FastifyRequest) => limit(`r:${req.ip}`, LIMITS.readRequestsPerIpPerMin);
-  const pubWrite = (req: FastifyRequest) => limit(`w:${req.ip}`, LIMITS.orderRequestsPerIpPerMin);
-  app.get("/public/table/:token", async (req) => { pubRead(req); return publicMenu(ctx, z.object({ token: z.string().max(64) }).parse(req.params).token, z.object({ table: z.string().max(12).optional() }).parse(req.query ?? {}).table); });
+  // every phone on the cafe Wi-Fi arrives from the same address, so that one address gets room for a full house
+  const pubRead = (req: FastifyRequest) => limit(`r:${req.ip}`, onCafeNetwork(ctx, req.ip) ? LIMITS.cafeReadRequestsPerMin : LIMITS.readRequestsPerIpPerMin);
+  const pubWrite = (req: FastifyRequest) => limit(`w:${req.ip}`, onCafeNetwork(ctx, req.ip) ? LIMITS.cafeOrderRequestsPerMin : LIMITS.orderRequestsPerIpPerMin);
+  app.get("/public/table/:token", async (req) => { pubRead(req); return { ...publicMenu(ctx, z.object({ token: z.string().max(64) }).parse(req.params).token, z.object({ table: z.string().max(12).optional() }).parse(req.query ?? {}).table), wifi: publicWifi(ctx, req.ip) }; });
   app.post("/public/table/:token/orders", async (req, reply) => {
     pubWrite(req);
     const { token } = z.object({ token: z.string().max(64) }).parse(req.params);
     const b = z.object({ table: z.string().max(12).optional(), phone: z.string().max(20), name: z.string().max(60).optional(), note: z.string().max(400).optional(), clientKey: z.string().max(64),
       lines: z.array(z.object({ productId: z.string().max(64), qty: z.number().int() })).max(60) }).parse(req.body);
+    assertOnCafeWifi(ctx, req.ip);
     return reply.status(201).send(placeOrder(ctx, token, b));
   });
   app.post("/public/orders/view", async (req) => { pubRead(req); const b = z.object({ orderNo: z.string().max(40), phone: z.string().max(20) }).parse(req.body); return viewOrder(ctx, b.orderNo, b.phone); });
@@ -533,6 +536,10 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.post("/delivery/partners/:code", async (req) => { const b = z.object({ enabled: z.boolean().optional(), storeRef: z.string().max(60).optional() }).parse(req.body); configurePartner(ctx, me(req), z.object({ code: z.string() }).parse(req.params).code, b); return { ok: true }; });
   app.post("/delivery/map", async (req) => { const b = z.object({ partnerCode: z.string(), partnerItemId: z.string().max(64), productId: z.string() }).parse(req.body); mapItem(ctx, me(req), b.partnerCode, b.partnerItemId, b.productId); return { ok: true }; });
   app.post("/delivery/send", { preHandler: need("pos.sell") }, async () => sendPending(ctx, opts.deliverySend));
+  app.get("/order-wifi", async (req) => wifiStatus(ctx, me(req), req.ip));
+  app.post("/order-wifi/register", async (req) => { registerCafeNetwork(ctx, me(req), req.ip); return wifiStatus(ctx, me(req), req.ip); });
+  app.post("/order-wifi/enabled", async (req) => { setWifiCheck(ctx, me(req), z.object({ enabled: z.boolean() }).parse(req.body).enabled); return wifiStatus(ctx, me(req), req.ip); });
+  app.post("/order-wifi/details", async (req) => { const b = z.object({ ssid: z.string().max(32), password: z.string().max(63) }).parse(req.body); setWifiDetails(ctx, me(req), b.ssid, b.password); return wifiStatus(ctx, me(req), req.ip); });
   app.get("/shop-qr", async (req) => shopQr(ctx, me(req)));
   app.post("/shop-qr/rotate", async (req) => rotateShopQr(ctx, me(req)));
   app.post("/shop-qr/active", async (req) => { setShopQrActive(ctx, me(req), z.object({ active: z.boolean() }).parse(req.body).active); return { ok: true }; });
