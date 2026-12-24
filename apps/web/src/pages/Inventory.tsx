@@ -138,7 +138,7 @@ function VarRow({ v, uom, act }: { v: Variance; uom: string; act: Act }) {
             <button type="button" disabled={!reason.trim()} onClick={() => void act(() => api("POST", `${base}/status`, { status: "explained", reason }), "Explanation recorded")}>Explain</button>
           </div>
         )}
-        {v.status === "explained" && <button type="button" onClick={() => void act(() => api("POST", `${base}/request-adjustment`, {}), "Adjustment sent for approval")}>Request adjustment</button>}
+        {v.status === "explained" && <button type="button" onClick={() => void act(() => api("POST", `${base}/request-adjustment`, {}), "Adjustment approved or sent for approval. Apply it once approved.")}>Request adjustment</button>}
         {v.status === "adjustment_requested" && <button type="button" onClick={() => void act(() => api("POST", `${base}/apply-adjustment`, {}), "Stock adjusted")}>Apply approved adjustment</button>}
       </td>
     </tr>
@@ -154,7 +154,7 @@ function OutwardCard({ prods, act }: { prods: Prod[]; act: Act }) {
   return (
     <div className="card">
       <h2>Stock going out without a sale</h2>
-      <p className="sub">Free items, supplier returns and large write-offs wait for another person's approval. Nothing leaves stock until then.</p>
+      <p className="sub">Free items, supplier returns and large write-offs need an owner's or partner's approval; if you are one, they go through at once. Nothing leaves stock without it.</p>
       <div className="row">
         <Field label="Type"><select value={f.docType} onChange={(e) => setF({ ...f, docType: e.target.value })}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Item"><select value={f.productId} onChange={(e) => setF({ ...f, productId: e.target.value })}><option value="">Choose…</option>{prods.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>

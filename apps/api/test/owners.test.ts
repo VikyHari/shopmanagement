@@ -22,13 +22,12 @@ describe("three owners, one login each", () => {
     expect(createSale(s.env.ctx, o, { lines: [{ productId: s.cola, qtyMilli: 1000 }], payments: [{ method: "cash", amountPaise: 4000 }] }).totalPaise).toBe(4000);
   });
 
-  it("controls still hold between owners: nobody approves or verifies their own work, a different owner must", async () => {
+  it("money controls still hold between owners: nobody verifies their own register or approves their own discount", async () => {
     const s = await stocked();
     const o1 = s.owner, o2 = (await actor(s.env, "owner2"))!, o3 = (await actor(s.env, "owner3"))!;
-    // free issue raised by owner1 cannot be approved by owner1
+    // stock given away by an owner needs no second owner (D-044)
     const doc = createOutwardDoc(s.env.ctx, o1, { docType: "complimentary", reason: "guest", recipient: "Guest", lines: [{ productId: s.cola, qtyMilli: 1000 }] });
-    expect(await code(() => decideApproval(s.env.ctx, o1, doc.approvalId!, "approved"))).toBe("self_approval");
-    decideApproval(s.env.ctx, o2, doc.approvalId!, "approved");
+    expect(doc.status).toBe("issued");
     // a shift closed by owner1 cannot be verified by owner1
     const sh = openShift(s.env.ctx, o1, 1000);
     closeShift(s.env.ctx, o1, sh.id, 1000);

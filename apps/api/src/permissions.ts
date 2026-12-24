@@ -53,6 +53,9 @@ const DAY_WORK = new Set(["pos.sell", "stock.count", "cash.close"]);
 (ROLE_PERMISSIONS as Record<string, readonly string[]>).super_admin = ROLE_PERMISSIONS.owner.filter((p) => !DAY_WORK.has(p));
 
 /** Which permission is needed to decide each approval action type. */
+/** Stock approvals one person may give themselves, if they hold the approving permission (D-044). */
+export const ONE_PERSON_ACTIONS: readonly string[] = ["stock_adjust", "free_issue"];
+
 export const APPROVAL_ACTIONS: Record<string, string> = {
   discount: "discount.approve",
   sale_cancel: "sale.cancel.approve",

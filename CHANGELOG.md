@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Stock actions by one person (D-044): an owner or partner issues free items, supplier returns and large write-offs, adjusts stock after a count and approves their own purchase order without a second person. Staff without that permission still need one owner.
 - Owners' Dashboard lists cancelled bills of the last 30 days: bill, amount, why, when and who.
 - Cancel a paid bill from the till (POS > Today's bills) in one step: give a reason and it is cancelled against your name, showing the money to give back. No second approval (D-043). If the day is already closed it warns that the cash given back is in no day's figures.
 - Public website restyled after the layout the owners chose: menu button, plate hero, visit strip, About card, gallery (drawings until real photos arrive), food-outline background and pill-labelled questions.

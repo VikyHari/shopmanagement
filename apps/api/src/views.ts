@@ -3,7 +3,7 @@ import type { AuthUser } from "./auth.js";
 import { openShiftId, shiftSummary } from "./cash.js";
 import { AppError, type Ctx, businessDay, businessDayRange } from "./core.js";
 import { stockAlerts } from "./inventory.js";
-import { APPROVAL_ACTIONS } from "./permissions.js";
+import { APPROVAL_ACTIONS, ONE_PERSON_ACTIONS } from "./permissions.js";
 import { dailySales } from "./sales.js";
 import { upiReconciliation } from "./upi.js";
 
@@ -55,7 +55,7 @@ export function listApprovals(ctx: Ctx, user: AuthUser, scope: "inbox" | "mine")
     if (scope === "mine") { if (a.requestedBy === user.id) out.push({ ...a, requestedByName: r.n }); continue; }
     const perm = APPROVAL_ACTIONS[a.actionType];
     const alreadyDecided = a.decisions.some((d) => d.decidedBy === user.id);
-    if (a.status === "pending" && perm && user.permissions.has(perm) && a.requestedBy !== user.id && !alreadyDecided) out.push({ ...a, requestedByName: r.n });
+    if (a.status === "pending" && perm && user.permissions.has(perm) && (a.requestedBy !== user.id || ONE_PERSON_ACTIONS.includes(a.actionType)) && !alreadyDecided) out.push({ ...a, requestedByName: r.n });
   }
   return out;
 }

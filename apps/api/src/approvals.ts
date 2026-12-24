@@ -1,7 +1,7 @@
 import { audit } from "./audit.js";
 import type { AuthUser } from "./auth.js";
 import { AppError, type Ctx, newId } from "./core.js";
-import { APPROVAL_ACTIONS } from "./permissions.js";
+import { APPROVAL_ACTIONS, ONE_PERSON_ACTIONS } from "./permissions.js";
 
 export type ApprovalStatus = "pending" | "approved" | "rejected";
 
@@ -71,11 +71,18 @@ export function getApproval(ctx: Ctx, id: string): ApprovalView {
   };
 }
 
+/** If the person asking could approve this themselves (D-044), record that approval now. Returns whether it did. */
+export function approveOwnIfAllowed(ctx: Ctx, actor: AuthUser, requestId: string): boolean {
+  const a = getApproval(ctx, requestId);
+  if (!ONE_PERSON_ACTIONS.includes(a.actionType) || !actor.permissions.has(APPROVAL_ACTIONS[a.actionType]!)) return false;
+  return decideApproval(ctx, actor, requestId, "approved").status === "approved";
+}
+
 export function decideApproval(ctx: Ctx, actor: AuthUser, requestId: string, decision: "approved" | "rejected", reason?: string): ApprovalView {
   const before = getApproval(ctx, requestId);
   const needed = APPROVAL_ACTIONS[before.actionType];
   if (!needed || !actor.permissions.has(needed)) throw new AppError("forbidden", 403, "Your role cannot decide this kind of approval");
-  if (before.requestedBy === actor.id) throw new AppError("self_approval", 403, "You cannot decide your own request");
+  if (before.requestedBy === actor.id && !ONE_PERSON_ACTIONS.includes(before.actionType)) throw new AppError("self_approval", 403, "You cannot decide your own request");
   if (before.status !== "pending") throw new AppError("already_final", 409, `Request is already ${before.status}`);
   if (decision === "rejected" && !reason?.trim()) throw new AppError("reason_required", 400, "A reason is required to reject");
   try {

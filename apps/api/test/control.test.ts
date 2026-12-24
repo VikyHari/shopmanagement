@@ -45,12 +45,14 @@ describe("TC-FRE-01/02 free issues need a different person's approval", () => {
     expect(rep.totalCostPaise).toBeGreaterThanOrEqual(5000);
   });
 
-  it("a partner cannot approve their own free issue; another partner can", async () => {
+  it("an owner or partner issues it alone (D-044); a cashier still needs one of them", async () => {
     const s = await stocked();
-    const d = createOutwardDoc(s.env.ctx, s.mgr, colaDoc(s, "sample"));
-    expect(await code(() => decideApproval(s.env.ctx, s.mgr, d.approvalId!, "approved"))).toBe("self_approval");
-    decideApproval(s.env.ctx, s.owner, d.approvalId!, "approved");
-    issueOutwardDoc(s.env.ctx, s.mgr, d.id);
+    const own = createOutwardDoc(s.env.ctx, s.mgr, colaDoc(s, "sample"));
+    expect(own.status).toBe("issued");
+    expect(stock(s.env, s.cola)).toBe(18 * PCS);
+    const asked = createOutwardDoc(s.env.ctx, s.cash, colaDoc(s, "staff_meal"));
+    expect(asked.status).toBe("pending_approval");
+    expect(await code(() => decideApproval(s.env.ctx, s.cash, asked.approvalId!, "approved"))).toBe("forbidden");
     expect(stock(s.env, s.cola)).toBe(18 * PCS);
   });
 
@@ -125,9 +127,9 @@ describe("write-offs and returns", () => {
     expect(stock(s.env, s.chicken)).toBe(5 * KG);
   });
 
-  it("a supplier return always needs approval", async () => {
+  it("a supplier return from someone who cannot approve waits for approval", async () => {
     const s = await stocked();
-    const r = createOutwardDoc(s.env.ctx, s.mgr, { docType: "supplier_return", reason: "wrong cut, returned to dealer", lines: [{ productId: s.chicken, qtyMilli: KG }] });
+    const r = createOutwardDoc(s.env.ctx, s.cash, { docType: "supplier_return", reason: "wrong cut, returned to dealer", lines: [{ productId: s.chicken, qtyMilli: KG }] });
     expect(r.status).toBe("pending_approval");
   });
 
@@ -186,18 +188,28 @@ describe("TC-STK-01 physical count, variance and approved adjustment", () => {
     expect(await code(() => applyVarianceAdjustment(s.env.ctx, s.inv, v))).toBe("bad_state"); // only once
   });
 
-  it("the requester cannot approve their own adjustment; a rejection can be re-requested", async () => {
+  it("a requester without the permission cannot approve; a rejection can be re-requested", async () => {
     const { s, r } = await shortage();
     const v = r.varianceId!;
-    progressVariance(s.env.ctx, s.mgr, v, "explained", "spoiled, unrecorded");
-    const a1 = requestVarianceAdjustment(s.env.ctx, s.mgr, v);
-    expect(await code(() => decideApproval(s.env.ctx, s.mgr, a1, "approved"))).toBe("self_approval");
+    progressVariance(s.env.ctx, s.inv, v, "explained", "spoiled, unrecorded");
+    const a1 = requestVarianceAdjustment(s.env.ctx, s.inv, v);
+    expect(await code(() => decideApproval(s.env.ctx, s.inv, a1, "approved"))).toBe("forbidden");
     decideApproval(s.env.ctx, s.owner, a1, "rejected", "check the walk-in fridge first");
-    expect(await code(() => applyVarianceAdjustment(s.env.ctx, s.mgr, v))).toBe("approval_required");
-    const a2 = requestVarianceAdjustment(s.env.ctx, s.mgr, v);
+    expect(await code(() => applyVarianceAdjustment(s.env.ctx, s.inv, v))).toBe("approval_required");
+    const a2 = requestVarianceAdjustment(s.env.ctx, s.inv, v);
     decideApproval(s.env.ctx, s.owner, a2, "approved");
-    applyVarianceAdjustment(s.env.ctx, s.mgr, v);
+    applyVarianceAdjustment(s.env.ctx, s.inv, v);
     expect(stock(s.env, s.chicken)).toBe(9.5 * KG);
+  });
+
+  it("an owner or partner adjusts stock alone (D-044), with their own name on the approval", async () => {
+    const { s, r } = await shortage();
+    const v = r.varianceId!;
+    progressVariance(s.env.ctx, s.owner, v, "explained", "spoiled, unrecorded");
+    const a = requestVarianceAdjustment(s.env.ctx, s.owner, v);
+    applyVarianceAdjustment(s.env.ctx, s.owner, v);
+    expect(stock(s.env, s.chicken)).toBe(9.5 * KG);
+    expect(s.env.db.prepare("SELECT decided_by FROM approval_decision WHERE request_id = ?").get(a)).toEqual({ decided_by: s.owner.id });
   });
 
   it("refuses to adjust if stock moved after the count (recount instead)", async () => {
@@ -231,10 +243,10 @@ describe("TC-STK-01 physical count, variance and approved adjustment", () => {
     expect(stock(s.env, s.cola)).toBe(21 * PCS);
     const surplus = s.env.db.prepare("SELECT batch_no, received_cost_paise c FROM batch WHERE variance_id = ?").get(r.varianceId) as { batch_no: string; c: number };
     expect(surplus.c).toBe(2500); // valued at the latest known unit cost
-    const d = createOutwardDoc(s.env.ctx, s.mgr, { docType: "damage", reason: "dropped crate", reasonCode: "accidental_damage", lines: [{ productId: s.cola, qtyMilli: 21 * PCS }] });
+    const d = createOutwardDoc(s.env.ctx, s.cash, { docType: "damage", reason: "dropped crate", reasonCode: "accidental_damage", lines: [{ productId: s.cola, qtyMilli: 21 * PCS }] });
     expect(d.status).toBe("pending_approval"); // 21 pcs at cost is over the write-off threshold
     decideApproval(s.env.ctx, s.owner, d.approvalId!, "approved");
-    issueOutwardDoc(s.env.ctx, s.mgr, d.id);
+    issueOutwardDoc(s.env.ctx, s.cash, d.id);
     expect(stock(s.env, s.cola)).toBe(0); // all 21 pcs including the surplus batch were issuable
   });
 

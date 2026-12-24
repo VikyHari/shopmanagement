@@ -76,7 +76,6 @@ export function approvePurchaseOrder(ctx: Ctx, actor: AuthUser, poId: string): v
   need(actor, "purchase.approve");
   const po = ctx.db.prepare("SELECT created_by FROM purchase_order WHERE id = ?").get(poId) as { created_by: string } | undefined;
   if (!po) throw new AppError("not_found", 404, "Purchase order not found");
-  if (po.created_by === actor.id) throw new AppError("self_approval", 403, "You cannot approve your own purchase order");
   if (poStatus(ctx, poId) !== "draft") throw new AppError("bad_state", 409, "Only a draft purchase order can be approved");
   ctx.db.transaction(() => {
     ctx.db.prepare("INSERT INTO po_status_event (id, po_id, status, at, by_user) VALUES (?,?,?,?,?)").run(newId(), poId, "approved", ctx.now(), actor.id);

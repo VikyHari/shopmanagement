@@ -1,4 +1,4 @@
-import { getApproval, requestApproval } from "./approvals.js";
+import { approveOwnIfAllowed, getApproval, requestApproval } from "./approvals.js";
 import { audit } from "./audit.js";
 import type { AuthUser } from "./auth.js";
 import { AppError, type Ctx, businessDay, businessDayRange, newId } from "./core.js";
@@ -27,7 +27,7 @@ export interface OutwardResult {
 
 /**
  * Every non-sale outward movement starts here (FR-FRE-01). Free issues, supplier returns and large write-offs
- * wait for a different person's approval; small write-offs are issued at once but always carry a reason code,
+ * wait for approval (from the same person if they may approve, D-044); small write-offs are issued at once but always carry a reason code,
  * quantity, value and responsible user, and appear in the daily outward-without-sale report.
  */
 export function createOutwardDoc(ctx: Ctx, actor: AuthUser, d: NewOutwardDoc): OutwardResult {
@@ -79,7 +79,7 @@ export function createOutwardDoc(ctx: Ctx, actor: AuthUser, d: NewOutwardDoc): O
       .run(id, docNo, d.docType, d.reason.trim(), d.reasonCode ?? null, d.recipient?.trim() ?? null, approvalId, actor.id, ctx.now());
     for (const l of d.lines) ctx.db.prepare("INSERT INTO outward_line (id, doc_id, product_id, qty_milli) VALUES (?,?,?,?)").run(newId(), id, l.productId, l.qtyMilli);
     audit(ctx, { userId: actor.id, action: "outward.request", entityType: "outward_doc", entityId: id, newValue: { docNo, ...d, estimatedCostPaise: estimated }, reason: d.reason, approvalId });
-    if (!needsApproval) { issueOutwardDoc(ctx, actor, id); issued = true; }
+    if (!needsApproval || approveOwnIfAllowed(ctx, actor, approvalId!)) { issueOutwardDoc(ctx, actor, id); issued = true; }
   })();
   return { id, docNo, status: issued ? "issued" : "pending_approval", approvalId, estimatedCostPaise: estimated };
 }

@@ -62,11 +62,11 @@ describe("TC-PUR-01/02 purchase order does not change stock; only an authorised 
     expect(stock(s.env, s.chicken)).toBe(0);
   });
 
-  it("the creator cannot approve their own PO", async () => {
+  it("someone allowed to approve may approve their own PO (D-044); a buyer may not", async () => {
     const s = await setup();
     const po = createPurchaseOrder(s.env.ctx, s.mgr, { supplierId: s.supplierId, lines: [{ productId: s.chicken, qtyOrderedMilli: KG, expectedCostPaise: 1 }] });
-    expect(await code(() => approvePurchaseOrder(s.env.ctx, s.mgr, po.id))).toBe("self_approval");
     expect(await code(() => approvePurchaseOrder(s.env.ctx, s.purch, po.id))).toBe("forbidden");
+    expect(await code(() => approvePurchaseOrder(s.env.ctx, s.mgr, po.id))).toBe("no_error");
   });
 
   it("prepared products cannot be purchased", async () => {

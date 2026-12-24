@@ -1,4 +1,4 @@
-import { getApproval, requestApproval } from "./approvals.js";
+import { approveOwnIfAllowed, getApproval, requestApproval } from "./approvals.js";
 import { audit } from "./audit.js";
 import type { AuthUser } from "./auth.js";
 import { AppError, type Ctx, newId } from "./core.js";
@@ -90,7 +90,7 @@ function estimatedValue(ctx: Ctx, productId: string, qtyMilli: number): number {
   return b ? prorate(b.c, Math.abs(qtyMilli), b.q) : 0;
 }
 
-/** explained -> adjustment_requested: raises an approval (stock_adjust) a different person must grant. Can be re-raised after a rejection. */
+/** explained -> adjustment_requested: raises an approval (stock_adjust), given at once if the person asking may approve (D-044). Can be re-raised after a rejection. */
 export function requestVarianceAdjustment(ctx: Ctx, actor: AuthUser, varianceId: string): string {
   need(actor, "stock.count");
   const v = ctx.db.prepare("SELECT product_id, variance_milli FROM variance WHERE id = ?").get(varianceId) as { product_id: string; variance_milli: number } | undefined;
@@ -105,6 +105,7 @@ export function requestVarianceAdjustment(ctx: Ctx, actor: AuthUser, varianceId:
       actionType: "stock_adjust", subjectRef: varianceId, amountPaise: estimatedValue(ctx, v.product_id, v.variance_milli),
       reason: `Stock adjustment ${v.variance_milli > 0 ? "+" : ""}${v.variance_milli} milli-units: ${reason}`, payload: { varianceId, varianceMilli: v.variance_milli },
     });
+    approveOwnIfAllowed(ctx, actor, approvalId);
     ctx.db.prepare("INSERT INTO variance_event (id, variance_id, status, reason, approval_id, by_user, at) VALUES (?,?,?,?,?,?,?)").run(newId(), varianceId, "adjustment_requested", reason || "see explanation", approvalId, actor.id, ctx.now());
     audit(ctx, { userId: actor.id, action: "variance.adjustment_requested", entityType: "variance", entityId: varianceId, approvalId });
   })();
