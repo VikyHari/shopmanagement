@@ -5,6 +5,8 @@ import { SalesChart } from "../components/SalesChart";
 import { StatusChip } from "../components/StatusChip";
 import { SetupChecklist } from "../components/SetupChecklist";
 import { AlertFeed } from "../components/AlertFeed";
+import { CancelledBills } from "../components/CancelledBills";
+import { useAuth } from "../auth";
 import { Loading, PageHeader } from "../components/ui";
 import { rupees } from "../format";
 
@@ -18,6 +20,7 @@ interface Dash {
 }
 
 export default function Dashboard() {
+  const { can } = useAuth();
   const { data: d, error, loading } = useFetch<Dash>("/dashboard", 30000);
   const delta = d && d.previousNetPaise > 0 ? Math.round(((d.sales.netPaise - d.previousNetPaise) / d.previousNetPaise) * 100) : null;
   const cash = d?.sales.byMethod.cash ?? 0, upi = d?.sales.byMethod.upi ?? 0, card = d?.sales.byMethod.card ?? 0;
@@ -28,6 +31,7 @@ export default function Dashboard() {
       <PageHeader title="Partner dashboard" sub={d ? `Business day ${d.date} · every figure comes from the same ledgers as the reports` : "Business day"} />
       <SetupChecklist />
       <AlertFeed limit={5} />
+      {(can("reports.business") || can("audit.view")) && <CancelledBills />}
       <Loading error={error} loading={loading} />
       {d && (
         <>

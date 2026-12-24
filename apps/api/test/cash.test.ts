@@ -61,9 +61,7 @@ describe("TC-CSH: shifts and the cash drawer", () => {
     sale(t, 2); // +8000 cash
     sale(t, 1, "upi", "U-2"); // not cash
     const cancelled = sale(t, 3); // +12000 then cancelled
-    const a = requestApproval(t.env.ctx, t.cash, { actionType: "sale_cancel", subjectRef: cancelled.id, amountPaise: 12000, reason: "x" });
-    decideApproval(t.env.ctx, t.mgr, a, "approved");
-    voidSale(t.env.ctx, t.cash, cancelled.id, a, "customer left");
+    voidSale(t.env.ctx, t.cash, cancelled.id, "customer left");
     recordExpense(t.env.ctx, t.mgr, { category: "Gas", description: "cylinder", amountPaise: 6000, paidVia: "cash", receiptRef: "R-1" });
     recordCashMovement(t.env.ctx, t.cash, { kind: "bank_deposit", amountPaise: 50000, reference: "SLIP-1", reason: "daily deposit" });
     recordCashMovement(t.env.ctx, t.cash, { kind: "float_topup", amountPaise: 2000, reason: "change for the till" });
@@ -95,9 +93,7 @@ describe("TC-CSH: shifts and the cash drawer", () => {
     const sh = openShift(t.env.ctx, t.cash, 0);
     const s = sale(t, 1);
     closeShift(t.env.ctx, t.cash, sh.id, 4000);
-    const a = requestApproval(t.env.ctx, t.cash, { actionType: "sale_cancel", subjectRef: s.id, amountPaise: 4000, reason: "late" });
-    decideApproval(t.env.ctx, t.mgr, a, "approved");
-    voidSale(t.env.ctx, t.cash, s.id, a, "late cancellation");
+    voidSale(t.env.ctx, t.cash, s.id, "late cancellation");
     expect(shiftSummary(t.env.ctx, sh.id)).toMatchObject({ expectedCashPaise: 4000, variancePaise: 0 });
     const rep = cashCloseReport(t.env.ctx, today(t));
     expect(rep.shifts).toHaveLength(1);
@@ -177,9 +173,7 @@ describe("TC-UPI: settlement reconciliation", () => {
     expect(await code(() => importUpiSettlement(t.env.ctx, t.acct, { settlementRef: "S1", settlementDate: today(t), lines }))).toBe("duplicate_settlement");
     expect(await code(() => importUpiSettlement(t.env.ctx, t.acct, { settlementRef: "S2", settlementDate: today(t), lines }))).toBe("duplicate_settlement_line");
     expect(await code(() => importUpiSettlement(t.env.ctx, t.acct, { settlementRef: "S3", settlementDate: today(t), lines: [lines[0]!, lines[0]!] }))).toBe("duplicate_settlement_line");
-    const a = requestApproval(t.env.ctx, t.cash, { actionType: "sale_cancel", subjectRef: s.id, amountPaise: 4000, reason: "x" });
-    decideApproval(t.env.ctx, t.mgr, a, "approved");
-    voidSale(t.env.ctx, t.cash, s.id, a, "customer left but money arrived");
+    voidSale(t.env.ctx, t.cash, s.id, "customer left but money arrived");
     expect(upiReconciliation(t.env.ctx, today(t))).toMatchObject({ mismatches: 1, rows: [{ status: "voided_but_settled" }] });
   });
 

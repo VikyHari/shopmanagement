@@ -455,8 +455,8 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   });
   app.post("/sales/:id/void", async (req) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
-    const b = z.object({ approvalId: z.string(), reason: z.string() }).parse(req.body);
-    return voidSale(ctx, me(req), id, b.approvalId, b.reason);
+    const b = z.object({ reason: z.string() }).parse(req.body);
+    return voidSale(ctx, me(req), id, b.reason);
   });
   // offline till: each sale carries its own unique id, so sending it again can never make a second bill
   app.post("/sales/offline-sync", async (req) => {

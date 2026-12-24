@@ -123,30 +123,18 @@ describe("TC-SAL: cancelling a sale", () => {
     return { s, r };
   }
 
-  it("needs an approved cancel request from someone else; the sale, its history and its stock use all remain", async () => {
+  it("needs only a reason (D-043); the sale, its history and its stock use all remain, against the person who cancelled", async () => {
     const { s, r } = await sold();
-    const a = requestApproval(s.env.ctx, s.cash, { actionType: "sale_cancel", subjectRef: r.id, amountPaise: 30000, reason: "customer left" });
-    expect(await code(() => voidSale(s.env.ctx, s.cash, r.id, a, "customer left"))).toBe("approval_required");
-    expect(await code(() => decideApproval(s.env.ctx, s.cash, a, "approved"))).toBe("forbidden");
-    expect(() =>
-      s.env.db.prepare("INSERT INTO sale_void (id,sale_id,approval_id,reason,voided_by,voided_at) VALUES ('v',?,?, 'x',?, 't')").run(r.id, a, s.cash.id),
-    ).toThrow(/not approved/);
-    decideApproval(s.env.ctx, s.mgr, a, "approved");
-    voidSale(s.env.ctx, s.cash, r.id, a, "customer left");
+    expect(await code(() => voidSale(s.env.ctx, s.cash, r.id, " "))).toBe("reason_required");
+    voidSale(s.env.ctx, s.cash, r.id, "customer left");
     expect((getSale(s.env.ctx, r.id) as unknown as { status: string }).status).toBe("voided");
-    expect(await code(() => voidSale(s.env.ctx, s.cash, r.id, a, "again"))).toBe("already_voided");
+    expect(await code(() => voidSale(s.env.ctx, s.cash, r.id, "again"))).toBe("already_voided");
+    expect(s.env.db.prepare("SELECT voided_by, approval_id FROM sale_void WHERE sale_id = ?").get(r.id)).toEqual({ voided_by: s.cash.id, approval_id: null });
+    expect(() => s.env.db.prepare("DELETE FROM sale_void").run()).toThrow(/append-only/);
     expect(stock(s.env, s.chicken)).toBe(10 * KG - 400_000); // food was made; stock is not magically restored
     const day = dailySales(s.env.ctx, businessDay(s.env.ctx.now()));
     expect(day).toMatchObject({ billCount: 0, netPaise: 0, voidedCount: 1, voidedPaise: 30000, cogsPaise: 4800 });
     expect(day.marginPaise).toBe(-4800); // the cost of a cancelled sale shows as a loss, not as nothing
-  });
-
-  it("an approval for another sale cannot cancel this one", async () => {
-    const { s, r } = await sold();
-    const other = sell(s, [{ productId: s.cola, qtyMilli: 1000 }], 4000);
-    const a = requestApproval(s.env.ctx, s.cash, { actionType: "sale_cancel", subjectRef: other.id, amountPaise: 4000, reason: "x" });
-    decideApproval(s.env.ctx, s.owner, a, "approved");
-    expect(await code(() => voidSale(s.env.ctx, s.cash, r.id, a, "wrong"))).toBe("approval_mismatch");
   });
 });
 

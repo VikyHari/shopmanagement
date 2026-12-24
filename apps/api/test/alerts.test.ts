@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideApproval, requestApproval } from "../src/approvals.js";
+import { decideApproval } from "../src/approvals.js";
 import { alerts } from "../src/alerts.js";
 import { setPrice } from "../src/catalog.js";
 import { logTemperature } from "../src/compliance.js";
@@ -39,9 +39,7 @@ describe("alert feed", () => {
     const bills = [1, 2, 3, 4, 5].map((n) => createSale(ctx, s.cash, { lines: [{ productId: s.cola, qtyMilli: 1000 }], payments: upi(n) }));
     expect(alerts(ctx, s.owner).alerts.some((x) => x.id.startsWith("sales:voids"))).toBe(false);
     for (const b of bills.slice(0, 2)) {
-      const ap = requestApproval(ctx, s.cash, { actionType: "sale_cancel", subjectRef: b.id, amountPaise: 4000, reason: "mistake" });
-      decideApproval(ctx, s.mgr, ap, "approved");
-      voidSale(ctx, s.cash, b.id, ap, "mistake");
+      voidSale(ctx, s.cash, b.id, "mistake");
     }
     const v = alerts(ctx, s.owner).alerts.find((x) => x.id.startsWith("sales:voids"))!;
     expect(v).toMatchObject({ severity: "warning", category: "sales", sourceType: "sale" });

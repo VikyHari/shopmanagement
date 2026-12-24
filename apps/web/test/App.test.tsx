@@ -605,6 +605,31 @@ describe("POS", () => {
     expect(screen.queryByText("₹360")).not.toBeInTheDocument();
   });
 
+  it("shows the owners why, when and by whom each bill was cancelled", async () => {
+    mockApi({ permissions: PARTNER }, { "GET /reports/discounts-cancellations": { discounts: [], cancellations: [{ billNo: "B-000007", payablePaise: 5000, reason: "wrong item", soldAt: "2026-12-10T06:00:00.000Z", voidedAt: "2026-12-10T06:05:00.000Z", cancelledBy: "Test Cashier" }] } });
+    renderAt("/");
+    expect(await screen.findByText("Cancelled bills (last 30 days)")).toBeInTheDocument();
+    expect(await screen.findByText("wrong item")).toBeInTheDocument();
+    expect(screen.getByText("Test Cashier")).toBeInTheDocument();
+    expect(screen.getByText(/11:35/)).toBeInTheDocument(); // when, in Indian time
+  });
+
+  it("cancels a bill in one step once a reason is given, and says how much cash to give back", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, { "GET /shifts/current": { shiftId: "sh1", shiftNo: "S", status: "open" }, "GET /sales/s1": { payments: [{ method: "cash", amount_paise: 5000 }] }, "POST /sales/s1/void": { saleId: "s1", status: "voided" } });
+    renderAt("/pos");
+    await user.click(await screen.findByText(/find a bill to print again or cancel/));
+    await user.click(await screen.findByRole("button", { name: "Cancel B-000007" }));
+    const go = await screen.findByRole("button", { name: "Cancel this bill" });
+    expect(go).toBeDisabled(); // a reason first
+    await user.type(screen.getByLabelText("Why is it being cancelled?"), "wrong item");
+    await waitFor(() => expect(go).toBeEnabled());
+    await user.click(go);
+    expect(await screen.findByText(/Give back ₹50 in cash from the drawer/)).toBeInTheDocument();
+    expect(calls.find((c) => c.path === "/sales/s1/void")!.body).toEqual({ reason: "wrong item" });
+    expect(calls.some((c) => c.method === "POST" && c.path === "/approvals")).toBe(false);
+  });
+
   it("a discount cannot be charged until a partner has approved it", async () => {
     const user = userEvent.setup();
     mockApi({ permissions: CASHIER }, { "GET /shifts/current": { shiftId: "sh1", shiftNo: "S", status: "open" } });

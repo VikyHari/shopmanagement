@@ -201,7 +201,7 @@ export function discountsAndCancellations(ctx: Ctx, from: string, to: string) {
     .all(start, end);
   const cancellations = ctx.db
     .prepare(
-      `SELECT s.bill_no AS billNo, s.sold_at AS soldAt, s.total_paise AS totalPaise, v.reason, v.voided_at AS voidedAt, u.full_name AS cancelledBy, v.approval_id AS approvalId
+      `SELECT s.bill_no AS billNo, s.sold_at AS soldAt, s.total_paise AS totalPaise, CASE WHEN s.tax_mode = 'exclusive' THEN s.total_paise + s.tax_paise ELSE s.total_paise END AS payablePaise, v.reason, v.voided_at AS voidedAt, u.full_name AS cancelledBy, v.approval_id AS approvalId
        FROM sale_void v JOIN sale s ON s.id = v.sale_id JOIN user u ON u.id = v.voided_by WHERE v.voided_at >= ? AND v.voided_at < ? ORDER BY v.voided_at`,
     )
     .all(start, end);

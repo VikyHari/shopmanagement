@@ -726,3 +726,8 @@ label:has(>input[type=checkbox]),label:has(>input[type=radio]),.row label.sub,la
   .pos-flow .choice{max-width:none;flex:1 1 calc(50% - 8px);min-width:0}
 }
 .modal-card a{text-decoration:underline;font-weight:600}
+
+/* cancel a paid bill */
+.cancelbill { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid currentColor; border-radius: 12px; }
+.cancelbill h3, .cancelbill p, .cancelbill > [role] { flex-basis: 100%; margin: 0; }
+#root td > button + button { margin-left: 8px; }

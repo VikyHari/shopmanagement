@@ -186,24 +186,16 @@ export function createSale(ctx: Ctx, actor: AuthUser, s: NewSale): SaleResult {
  * prepared food cannot be un-cooked: any item that really goes back on the shelf is put back through a counted,
  * approved adjustment (decision pending, see OPEN_QUESTIONS Q-22).
  */
-export function voidSale(ctx: Ctx, actor: AuthUser, saleId: string, approvalId: string, reason: string): { saleId: string; status: "voided" } {
+export function voidSale(ctx: Ctx, actor: AuthUser, saleId: string, reason: string): { saleId: string; status: "voided" } {
   if (!actor.permissions.has("pos.sell") && !actor.permissions.has("sale.cancel.approve")) throw new AppError("forbidden", 403, "You do not have permission for this");
   if (!reason.trim()) throw new AppError("reason_required", 400, "A reason is required");
   const sale = ctx.db.prepare("SELECT id, total_paise FROM sale WHERE id = ?").get(saleId) as { id: string; total_paise: number } | undefined;
   if (!sale) throw new AppError("not_found", 404, "Sale not found");
   if (ctx.db.prepare("SELECT 1 x FROM sale_void WHERE sale_id = ?").get(saleId)) throw new AppError("already_voided", 409, "This sale is already cancelled");
-  const a = getApproval(ctx, approvalId);
-  if (!["sale_cancel", "refund"].includes(a.actionType) || a.subjectRef !== saleId) throw new AppError("approval_mismatch", 403, "Approval does not match this sale");
-  if (a.status !== "approved") throw new AppError("approval_required", 403, `Cancellation approval is ${a.status}`);
-  try {
-    ctx.db.transaction(() => {
-      ctx.db.prepare("INSERT INTO sale_void (id, sale_id, approval_id, reason, voided_by, voided_at) VALUES (?,?,?,?,?,?)").run(newId(), saleId, approvalId, reason.trim(), actor.id, ctx.now());
-      audit(ctx, { userId: actor.id, action: "sale.void", entityType: "sale", entityId: saleId, newValue: { totalPaise: sale.total_paise }, reason, approvalId, relatedTxnId: saleId });
-    })();
-  } catch (e) {
-    if (e instanceof Error && /UNIQUE constraint failed: sale_void\.approval_id/.test(e.message)) throw new AppError("approval_used", 409, "This approval has already been used");
-    throw e;
-  }
+  ctx.db.transaction(() => {
+    ctx.db.prepare("INSERT INTO sale_void (id, sale_id, reason, voided_by, voided_at) VALUES (?,?,?,?,?)").run(newId(), saleId, reason.trim(), actor.id, ctx.now());
+    audit(ctx, { userId: actor.id, action: "sale.void", entityType: "sale", entityId: saleId, newValue: { totalPaise: sale.total_paise }, reason, relatedTxnId: saleId });
+  })();
   return { saleId, status: "voided" };
 }
 

@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api, newKey, parseRupees, useFetch } from "../api";
 import { OfflineConflicts } from "../components/OfflineConflicts";
 import { OfflineBar } from "../components/OfflineBar";
+import { CancelBill } from "../components/CancelBill";
 import { enqueue, isNetworkError, loadCatalog, saveCatalog } from "../offlineQueue";
 import { useAuth } from "../auth";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
@@ -89,6 +90,8 @@ export default function Pos() {
   const printNow = useRef(false);
   const [pw, setPw] = useState("");
   const [forceNote, setForceNote] = useState("");
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const [cancelledNote, setCancelledNote] = useState<string | null>(null);
   const [signedOut, setSignedOut] = useState<string | null>(null);
   const [float, setFloat] = useState("");
   const saleKey = useRef(newKey()); // one key per ticket: a double tap or retry cannot ring it twice
@@ -214,6 +217,7 @@ export default function Pos() {
   const payRest = (idx: number) => setPays((ps) => ps.map((p, i) => (i === idx ? { ...p, amount: String((payable - ps.reduce((a, q, j) => a + (j === idx ? 0 : parseRupees(q.amount) ?? 0), 0)) / 100) } : p)));
 
   if (!can("pos.sell")) return null;
+  const cancelBill = (bills.data ?? []).find((b) => b.id === cancelId && b.status !== "voided");
   const shiftOpen = shift.data && shift.data.open !== false;
   /** One bar at the bottom of every step: what the order is so far, and the Back and Next buttons. */
   const bar = (back: Step | null, next: { label: string; go: () => void; disabled?: boolean } | null) => (
@@ -437,7 +441,10 @@ export default function Pos() {
       </div>}
       {posNow.data?.mine && (
         <details className="card sec" aria-label="Today's bills">
-          <summary>Today's bills ({bills.data?.length ?? 0}): find a bill to print again</summary>
+          <summary>Today's bills ({bills.data?.length ?? 0}): find a bill to print again or cancel</summary>
+          {cancelledNote && <Notice kind="warn">{cancelledNote}</Notice>}
+          {cancelBill && <CancelBill key={cancelBill.id} bill={cancelBill} dayOpen={!!shiftOpen} onClose={() => setCancelId(null)}
+            onCancelled={(text) => { setCancelledNote(text); setCancelId(null); setReceipt(null); setDone(null); void Promise.all([bills.reload(), shift.reload()]); }} />}
           <div className="scroll"><table>
             <thead><tr><th>Bill</th><th>Time</th><th>Taken by</th><th className="n">Total</th><th>Status</th><th className="n">Prints</th><th /></tr></thead>
             <tbody>{(bills.data ?? []).map((b) => (
@@ -445,7 +452,7 @@ export default function Pos() {
                 <td>{b.billNo}</td><td>{hhmm(b.soldAt)}</td><td>{b.seller}</td><td className="n">{rupees(b.payablePaise)}</td>
                 <td>{b.status === "voided" ? <span className="chip bad"><span aria-hidden="true">✕</span> Cancelled</span> : <span className="chip ok"><span aria-hidden="true">✓</span> Paid</span>}</td>
                 <td className="n">{b.prints}</td>
-                <td><button type="button" onClick={() => void printBill(b.id)} aria-label={`Reprint ${b.billNo}`}>{b.prints === 0 ? "Print" : "Reprint"}</button></td>
+                <td><button type="button" onClick={() => void printBill(b.id)} aria-label={`Reprint ${b.billNo}`}>{b.prints === 0 ? "Print" : "Reprint"}</button>{b.status !== "voided" && <button type="button" onClick={() => { setCancelId(b.id); setCancelledNote(null); }} aria-label={`Cancel ${b.billNo}`}>Cancel bill</button>}</td>
               </tr>
             ))}</tbody>
           </table></div>

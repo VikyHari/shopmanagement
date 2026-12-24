@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Owners' Dashboard lists cancelled bills of the last 30 days: bill, amount, why, when and who.
+- Cancel a paid bill from the till (POS > Today's bills) in one step: give a reason and it is cancelled against your name, showing the money to give back. No second approval (D-043). If the day is already closed it warns that the cash given back is in no day's figures.
 - Public website restyled after the layout the owners chose: menu button, plate hero, visit strip, About card, gallery (drawings until real photos arrive), food-outline background and pill-labelled questions.
 - Public website rebuilt: animated hero, about, menu with tabs and real ingredients, how it is made, how to order, questions and contact; scroll effects in `visit.js`, still readable without it and calm when the phone asks for reduced motion.
 - Public website at `/visit/`: one page about the cafe (opening menu, address, hours, Google map), with search tags, `robots.txt` and `sitemap.xml`. The till's offline cache leaves it alone.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideApproval, requestApproval } from "../src/approvals.js";
+import { decideApproval } from "../src/approvals.js";
 import { createProduct, createRecipeVersion, setPrice } from "../src/catalog.js";
 import { analysis } from "../src/analysis.js";
 import { businessDay } from "../src/core.js";
@@ -17,9 +17,7 @@ async function cancelled() {
   createRecipeVersion(ctx, s.owner, roll, { yieldQtyMilli: 1000, lines: [{ inputProductId: s.chicken, qtyMilli: 200_000 }] });
   setPrice(ctx, s.owner, roll, 15000);
   const sale = createSale(ctx, s.cash, { lines: [{ productId: s.cola, qtyMilli: 3000 }, { productId: roll, qtyMilli: 2000 }], payments: [{ method: "upi", amountPaise: 42000, reference: "V1" }] });
-  const a = requestApproval(ctx, s.cash, { actionType: "sale_cancel", subjectRef: sale.id, amountPaise: 42000, reason: "wrong order" });
-  decideApproval(ctx, s.mgr, a, "approved");
-  voidSale(ctx, s.cash, sale.id, a, "wrong order");
+  voidSale(ctx, s.cash, sale.id, "wrong order");
   const line = (productId: string) => (s.env.db.prepare("SELECT id FROM sale_line WHERE sale_id = ? AND product_id = ?").get(sale.id, productId) as { id: string }).id;
   return { ...s, roll, sale, colaLine: line(s.cola), rollLine: line(roll) };
 }

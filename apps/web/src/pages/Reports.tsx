@@ -94,7 +94,7 @@ const REPORTS: Def[] = [
       columns: ["Type", "Bill", "Time", "Amount", "Given / cancelled by", "Approval", "Reason"],
       rows: [
         ...d.discounts.map((x: { billNo: string; soldAt: string; discountPaise: number; seller: string; approvedBy: string | null; approvalId: string }) => ["Discount", x.billNo, x.soldAt.replace("T", " ").slice(0, 19), P(x.discountPaise), x.seller, `${x.approvedBy ?? "—"} (${x.approvalId})`, "—"]),
-        ...d.cancellations.map((x: { billNo: string; voidedAt: string; totalPaise: number; cancelledBy: string; approvalId: string; reason: string }) => ["Cancelled", x.billNo, x.voidedAt.replace("T", " ").slice(0, 19), P(x.totalPaise), x.cancelledBy, x.approvalId, x.reason]),
+        ...d.cancellations.map((x: { billNo: string; voidedAt: string; totalPaise: number; cancelledBy: string; approvalId: string; reason: string }) => ["Cancelled", x.billNo, x.voidedAt.replace("T", " ").slice(0, 19), P(x.totalPaise), x.cancelledBy, x.approvalId ?? "not needed", x.reason]),
       ],
       summary: [`${d.discounts.length} discounted bills, ${d.cancellations.length} cancelled bills`],
     }),
