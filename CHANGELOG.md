@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29: hot drinks and buns
+
+- New sections Hot drinks and Buns (migration 0033), also on the public page.
+
 ## 2026-12-29: new menu
 
 - Menu sections Maggi, Momos, Waffles and Ice cream (migration 0032), shown on the public page too; pizza toast and pasta dropped.
