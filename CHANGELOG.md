@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-29: new menu
+
+- Menu sections Maggi, Momos, Waffles and Ice cream (migration 0032), shown on the public page too; pizza toast and pasta dropped.
+- Loading the menu file before the first bill now updates prices and recipes and takes removed dishes off the menu (D-046).
+
 ## 2026-12-29: renamed to Moon :11 Cafe
 
 - The cafe (was BITE ARENA) now shows the Moon :11 Cafe name, logo, icons and tagline "Where Taste Meets Moonlight" in the app, receipt, customer menu and public page. CIPL Turf stays as the venue name; the web address is unchanged.

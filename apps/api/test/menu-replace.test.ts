@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { actor, makeEnv } from "./helpers.js";
+import { currentPrice } from "../src/catalog.js";
+import { type CatalogFile, loadCatalog } from "../src/catalogload.js";
+
+const ing = { sku: "ING-001", name: "Bun", source: "Shop", packText: "48", packPricePaise: 72000, baseUom: "pcs" as const, packSizeMilli: 48000, category: "bakery", estimate: false };
+const dish = (sku: string, name: string, pricePaise: number, qtyMilli = 1000) => ({ sku, name, category: "burgers", pricePaise, recipe: { lines: [{ ingredient: "Bun", qtyMilli }], note: null } });
+const file = (dishes: CatalogFile["dishes"]): CatalogFile => ({ gst: { mode: "exclusive", ratePercent: 5, reason: "Test" }, wastageBp: 500, ingredients: [ing], dishes });
+
+describe("replacing the menu before opening (D-046)", () => {
+  it("updates prices and recipes and takes dropped dishes off the menu, a few at a time", async () => {
+    const env = await makeEnv();
+    const owner = await actor(env, "owner1");
+    const first = loadCatalog(env.ctx, owner, file([dish("DSH-001", "Burger", 12500), dish("DSH-002", "Pasta", 9900)]));
+    const next = file([dish("DSH-001", "Burger", 10500, 2000), dish("DSH-003", "Waffle", 9900)]);
+    let r, updated = 0, removed = 0;
+    do { r = loadCatalog(env.ctx, owner, next, 1); updated += r.updated; removed += r.removed; } while (!r.complete);
+    expect({ updated, removed }).toEqual({ updated: 1, removed: 1 });
+    expect(currentPrice(env.ctx, first.ids["Burger"]!)).toBe(10500);
+    const active = env.db.prepare("SELECT name FROM product WHERE sku LIKE 'DSH-%' AND active = 1 ORDER BY sku").all() as { name: string }[];
+    expect(active.map((a) => a.name)).toEqual(["Burger", "Waffle"]);
+    expect(loadCatalog(env.ctx, owner, next)).toMatchObject({ updated: 0, removed: 0, dishes: 0 });
+  });
+});
