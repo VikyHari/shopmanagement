@@ -3,7 +3,7 @@
 ## 2026-12-29: renamed to Moon :11 Cafe
 
 - The cafe (was BITE ARENA) now shows the Moon :11 Cafe name, logo, icons and tagline "Where Taste Meets Moonlight" in the app, receipt, customer menu and public page. CIPL Turf stays as the venue name; the web address is unchanged.
-- Colour theme changed to match the logo: night black, moon ivory and silver, coffee brown (replaces cream and espresso).
+- Colour theme changed to match the logo: black, white and moon greys, with no brown (replaces cream and espresso).
 
 ## Unreleased
 - Stock actions by one person (D-044): an owner or partner issues free items, supplier returns and large write-offs, adjusts stock after a count and approves their own purchase order without a second person. Staff without that permission still need one owner.

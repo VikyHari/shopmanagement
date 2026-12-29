@@ -1,4 +1,4 @@
-> **2026-12-29: palette replaced again for Moon :11 Cafe** (D-045): ivory #F6F4EF, night #17140F, coffee #7A5238, grey #66605A, logo black #000000; see `tokens.css`. The notes below are history.
+> **2026-12-29: palette replaced again for Moon :11 Cafe** (D-045): off-white #F5F5F4, near-black #121212, accent grey #4B4B4B, muted #606060, logo black #000000; see `tokens.css`. The notes below are history.
 
 > **2026-12-16: the palette below is replaced.** Brand colours are now Cream #FAF6EF, Espresso #49240F, Caramel #A66A36, Mocha #77604D (see `tokens.css` and DECISION_LOG D-040). Old names (--lemon, --lavender, --charcoal) remain as aliases pointing at the new colours. Caramel is accent-only (4.1:1 on cream); text and buttons use espresso.
 

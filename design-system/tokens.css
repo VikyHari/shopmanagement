@@ -1,11 +1,11 @@
 /* Moon :11 Cafe design tokens: single source of colour truth. See COLOUR_TOKENS.md.
-   Palette taken from the Moon :11 Cafe logo (2026-12-29): night black, moon ivory and silver, coffee brown. */
+   Palette taken from the Moon :11 Cafe logo (2026-12-29): black, white and moon greys (no brown, owner's choice). */
 :root {
   /* brand (owner-fixed) */
-  --cream: #F6F4EF;
-  --espresso: #17140F;
-  --caramel: #7A5238;
-  --mocha: #66605A;
+  --cream: #F5F5F4;
+  --espresso: #121212;
+  --caramel: #4B4B4B;
+  --mocha: #606060;
 
   /* Legacy variable names kept so existing rules keep working. They now point at the new brand colours:
      --lemon = the accent fill (caramel), --lavender = the secondary accent (mocha), --charcoal = espresso. */
@@ -15,21 +15,21 @@
   --white: #FFFFFF;
 
   /* derived (PROPOSED: tints of the brand colours, checked for contrast; owners to review) */
-  --caramel-light: #D8B48F;   /* caramel lifted for use as text or fill on dark surfaces */
-  --cream-card: #FFFEFB;
-  --border-cream: #E2DED4;
-  --dark-bg: #0E0D0C;
-  --dark-card: #1B1A18;
-  --dark-border: #36332E;
+  --caramel-light: #D0D0D0;   /* caramel lifted for use as text or fill on dark surfaces */
+  --cream-card: #FFFFFF;
+  --border-cream: #E0E0DE;
+  --dark-bg: #0D0D0D;
+  --dark-card: #1A1A1A;
+  --dark-border: #333333;
   --dark-sidebar: #000000;
-  --sidebar-text: #E6E3DB;
-  --sidebar-muted: #A8A398;
+  --sidebar-text: #E4E4E4;
+  --sidebar-muted: #A3A3A3;
 
   --radius: 8px;
   --font: "Poppins", "Segoe UI", system-ui, sans-serif;
 }
 
-/* Light is the brand look: ivory pages, night-black text and sidebar, coffee for accents. */
+/* Light is the brand look: off-white pages, night-black text and sidebar, grey for accents. */
 html[data-theme="light"] {
   --bg: var(--cream);
   --card: var(--cream-card);
@@ -44,7 +44,7 @@ html[data-theme="light"] {
   --nav-active-bg: var(--cream);       /* active menu item on the espresso sidebar */
   --nav-active-text: var(--espresso);
   --sidebar: var(--espresso);
-  --surface-dark: #2E2A24;
+  --surface-dark: #2A2A2A;
   --success: #2E7D5B;
   --warning: #8A5200;
   --error: #B3261E;
@@ -54,10 +54,10 @@ html[data-theme="dark"] {
   --card: var(--dark-card);
   --border: var(--dark-border);
   --text: var(--cream);
-  --text-muted: #B9B4AA;
+  --text-muted: #B3B3B3;
   --accent-text: var(--caramel-light);
-  --ai-text: #CFCBC0;
-  --primary: var(--caramel-light);     /* night text on light coffee */
+  --ai-text: #C9C9C9;
+  --primary: var(--caramel-light);     /* night text on light grey */
   --on-primary: var(--espresso);
   --on-lemon: var(--espresso);
   --nav-active-bg: var(--caramel-light);
