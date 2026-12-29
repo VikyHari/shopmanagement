@@ -6,7 +6,7 @@ a{color:inherit;text-decoration:none}
 .side{width:220px;background:var(--sidebar);color:var(--sidebar-text);padding:16px 12px;display:flex;flex-direction:column;gap:4px;flex-shrink:0}
 .brand{font-weight:700;font-size:16px;padding:8px 10px 16px;display:flex;gap:8px;align-items:center}
 .brand i{width:12px;height:12px;background:var(--lemon);display:inline-block;border-radius:3px}
-.brand img{display:block;max-width:100%;height:auto}
+.brand img{display:block;max-width:100%;height:auto;border-radius:14px}
 html[data-theme="dark"] .brand img.on-light{display:none}
 html[data-theme="light"] .brand img.on-dark{display:none}
 .brand.logo{padding:4px 10px 10px}
@@ -437,7 +437,7 @@ h1,.kpi .v,.totals .grand,.posbar-sum b,.choice,.big{font-size:20px}
 .daybar li.todo{opacity:.75}
 .daybar .nextline{margin:0;font-size:14px}
 .station{min-height:100vh;padding:12px 16px}
-.modal{position:fixed;inset:0;background:rgba(36,18,8,.6);display:grid;place-items:center;z-index:200;padding:16px;margin:0}
+.modal{position:fixed;inset:0;background:rgba(8,7,6,.6);display:grid;place-items:center;z-index:200;padding:16px;margin:0}
 .modal-card{box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .modal-card{max-width:520px;width:100%}
 ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
@@ -458,8 +458,8 @@ main:focus{outline:none}
 @media (prefers-reduced-motion:no-preference){.card{transition:box-shadow .15s}.card:hover{box-shadow:0 2px 14px color-mix(in srgb,var(--espresso) 8%,transparent)}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* ---- customer menu: looks like the printed BITE ARENA menu (cream paper, espresso text, caramel section names, two columns) ---- */
-html[data-theme]:has(.paper){--bg:#FAF6EF;--card:#FFFDFA;--surface:#FAF6EF;--text:#49240F;--text-muted:#77604D;--border:#E5D9CA;--primary:#49240F;--on-primary:#FAF6EF;--accent-text:#49240F;--success:#2E7D5B;--warning:#8A5200;--error:#B3261E;color-scheme:light}
+/* ---- customer menu: looks like the printed Moon :11 Cafe menu (cream paper, espresso text, caramel section names, two columns) ---- */
+html[data-theme]:has(.paper){--bg:#F6F4EF;--card:#FFFEFB;--surface:#F6F4EF;--text:#17140F;--text-muted:#66605A;--border:#E2DED4;--primary:#17140F;--on-primary:#F6F4EF;--accent-text:#17140F;--success:#2E7D5B;--warning:#8A5200;--error:#B3261E;color-scheme:light}
 .paper{max-width:860px;padding:22px 18px 120px;font-family:"Lato","Poppins","Segoe UI",system-ui,sans-serif}
 .paper>*+*{margin-top:18px}
 .paper-head{text-align:center;padding-bottom:14px;border-bottom:1px solid var(--border)}
@@ -566,7 +566,7 @@ header.top{position:sticky;top:var(--topbar);z-index:12;background:var(--bg);pad
 header.top h1{margin:0}
 .tools{display:flex;gap:8px;flex-wrap:wrap}
 
-.sheet-back{position:fixed;inset:0;z-index:100;background:rgba(36,18,8,.55);display:flex;align-items:flex-start;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 12px 12px}
+.sheet-back{position:fixed;inset:0;z-index:100;background:rgba(8,7,6,.55);display:flex;align-items:flex-start;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 12px 12px}
 .sheet{background:var(--card);color:var(--text);border-radius:16px;width:min(760px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .sheet-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border)}
 .sheet-head h2{margin:0;font-size:18px;text-transform:none;letter-spacing:0;color:var(--text)}

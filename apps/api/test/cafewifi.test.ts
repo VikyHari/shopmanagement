@@ -16,12 +16,12 @@ describe("customer orders only from the cafe Wi-Fi", () => {
     expect(() => assertOnCafeWifi(ctx, "1.2.3.4")).not.toThrow();
     expect(await code(() => setWifiCheck(ctx, s.owner, true))).toBe("wifi_not_registered");
     registerCafeNetwork(ctx, s.owner, "49.204.1.7");
-    setWifiDetails(ctx, s.owner, "BITE ARENA Guest", "playeat123");
+    setWifiDetails(ctx, s.owner, "Moon :11 Cafe Guest", "playeat123");
     setWifiCheck(ctx, s.owner, true);
     expect(() => assertOnCafeWifi(ctx, "49.204.1.7")).not.toThrow();
     expect(await code(() => assertOnCafeWifi(ctx, "49.204.1.8"))).toBe("not_on_cafe_wifi");
     expect(publicWifi(ctx, "49.204.1.7")).toEqual({ required: true, here: true, ssid: "", password: "" });
-    expect(publicWifi(ctx, "8.8.8.8")).toEqual({ required: true, here: false, ssid: "BITE ARENA Guest", password: "playeat123" });
+    expect(publicWifi(ctx, "8.8.8.8")).toEqual({ required: true, here: false, ssid: "Moon :11 Cafe Guest", password: "playeat123" });
     registerCafeNetwork(ctx, s.owner, "2401:4900:1ce0:ab::5"); // IPv6 is added beside IPv4, not instead of it
     expect(onCafeNetwork(ctx, "49.204.1.7")).toBe(true);
     expect(onCafeNetwork(ctx, "2401:4900:1ce0:ab::99")).toBe(true);

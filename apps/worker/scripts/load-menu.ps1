@@ -1,4 +1,4 @@
-# Loads the BITE ARENA menu (suppliers, ingredients, dishes, recipes, prices, GST) onto the LIVE site.
+# Loads the Moon :11 Cafe menu (suppliers, ingredients, dishes, recipes, prices, GST) onto the LIVE site.
 # It only ADDS what is missing and can be run again safely. It never deletes anything.
 # You are asked for the setup token (the one you set with: npx wrangler secret put SETUP_TOKEN). It is not saved.
 param(

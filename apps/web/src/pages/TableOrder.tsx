@@ -112,7 +112,7 @@ export default function TableOrder() {
   return (
     <main className="cust paper">
       <header className="paper-head">
-        <img src="/logo-espresso.png" alt="BITE ARENA: play, eat, repeat" />
+        <img src="/moon11-logo.png" alt="Moon :11 Cafe: Where Taste Meets Moonlight" />
         <h1>The food menu</h1>
         <h2 className="paper-table">{heading}</h2>
         <p className="sub">Choose what you would like. Pay at the counter or your table.</p>
@@ -154,7 +154,7 @@ export default function TableOrder() {
           </section>
         ))}
       </div>
-      <p className="paper-foot">All prices in INR{gstNote ? ` • ${gstNote}` : ""}<br /><b>BITE ARENA</b></p>
+      <p className="paper-foot">All prices in INR{gstNote ? ` • ${gstNote}` : ""}<br /><b>Moon :11 Cafe</b></p>
       <section className="paper-box" aria-label="Your details">
         <h2>Your details</h2>
         <label className="field"><span>Mobile number (required)</span><input inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Mobile number" placeholder="10-digit number" /></label>

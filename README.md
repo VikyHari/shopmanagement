@@ -1,4 +1,4 @@
-# CIPL Food Outlet Management System
+# Moon :11 Cafe Management System
 
 Business operating system for the CIPL outlet (prepared food + packaged goods). Start with `docs/PROJECT_OVERVIEW.md`; status in `PROJECT_STATUS.md`.
 

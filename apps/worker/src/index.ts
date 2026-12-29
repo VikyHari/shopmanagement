@@ -155,7 +155,7 @@ export class Outlet extends DurableObject<Env> {
     console.warn(`[usage] ${subject}`);
     const to = this.env.ALERT_EMAIL, from = this.env.ALERT_FROM;
     if (!this.env.EMAIL || !to || !from) return; // e-mail is optional: it needs a domain (see docs/GO_LIVE_CLOUDFLARE.md)
-    try { await this.env.EMAIL.send({ to, from, subject: `CIPL Outlet: ${subject}`, text }); } catch (e) { console.error("usage e-mail failed", e); }
+    try { await this.env.EMAIL.send({ to, from, subject: `Moon :11 Cafe: ${subject}`, text }); } catch (e) { console.error("usage e-mail failed", e); }
   }
 
   private usage(request: Request, count: number): Response {

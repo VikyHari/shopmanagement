@@ -1,11 +1,11 @@
-/* BITE ARENA design tokens: single source of colour truth. See COLOUR_TOKENS.md.
-   Brand palette supplied by the owners on 2026-12-16 (replaces the earlier Lemon / Charcoal / Lavender). */
+/* Moon :11 Cafe design tokens: single source of colour truth. See COLOUR_TOKENS.md.
+   Palette taken from the Moon :11 Cafe logo (2026-12-29): night black, moon ivory and silver, coffee brown. */
 :root {
   /* brand (owner-fixed) */
-  --cream: #FAF6EF;
-  --espresso: #49240F;
-  --caramel: #A66A36;
-  --mocha: #77604D;
+  --cream: #F6F4EF;
+  --espresso: #17140F;
+  --caramel: #7A5238;
+  --mocha: #66605A;
 
   /* Legacy variable names kept so existing rules keep working. They now point at the new brand colours:
      --lemon = the accent fill (caramel), --lavender = the secondary accent (mocha), --charcoal = espresso. */
@@ -15,21 +15,21 @@
   --white: #FFFFFF;
 
   /* derived (PROPOSED: tints of the brand colours, checked for contrast; owners to review) */
-  --caramel-light: #D9A066;   /* caramel lifted for use as text or fill on dark surfaces */
-  --cream-card: #FFFDFA;
-  --border-cream: #E5D9CA;
-  --dark-bg: #2A160A;
-  --dark-card: #3A2111;
-  --dark-border: #5A3F2A;
-  --dark-sidebar: #1F0F06;
-  --sidebar-text: #EADFD2;
-  --sidebar-muted: #BFA58E;
+  --caramel-light: #D8B48F;   /* caramel lifted for use as text or fill on dark surfaces */
+  --cream-card: #FFFEFB;
+  --border-cream: #E2DED4;
+  --dark-bg: #0E0D0C;
+  --dark-card: #1B1A18;
+  --dark-border: #36332E;
+  --dark-sidebar: #000000;
+  --sidebar-text: #E6E3DB;
+  --sidebar-muted: #A8A398;
 
   --radius: 8px;
   --font: "Poppins", "Segoe UI", system-ui, sans-serif;
 }
 
-/* Light is the brand look: warm cream pages, espresso text and sidebar, caramel for accents. */
+/* Light is the brand look: ivory pages, night-black text and sidebar, coffee for accents. */
 html[data-theme="light"] {
   --bg: var(--cream);
   --card: var(--cream-card);
@@ -38,13 +38,13 @@ html[data-theme="light"] {
   --text-muted: var(--mocha);
   --accent-text: var(--espresso);
   --ai-text: var(--mocha);
-  --primary: var(--espresso);          /* buttons: espresso fill, cream text (12.6:1) */
+  --primary: var(--espresso);          /* buttons: night fill, ivory text */
   --on-primary: var(--cream);
   --on-lemon: var(--cream);
   --nav-active-bg: var(--cream);       /* active menu item on the espresso sidebar */
   --nav-active-text: var(--espresso);
   --sidebar: var(--espresso);
-  --surface-dark: #5A3320;
+  --surface-dark: #2E2A24;
   --success: #2E7D5B;
   --warning: #8A5200;
   --error: #B3261E;
@@ -54,10 +54,10 @@ html[data-theme="dark"] {
   --card: var(--dark-card);
   --border: var(--dark-border);
   --text: var(--cream);
-  --text-muted: #C9B8A6;
+  --text-muted: #B9B4AA;
   --accent-text: var(--caramel-light);
-  --ai-text: #D8C4AE;
-  --primary: var(--caramel-light);     /* espresso on light caramel (5.9:1) */
+  --ai-text: #CFCBC0;
+  --primary: var(--caramel-light);     /* night text on light coffee */
   --on-primary: var(--espresso);
   --on-lemon: var(--espresso);
   --nav-active-bg: var(--caramel-light);

@@ -11,7 +11,7 @@ import { dayStatus } from "../src/day.js";
 const FILE = new URL("../../../private/catalog.json", import.meta.url);
 const run = existsSync(FILE) ? describe : describe.skip;
 
-run("one full trading day with the BITE ARENA menu: buy, receive, sell, give out, close", () => {
+run("one full trading day with the Moon :11 Cafe menu: buy, receive, sell, give out, close", () => {
   it("works end to end and the numbers agree with the owner's costing sheet", async () => {
     const cat = JSON.parse(readFileSync(FILE, "utf8")) as CatalogFile & { dishes: { sheetCostPaise: number }[] };
     type Dish = CatalogFile["dishes"][number] & { sheetCostPaise: number };

@@ -221,7 +221,7 @@ describe("theme", () => {
     renderAt();
     await screen.findByRole("button", { name: "Switch to dark" });
     expect(document.documentElement.dataset.theme).toBe("light");
-    expect(screen.getByRole("img", { name: /BITE ARENA/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Moon :11 Cafe/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Switch to dark" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem("bite-theme")).toBe("dark");
@@ -809,10 +809,10 @@ describe("customer table ordering", () => {
   });
   it("away from the cafe Wi-Fi it shows how to connect and holds the order until the phone is on it", async () => {
     const user = userEvent.setup();
-    mockApi(null, { "GET /public/table/tok": { ...MENU, wifi: { required: true, here: false, ssid: "BITE ARENA Guest", password: "playeat123" } } });
+    mockApi(null, { "GET /public/table/tok": { ...MENU, wifi: { required: true, here: false, ssid: "Moon :11 Cafe Guest", password: "playeat123" } } });
     renderAt("/t/tok");
     const box = await screen.findByRole("alert", { name: "Connect to our Wi-Fi" });
-    expect(box).toHaveTextContent("BITE ARENA Guest");
+    expect(box).toHaveTextContent("Moon :11 Cafe Guest");
     expect(box).toHaveTextContent("playeat123");
     await user.click(screen.getByRole("button", { name: "Add one Cola" }));
     await user.type(screen.getByLabelText("Mobile number"), "9876543210");

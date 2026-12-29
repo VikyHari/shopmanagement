@@ -113,7 +113,7 @@ function PageTitle() {
   const loc = useLocation();
   const s = SECTIONS.find((x) => x.path === loc.pathname);
   useEffect(() => {
-    document.title = s ? `${s.label} · BITE ARENA` : "BITE ARENA";
+    document.title = s ? `${s.label} · Moon :11 Cafe` : "Moon :11 Cafe";
     const m = document.getElementById("main");
     if (m && !document.activeElement?.closest("main")) m.focus({ preventScroll: true });
   }, [s]);

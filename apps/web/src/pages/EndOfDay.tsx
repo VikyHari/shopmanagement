@@ -180,7 +180,7 @@ function ShelfCheck({ setFlash }: { setFlash: (f: Flash) => void }) {
               </tbody>
             </table>
           )}
-          {diffs.length > 0 && <p className="sub">Differences are kept as count differences. {frontline ? "The owners explain them." : <>Explain them on <Link to="/inventory">Inventory</Link>.</>} A correction to the stock needs a second person's approval.</p>}
+          {diffs.length > 0 && <p className="sub">Differences are kept as count differences. {frontline ? "The owners explain them." : <>Explain them on <Link to="/inventory">Inventory</Link>.</>} A correction to the stock needs an owner's or partner's approval.</p>}
           {done.failed.map((f) => <Notice key={f} kind="bad">{f}</Notice>)}
         </div>
       )}

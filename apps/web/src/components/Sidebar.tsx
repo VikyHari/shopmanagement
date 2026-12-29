@@ -26,7 +26,7 @@ export function Sidebar({ theme }: { theme: { theme: Theme; toggle: () => void }
   return (
     <aside className={`side${open ? " open" : ""}`}>
       <div className="side-top">
-        <div className="brand logo"><img src="/logo-cream.png" alt="BITE ARENA: play, eat, repeat" /></div>
+        <div className="brand logo"><img src="/moon11-logo.png" alt="Moon :11 Cafe: Where Taste Meets Moonlight" /></div>
         <button type="button" className="menu-btn" aria-expanded={open} aria-controls="main-nav" onClick={() => setOpen(!open)}>{open ? "✕ Close" : "☰ Menu"}</button>
       </div>
       <div className="side-body" id="main-nav">
