@@ -6,6 +6,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { buildApp } from "../../api/src/app.js";
 import { createUser } from "../../api/src/auth.js";
+import { clearTradingRecords } from "../../api/src/cleartrade.js";
 import { loadCatalog, type CatalogFile } from "../../api/src/catalogload.js";
 import { permissionsFor } from "../../api/src/permissions.js";
 import { defaultNow } from "../../api/src/core.js";
@@ -68,6 +69,7 @@ export class Outlet extends DurableObject<Env> {
     const count = await this.countRequest();
     if (url.pathname === "/_setup/owners") return this.setupOwners(request);
     if (url.pathname === "/_setup/reset") return this.resetEverything(request);
+    if (url.pathname === "/_setup/clear") return this.clearRecords(request);
     if (url.pathname === "/_setup/catalog") return this.loadMenu(request);
     if (url.pathname === "/_usage") return this.usage(request, count);
     if (url.pathname === "/_backup") { // a backup on demand (the same one the daily timer runs)
@@ -138,6 +140,20 @@ export class Outlet extends DurableObject<Env> {
     this.db = new DoDb(this.ctx.storage);
     this.app = buildApp(this.db as unknown as Db, { production: true });
     return json({ ok: true, message: "Everything was erased. No logins exist now; run the setup script." }, 200);
+  }
+
+  // ------------------------------------------------------------------ clear trial records, keep logins and menu
+  /** Removes purchases, stock, bills, orders and cash records. Needs the setup token and the words CLEAR RECORDS. There is no undo. */
+  private async clearRecords(request: Request): Promise<Response> {
+    const json = (b: unknown, s: number) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
+    if (!this.env.SETUP_TOKEN || request.headers.get("x-setup-token") !== this.env.SETUP_TOKEN) return json({ code: "forbidden", message: "Wrong or missing setup token" }, 403);
+    if (request.method !== "POST") return json({ code: "method", message: "POST only" }, 405);
+    const body = (await request.json().catch(() => ({}))) as { confirm?: string };
+    if (body.confirm !== "CLEAR RECORDS") return json({ code: "not_confirmed", message: "Send confirm: CLEAR RECORDS" }, 400);
+    const u = this.ctx.storage.sql.exec("SELECT u.id FROM user u JOIN user_role r ON r.user_id = u.id WHERE r.role_code = 'super_admin' AND u.active = 1 ORDER BY u.created_at LIMIT 1").toArray()[0] as { id: string } | undefined;
+    if (!u) return json({ code: "no_super_admin", message: "Create the super admin login first." }, 409);
+    try { return json({ ok: true, ...clearTradingRecords({ db: this.db as unknown as Db, now: defaultNow }, u.id) }, 200); }
+    catch (e) { return json({ code: "clear_failed", message: String((e as Error).message) }, 500); }
   }
 
   // ------------------------------------------------------------------ usage counter and limit warning

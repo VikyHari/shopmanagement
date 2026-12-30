@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openShift } from "../src/cash.js";
+import { CLEARED, KEPT, clearTradingRecords } from "../src/cleartrade.js";
 import { drawerDetail, orderHistory, purchaseDocument } from "../src/history.js";
 import { logTemperature } from "../src/compliance.js";
 import { placeStaffOrder, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, listOrders, makeLimiter, phoneOf, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "../src/tableorders.js";
@@ -102,6 +103,31 @@ describe("looking back", () => {
     const doc = purchaseDocument(s.env.ctx, po);
     expect(doc.lines.length).toBeGreaterThan(0);
     expect(doc.deliveries.length).toBeGreaterThan(0);
+  });
+});
+
+describe("clearing trial records", () => {
+  it("removes purchases, stock, bills and cash, keeps logins and menu, and leaves the ledgers protected", async () => {
+    const s = await cafe();
+    openShift(s.env.ctx, s.cash, 100_000);
+    s.order();
+    billOrder(s.env.ctx, s.cash, listOrders(s.env.ctx, s.cash)[0]!.id, [{ method: "cash", amountPaise: 8000 }]);
+    const db = s.env.db;
+    const n = (t: string) => (db.prepare(`SELECT COUNT(*) c FROM "${t}"`).get() as { c: number }).c;
+    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'schema_migration'").all() as { name: string }[]).map((t) => t.name);
+    expect(tables.sort()).toEqual([...CLEARED, ...KEPT, "approval_request", "approval_decision"].sort()); // a new table must be put on one list
+    const kept = () => ["user", "product", "product_price", "supplier", "dining_table", "recipe_line"].map(n);
+    const before = kept();
+    const triggers = n("sqlite_master");
+    expect(n("sale")).toBe(1);
+    clearTradingRecords(s.env.ctx, s.cash.id);
+    for (const t of CLEARED) expect([t, n(t)]).toEqual([t, 0]);
+    expect(kept()).toEqual(before);
+    expect(n("sqlite_master")).toBe(triggers);
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+    expect(() => db.exec("DELETE FROM audit_log")).toThrow();
+    openShift(s.env.ctx, s.cash, 100_000);
+    expect(() => db.exec("DELETE FROM shift")).toThrow();
   });
 });
 
