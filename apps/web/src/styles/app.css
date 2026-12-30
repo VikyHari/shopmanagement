@@ -782,3 +782,17 @@ label:has(>input[type=checkbox]),label:has(>input[type=radio]),.row label.sub,la
 /* a message shown under the button that was pressed */
 .notice-here{flex:1 0 100%;width:100%;grid-column:1 / -1;margin:8px 0}
 .notice-here .notice{margin:0;white-space:normal}
+.notice.notice-float{position:fixed;left:12px;right:12px;bottom:12px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.3);white-space:normal}
+
+/* a record that can be printed or saved as PDF */
+.doc{scroll-margin-top:12px}
+.doc h2{margin-top:14px}
+.doc-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+@media print{
+  /* keep only the sheet and the boxes around it, so no blank pages are printed */
+  body.printing-doc *:not(:has(.doc)):not(.doc):not(.doc *){display:none!important}
+  body.printing-doc .doc{width:100%;border:0;box-shadow:none;background:#fff;color:#000;margin:0;padding:0}
+  body.printing-doc .doc-actions{display:none}
+  body.printing-doc .doc .row{display:flex}
+  body.printing-doc .doc .scroll{overflow:visible}
+}

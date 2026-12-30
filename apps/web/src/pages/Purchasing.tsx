@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { UNITS, type BaseUom, api, fmtQty, newKey, parseRupees, useFetch } from "../api";
 import { useAuth } from "../auth";
+import PoDocument from "../components/PoDocument";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 import { rupees } from "../format";
 import { FlowGuide } from "../components/FlowGuide";
@@ -27,6 +28,7 @@ export default function Purchasing() {
   const prods = useFetch<Prod[]>(can("catalog.view") ? "/products" : null);
   const grns = useFetch<Grn[]>("/grns", 20000);
   const [flash, setFlash] = useState<Flash>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const act: Act = async (fn, ok) => {
     try { const r = (await fn()) as Flash | undefined; setFlash(r && typeof r === "object" && "kind" in r ? r : { kind: "ok", text: ok }); await Promise.all([pos.reload(), suppliers.reload(), grns.reload()]); } catch (e) { setFlash({ kind: "bad", text: errText(e) }); }
   };
@@ -49,13 +51,14 @@ export default function Purchasing() {
                   <td>{p.poNo}<div className="sub">{p.createdBy} · {new Date(p.createdAt).toLocaleDateString("en-IN")}</div></td>
                   <td>{p.supplier}</td><td className="n">{rupees(p.expectedPaise)}</td>
                   <td><StatusChip s={p.status} /></td><td><StatusChip s={p.delivery} label={p.delivery === "none" ? "not received" : p.delivery} /></td>
-                  <td>{p.status === "draft" && can("purchase.approve") && <button type="button" onClick={() => void act(() => api("POST", `/purchase-orders/${p.id}/approve`, {}), `${p.poNo} approved`)}>Approve</button>}</td>
+                  <td><button type="button" aria-label={`View ${p.poNo}`} onClick={() => setViewing(p.id)}>View / PDF</button>{p.status === "draft" && can("purchase.approve") && <button type="button" onClick={() => void act(() => api("POST", `/purchase-orders/${p.id}/approve`, {}), `${p.poNo} approved`)}>Approve</button>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
+      {viewing && <PoDocument key={viewing} id={viewing} onClose={() => setViewing(null)} />}
       {can("purchase.request") && <NewPo suppliers={suppliers.data ?? []} prods={buyable} act={act} canAddSupplier={can("supplier.write")} />}
       {can("grn.write") && <Receive pos={(pos.data ?? []).filter((p) => p.status === "approved" && p.delivery !== "complete")} act={act} />}
       {can("invoice.write") && <Invoice suppliers={suppliers.data ?? []} grns={grns.data ?? []} act={act} />}

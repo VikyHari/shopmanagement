@@ -8,9 +8,9 @@ import { useTheme } from "../useTheme";
 
 interface MenuItem { id: string; name: string; category: string; categoryName?: string; line: string; pricePaise: number; unitLabel: string | null; orderable: boolean; maxQty: number; reason: string | null }
 interface Menu { table: string | null; tables: string[] | null; stopped: boolean; gstMode: "none" | "inclusive" | "exclusive"; gstRateBp: number; items: MenuItem[]; limits: { qtyPerLine: number; noteChars: number }; wifi?: { required: boolean; here: boolean; ssid: string; password: string } }
-interface Order { orderNo: string; table: string; status: string; reason: string | null; payablePaise: number; lines: { name: string; qty: number; totalPaise: number }[]; payment: string }
+interface Order { orderNo: string; table: string; status: string; timeline?: { status: string }[]; reason: string | null; payablePaise: number; lines: { name: string; qty: number; totalPaise: number }[]; payment: string }
 
-const STEPS: [string, string][] = [["placed", "Order sent"], ["accepted", "Kitchen accepted"], ["ready", "Ready"], ["served", "Served"], ["billed", "Paid"]];
+const STEPS = ["Order sent", "Paid", "Served"];
 const saved = (token: string) => `cipl.table-order.${token}`;
 
 /** The page a customer sees after scanning the QR on a table. No account, no sign-in: a phone number identifies the order. Payment is made at the counter or the table. */
@@ -54,7 +54,9 @@ export default function TableOrder() {
   }, [token]);
 
   // follow the order while it is open
-  const open = order && !["billed", "rejected", "cancelled"].includes(order.status);
+  const paid = !!order && order.payment === "paid";
+  const served = !!order && (order.status === "served" || !!order.timeline?.some((e) => e.status === "served"));
+  const open = order && !(paid && served) && !["rejected", "cancelled"].includes(order.status);
   useEffect(() => {
     if (!open) return;
     const t = setInterval(() => { void api<Order>("POST", "/public/orders/view", { orderNo: order.orderNo, phone }).then(setOrder).catch(() => undefined); }, 8000);
@@ -94,7 +96,8 @@ export default function TableOrder() {
   if (!menu) return <main className="cust"><div className="center" role="status">Loading the menu…</div></main>;
 
   if (order) {
-    const at = STEPS.findIndex(([s]) => s === order.status);
+    const done = [true, paid, served];
+    const at = done.lastIndexOf(true);
     const dead = order.status === "rejected" || order.status === "cancelled";
     return (
       <main className="cust">
@@ -102,14 +105,14 @@ export default function TableOrder() {
         <div className="card" aria-label="Order status" aria-live="polite">
           {dead
             ? <p><span className="chip bad"><span aria-hidden="true">✕</span> {order.status === "rejected" ? "Sorry, we could not take this order" : "Order cancelled"}</span></p>
-            : <ol className="steps">{STEPS.map(([s, l], i) => <li key={s} aria-current={i === at ? "step" : undefined}><span className={`chip ${i < at || (i === at && s === "billed") ? "ok" : i === at ? "warn" : ""}`}><span aria-hidden="true">{i < at || (i === at && s === "billed") ? "✓" : i === at ? "●" : "○"}</span> {l}</span></li>)}</ol>}
+            : <ol className="steps">{STEPS.map((l, i) => <li key={l} aria-current={i === at ? "step" : undefined}><span className={`chip ${done[i] ? "ok" : ""}`}><span aria-hidden="true">{done[i] ? "✓" : "○"}</span> {l}</span></li>)}</ol>}
           {order.reason && <p>{order.reason}</p>}
           <ul>{order.lines.map((l, i) => <li key={i}>{l.qty} × {l.name} <span className="sub">{rupees(l.totalPaise)}</span></li>)}</ul>
           <p><b>Total {rupees(order.payablePaise)}</b></p>
-          <p className="sub">{order.status === "billed" ? "Paid. Thank you." : dead ? "" : "Please pay at the counter, or tell the staff at your table. We do not take payment on this page."}</p>
+          <p className="sub">{paid ? "Paid. Thank you." : dead ? "" : "Please pay at the counter, or tell the staff at your table. We do not take payment on this page."}</p>
           {order.status === "placed" && <button type="button" onClick={() => void cancel()}>Cancel this order</button>}
           {err && <p role="alert" className="sub">{err}</p>}
-          {(dead || order.status === "billed" || order.status === "served") && <button type="button" className="btn-p" onClick={another}>Order something else</button>}
+          {(dead || paid) && <button type="button" className="btn-p" onClick={another}>Order something else</button>}
         </div>
       </main>
     );

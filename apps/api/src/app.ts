@@ -29,6 +29,7 @@ import { exportCsv } from "./exports.js";
 import { recordReview, reviewPack, reviewPlan } from "./reviews.js";
 import { addPartner, configurePartner, listPartners, mapItem, partnerEvent, receiveOrder, sendPending, type Sender, verifySignature } from "./delivery.js";
 import { assertOnCafeWifi, onCafeNetwork, publicWifi, registerCafeNetwork, setWifiCheck, setWifiDetails, wifiStatus } from "./cafewifi.js";
+import { drawerDetail, orderHistory, purchaseDocument } from "./history.js";
 import { LIMITS, listPosBills, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, placeStaffOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
 import { alerts } from "./alerts.js";
 import { heldStock, places, quarantineBatch, recall, releaseBatch, setPlace } from "./quarantine.js";
@@ -553,6 +554,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     const r = placeStaffOrder(ctx, me(req), b);
     return reply.status(r.repeated ? 200 : 201).send(r);
   });
+  app.get("/orders/history", async (req) => { canAny(me(req), ["pos.sell", "reports.business", "reports.finance"]); const q = range.parse(req.query); return orderHistory(ctx, q.from, q.to); });
   app.get("/orders/pos", async (req) => listPosBills(ctx, me(req)));
   app.get("/orders", async (req) => listOrders(ctx, me(req), (req.query as { all?: string } | undefined)?.all === "1"));
   app.post("/orders/:id/status", async (req) => { const b = z.object({ status: z.string(), note: z.string().optional() }).parse(req.body); setOrderStatus(ctx, me(req), z.object({ id: z.string() }).parse(req.params).id, b.status, b.note); return { ok: true }; });
@@ -592,6 +594,11 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     anyOf(u, ["cash.close", "cash.verify", "reports.business", "pos.sell"]);
     const sid = openShiftId(ctx);
     return sid ? blindWhileOpen(u, shiftSummary(ctx, sid)) : { open: false };
+  });
+  app.get("/shifts/:id/detail", async (req) => {
+    const u = me(req);
+    anyOf(u, ["cash.close", "cash.verify", "reports.business"]);
+    return drawerDetail(ctx, idParam.parse(req.params).id, !u.permissions.has("cash.verify") && !u.permissions.has("reports.business"));
   });
   app.get("/shifts/:id", async (req) => {
     const u = me(req);
@@ -660,6 +667,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.get("/suppliers", async (req) => { canAny(me(req), [...PURCH, "catalog.view"]); return listSuppliers(ctx); });
   app.get("/purchase-orders", async (req) => { canAny(me(req), PURCH); return listPurchaseOrders(ctx); });
   app.get("/purchase-orders/:id/detail", async (req) => { canAny(me(req), PURCH); return purchaseOrderDetail(ctx, z.object({ id: z.string() }).parse(req.params).id); });
+  app.get("/purchase-orders/:id/document", async (req) => { canAny(me(req), [...PURCH, "supplier.pay.execute"]); return purchaseDocument(ctx, z.object({ id: z.string() }).parse(req.params).id); });
   app.get("/grns", async (req) => { canAny(me(req), PURCH); return listGrns(ctx, z.object({ supplierId: z.string().optional() }).parse(req.query).supplierId); });
   app.get("/reports/item-sales", async (req) => { canAny(me(req), ["reports.business", "reports.finance"]); const q = range.parse(req.query); return itemSales(ctx, q.from, q.to); });
   app.get("/reports/purchases", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.purchase"]); const q = range.parse(req.query); return purchaseRegister(ctx, q.from, q.to); });

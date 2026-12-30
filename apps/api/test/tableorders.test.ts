@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { openShift } from "../src/cash.js";
+import { drawerDetail, orderHistory, purchaseDocument } from "../src/history.js";
 import { logTemperature } from "../src/compliance.js";
 import { placeStaffOrder, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, listOrders, makeLimiter, phoneOf, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "../src/tableorders.js";
 import { createSale } from "../src/sales.js";
@@ -81,22 +83,46 @@ describe("table QR ordering: customer side", () => {
   });
 });
 
+describe("looking back", () => {
+  it("lists paid and cancelled orders, explains the cash drawer and shows a purchase order in full", async () => {
+    const s = await cafe();
+    openShift(s.env.ctx, s.cash, 100_000);
+    s.order();
+    const id = listOrders(s.env.ctx, s.cash)[0]!.id;
+    const r = billOrder(s.env.ctx, s.cash, id, [{ method: "cash", amountPaise: 8000 }]);
+    const history = orderHistory(s.env.ctx, "2000-01-01", "2100-01-01");
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ billNo: r.billNo, status: "paid", where: "Table T5", totalPaise: 8000, payments: [{ method: "cash", amountPaise: 8000 }] });
+    const shift = (s.env.db.prepare("SELECT shift_id i FROM sale").get() as { i: string }).i;
+    const d = drawerDetail(s.env.ctx, shift, false);
+    expect(d.expectedCashPaise).toBe(d.openingFloatPaise + d.entries.reduce((a, e) => a + e.amountPaise, 0));
+    expect(d.entries).toEqual([expect.objectContaining({ what: "Cash sale", detail: r.billNo, amountPaise: 8000 })]);
+    expect(() => drawerDetail(s.env.ctx, shift, true)).toThrow(/after the register is closed/);
+    const po = (s.env.db.prepare("SELECT id FROM purchase_order LIMIT 1").get() as { id: string }).id;
+    const doc = purchaseDocument(s.env.ctx, po);
+    expect(doc.lines.length).toBeGreaterThan(0);
+    expect(doc.deliveries.length).toBeGreaterThan(0);
+  });
+});
+
 describe("table QR ordering: staff side", () => {
-  it("accept, ready, served, then bill as a normal POS sale exactly once; the customer sees it paid", async () => {
+  it("is paid first and then served, billed as a normal POS sale exactly once; the customer sees both", async () => {
     const s = await cafe();
     const a = s.order();
     const id = listOrders(s.env.ctx, s.cash)[0]!.id;
-    expect(await code(() => setOrderStatus(s.env.ctx, s.cash, id, "served"))).toBe("bad_transition");
-    expect(await code(() => billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 8000, reference: "U9" }]))).toBe("bad_transition"); // accept first
-    for (const st of ["accepted", "ready", "served"]) setOrderStatus(s.env.ctx, s.cash, id, st);
+    expect(await code(() => setOrderStatus(s.env.ctx, s.cash, id, "served"))).toBe("not_paid");
     expect(await code(() => billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 7000, reference: "U9" }]))).toBe("payment_mismatch");
-    const r = billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 8000, reference: "U9" }]);
+    const r = billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 8000, reference: "U9" }]); // straight from "placed"
     expect(r.billNo).toMatch(/^BILL-/);
     expect(await code(() => billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 8000, reference: "U10" }]))).toBe("already_billed");
-    expect(s.env.db.prepare("SELECT COUNT(*) c FROM sale").get()).toEqual({ c: 1 });
     expect(viewOrder(s.env.ctx, a.orderNo, "9876543210")).toMatchObject({ status: "billed", payment: "paid" });
+    expect(listOrders(s.env.ctx, s.cash)).toHaveLength(1); // paid, still to be served
+    setOrderStatus(s.env.ctx, s.cash, id, "served");
+    expect(viewOrder(s.env.ctx, a.orderNo, "9876543210")).toMatchObject({ status: "served", payment: "paid" });
+    expect(await code(() => billOrder(s.env.ctx, s.cash, id, [{ method: "upi", amountPaise: 8000, reference: "U11" }]))).toBe("already_billed");
+    expect(s.env.db.prepare("SELECT COUNT(*) c FROM sale").get()).toEqual({ c: 1 });
     expect(listOrders(s.env.ctx, s.cash)).toHaveLength(0);
-    expect(listOrders(s.env.ctx, s.cash, true)[0]).toMatchObject({ billNo: r.billNo, status: "billed" });
+    expect(listOrders(s.env.ctx, s.cash, true)[0]).toMatchObject({ billNo: r.billNo, status: "served" });
   });
   it("a changed price before billing is refused, and the order stays open for the staff to sort out", async () => {
     const s = await cafe();
@@ -149,6 +175,7 @@ describe("one Orders board for staff and customer orders", () => {
     expect(by(c.orderNo)).toMatchObject({ where: "Counter", phone: "9876511111" });
     const r = billOrder(s.env.ctx, s.cash, t.id, [{ method: "upi", amountPaise: 4000, reference: "U55" }]);
     expect(r.billNo).toMatch(/^BILL-/);
+    setOrderStatus(s.env.ctx, s.cash, t.id, "served");
     expect(listOrders(s.env.ctx, s.cash)).toHaveLength(3);
   });
   it("sending the same staff order twice makes one order; bad tables, empty and unavailable orders are refused; only people who may sell can place one", async () => {

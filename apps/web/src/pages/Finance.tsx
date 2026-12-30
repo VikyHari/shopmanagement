@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, newKey, parseRupees, useFetch } from "../api";
 import { useAuth } from "../auth";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
+import DrawerDetail from "../components/DrawerDetail";
 import { rupees } from "../format";
 
 /** Today's business day in India (day starts 04:00 IST), as YYYY-MM-DD. */
@@ -31,6 +32,7 @@ export default function Finance() {
   const current = useFetch<Shift>("/shifts/current", 15000);
   const showReports = can("cash.verify", "reports.business", "reports.finance");
   const report = useFetch<CashReport>(showReports ? `/reports/cash-close?date=${date}` : null);
+  const [detail, setDetail] = useState<string | null>(null);
   const recon = useFetch<Recon>(showReports ? `/reports/upi-reconciliation?date=${date}` : null);
   const act = async (fn: () => Promise<unknown>, ok: string, after?: () => void) => {
     try { await fn(); setFlash({ kind: "ok", text: ok }); after?.(); await Promise.all([current.reload(), report.reload(), recon.reload()]); } catch (e) { setFlash({ kind: "bad", text: errText(e) }); }
@@ -48,6 +50,7 @@ export default function Finance() {
             <h2>Business day</h2>
             <Field label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           </div>
+          {detail && <DrawerDetail key={detail} shiftId={detail} onClose={() => setDetail(null)} />}
           <div className="card">
             <h2>Daily cash close</h2>
             <Loading error={report.error} loading={report.loading} />
@@ -63,7 +66,7 @@ export default function Finance() {
                       <td className="n">{s.variancePaise === null ? "—" : <span className={s.variancePaise === 0 ? "ok" : "bad"}>{s.variancePaise === 0 ? "✓ " : "⚠ "}{rupees(s.variancePaise)}</span>}{s.varianceReason && <div className="sub">{s.varianceReason}</div>}</td>
                       <td>{s.closedBy ?? "—"}</td>
                       <td><Chip s={s.status} /></td>
-                      <td>{s.status === "closed" && can("cash.verify") && <button type="button" onClick={() => void act(() => api("POST", `/shifts/${s.shiftId}/verify`, {}), `${s.shiftNo} verified`)}>Verify</button>}</td>
+                      <td><button type="button" aria-label={`Details of ${s.shiftNo}`} onClick={() => setDetail(s.shiftId!)}>Details / PDF</button>{s.status === "closed" && can("cash.verify") && <button type="button" onClick={() => void act(() => api("POST", `/shifts/${s.shiftId}/verify`, {}), `${s.shiftNo} verified`)}>Verify</button>}</td>
                     </tr>
                   ))}
                 </tbody>

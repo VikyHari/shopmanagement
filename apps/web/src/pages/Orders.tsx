@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, newKey, useFetch } from "../api";
 import { useAuth } from "../auth";
 import { CafeWifi } from "../components/CafeWifi";
+import PastOrders from "../components/PastOrders";
 import { StatusChip, type Tone } from "../components/StatusChip";
 import { Card } from "../components/Tbl";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
@@ -25,6 +26,7 @@ export default function Orders() {
     <>
       <PageHeader title="Orders" sub="Every order in one list: orders from the POS, customers' table QR orders, and delivery-app orders. Each has a label: its table, TAKEAWAY, or the app (SWG, ZMT). Owners connect the apps and print the QR on the Logins & setup page." />
       <Board />
+      <PastOrders />
       <CafeWifi />
     </>
   );
@@ -57,8 +59,10 @@ function Board() {
       <ul className="olist" aria-label="Open orders">
         {data?.map((o) => {
           const [tone, icon, base] = TONE[o.status] ?? TONE.placed!;
-          const text = o.partner && o.status === "served" ? "Handed to rider" : base;
-          const canBill = ["accepted", "ready", "served"].includes(o.status);
+          const toServe = !o.partner && o.source !== "pos" && o.status === "billed";
+          const text = o.partner && o.status === "served" ? "Handed to rider" : toServe ? "Paid, to serve" : base;
+          // our own orders are paid first and then served; a delivery-app order is accepted first
+          const canBill = !o.billNo && (o.partner ? ["accepted", "ready", "served"] : ["placed", "accepted", "ready", "served"]).includes(o.status);
           const unmatched = o.lines.filter((l) => !l.matched);
           return (
             <li key={o.id} className="orow" aria-label={`Order ${o.orderNo}`}>
@@ -83,11 +87,12 @@ function Board() {
               )}
               {o.told.length > 0 && <div className="row">{o.told.map((t) => <StatusChip key={t.kind} tone={t.told ? "ok" : "warn"} icon={t.told ? "✓" : "!"} text={t.told ? `${o.partner} told: ${t.kind}` : `${o.partner} NOT told yet: ${t.kind}${t.detail ? ` (${t.detail})` : ""}`} />)}</div>}
               <div className="row">
-                {o.status === "placed" && <><button type="button" className="btn-p" onClick={() => void step(o, "accepted")}>Accept</button>
+                {o.status === "placed" && <>{o.partner && <button type="button" className="btn-p" onClick={() => void step(o, "accepted")}>Accept</button>}
                   <input aria-label={`Reason to reject ${o.orderNo}`} placeholder="Reason (e.g. sold out)" value={reject[o.id] ?? ""} onChange={(e) => setReject({ ...reject, [o.id]: e.target.value })} />
                   <button type="button" disabled={!reject[o.id]?.trim()} onClick={() => void step(o, "rejected", reject[o.id])}>Reject</button></>}
-                {o.status === "accepted" && <button type="button" className="btn-p" onClick={() => void step(o, "ready")}>{o.partner ? "Food ready" : "Mark ready"}</button>}
-                {o.status === "ready" && <button type="button" className="btn-p" onClick={() => void step(o, "served")}>{o.partner ? "Handed to rider" : "Mark served"}</button>}
+                {o.partner && o.status === "accepted" && <button type="button" className="btn-p" onClick={() => void step(o, "ready")}>Food ready</button>}
+                {o.partner && o.status === "ready" && <button type="button" className="btn-p" onClick={() => void step(o, "served")}>Handed to rider</button>}
+                {toServe && <button type="button" className="btn-p" onClick={() => void step(o, "served")}>Mark served</button>}
                 {canBill && !o.partner && <>
                   <Field label="Paid by"><select value={p(o.id).method} onChange={(e) => setPay({ ...pay, [o.id]: { ...p(o.id), method: e.target.value as "cash" } })}><option value="upi">UPI</option><option value="cash">Cash</option><option value="card">Card</option></select></Field>
                   {p(o.id).method !== "cash" && <Field label="Reference"><input aria-label={`Payment reference for ${o.orderNo}`} value={p(o.id).reference} onChange={(e) => setPay({ ...pay, [o.id]: { ...p(o.id), reference: e.target.value } })} /></Field>}

@@ -767,6 +767,23 @@ describe("reviews and exports", () => {
   });
 });
 
+describe("messages after a button press", () => {
+  it("shows the end-of-day closing error right under Close the register", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: CASHIER }, { "GET /shifts/current": { shiftId: "sh1", shiftNo: "S", status: "open" } });
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => url.endsWith("/shifts/sh1/close")
+      ? { ok: false, status: 400, text: async () => JSON.stringify({ code: "reason_required", message: "The drawer does not match; a reason is required" }) }
+      : real(url, init)));
+    renderAt("/end-of-day");
+    await user.type(await screen.findByLabelText("Cash counted in the drawer (₹)"), "10");
+    const close = screen.getByRole("button", { name: "Close the register" });
+    await user.click(close);
+    const said = await screen.findByText(/a reason is required/);
+    expect(said.closest(".notice-here")?.previousElementSibling).toBe(close);
+  });
+});
+
 describe("customer table ordering", () => {
   const MENU = { table: "T5", tables: null, stopped: false, gstMode: "none", gstRateBp: 0, limits: { qtyPerLine: 20, noteChars: 200 }, items: [
     { id: "cola", name: "Cola", category: "drinks", line: "packaged", pricePaise: 4000, unitLabel: null, orderable: true, maxQty: 3, reason: null },
@@ -845,10 +862,11 @@ describe("customer table ordering", () => {
   });
   it("comes back to an order already placed from this phone and shows its progress", async () => {
     localStorage.setItem("cipl.table-order.tok", JSON.stringify({ orderNo: "T5-ABCD", phone: "9876543210" }));
-    mockApi(null, { "GET /public/table/tok": MENU, "POST /public/orders/view": { ...ORDER, status: "ready" } });
+    mockApi(null, { "GET /public/table/tok": MENU, "POST /public/orders/view": { ...ORDER, status: "billed", payment: "paid" } });
     renderAt("/t/tok");
     const st = await screen.findByLabelText("Order status");
-    expect(st).toHaveTextContent("Ready");
+    expect(st).toHaveTextContent("✓ Paid");
+    expect(st).toHaveTextContent("○ Served");
     expect(st).toHaveTextContent("Total ₹80");
   });
 });

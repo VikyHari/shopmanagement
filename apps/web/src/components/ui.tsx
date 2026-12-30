@@ -16,10 +16,12 @@ export function Notice({ kind, children }: { kind: "ok" | "bad" | "warn"; childr
   const icon = kind === "ok" ? "✓" : kind === "bad" ? "⚠" : "⏳";
   const place = useRef<HTMLElement | null>(null);
   const [near, setNear] = useState<HTMLElement | null>(null);
+  const [floating, setFloating] = useState(false); // the pressed button is gone: show it at the bottom of the screen instead
   const said = typeof children === "string" ? children : Array.isArray(children) ? children.join("") : "";
   // the answer to a button press is shown under that button, not at the top of a long page
   useLayoutEffect(() => {
-    if (kind === "warn" || !pressed || !pressed.button.isConnected || Date.now() - pressed.at > 30_000) return;
+    if (!pressed || Date.now() - pressed.at > 30_000) return;
+    if (!pressed.button.isConnected) { setFloating(true); return () => setFloating(false); }
     const host = document.createElement("div");
     host.className = "notice-here";
     pressed.button.insertAdjacentElement("afterend", host);
@@ -28,9 +30,9 @@ export function Notice({ kind, children }: { kind: "ok" | "bad" | "warn"; childr
     host.scrollIntoView?.({ block: "nearest" });
     return () => { host.remove(); place.current = null; setNear(null); };
   }, [kind, said]);
-  // the button can go away with its card (an approved row, say): then the message returns to its own place
-  useEffect(() => { if (near && !near.isConnected) setNear(null); });
-  const message = <p className={`chip ${kind} notice`} role={kind === "bad" ? "alert" : "status"}><span aria-hidden="true">{icon}</span> {children}</p>;
+  // the button can go away with its card (an approved row, say): the message must still be in view
+  useEffect(() => { if (near && !near.isConnected) { setNear(null); setFloating(true); } });
+  const message = <p className={`chip ${kind} notice${floating && !near ? " notice-float" : ""}`} role={kind === "bad" ? "alert" : "status"}><span aria-hidden="true">{icon}</span> {children}</p>;
   return near ? createPortal(message, near) : message;
 }
 

@@ -122,8 +122,12 @@ export interface NewTableOrder { table?: string; phone: string; name?: string; n
 
 const CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L: easy to read out loud
 const code = () => Array.from(randomBytes(4), (b) => CODE[b % CODE.length]).join("");
-const openStatuses = ["placed", "accepted", "ready", "served"];
 const statusOf = (ctx: Ctx, orderId: string) => one<{ status: string }>(ctx, "SELECT status FROM table_order_event WHERE order_id = ? ORDER BY rowid DESC LIMIT 1", orderId)!.status;
+
+const has = (ctx: Ctx, orderId: string, status: string) => !!one(ctx, "SELECT 1 x FROM table_order_event WHERE order_id = ? AND status = ?", orderId, status);
+/** Still on the board: not rejected or cancelled, and not yet both paid and served. A delivery-app order is finished once its sale is recorded. */
+const did = (status: string) => `EXISTS (SELECT 1 FROM table_order_event e WHERE e.order_id = o.id AND e.status = '${status}')`;
+const OPEN = `NOT ${did("rejected")} AND NOT ${did("cancelled")} AND NOT (${did("billed")} AND (${did("served")} OR o.partner_code IS NOT NULL))`;
 
 export function placeOrder(ctx: Ctx, token: string, o: NewTableOrder) {
   const t = resolve(ctx, token, o.table).table;
@@ -147,9 +151,9 @@ export function placeOrder(ctx: Ctx, token: string, o: NewTableOrder) {
     const price = currentPrice(ctx, l.productId)!;
     return { productId: l.productId, name: m.name, qtyMilli: l.qty * 1000, unitPaise: price, totalPaise: price * l.qty };
   });
-  const openMine = one<{ c: number }>(ctx, `SELECT COUNT(*) c FROM table_order o WHERE o.phone = ? AND (SELECT status FROM table_order_event e WHERE e.order_id = o.id ORDER BY e.rowid DESC LIMIT 1) IN ('placed','accepted','ready','served')`, phone)!.c;
+  const openMine = one<{ c: number }>(ctx, `SELECT COUNT(*) c FROM table_order o WHERE o.phone = ? AND ${OPEN}`, phone)!.c;
   if (openMine >= LIMITS.openPerPhone) throw new AppError("too_many_open", 429, "You already have orders in progress. Please ask the staff if you need to change something.");
-  const openTable = one<{ c: number }>(ctx, `SELECT COUNT(*) c FROM table_order o WHERE o.table_id = ? AND (SELECT status FROM table_order_event e WHERE e.order_id = o.id ORDER BY e.rowid DESC LIMIT 1) IN ('placed','accepted','ready','served')`, t.id)!.c;
+  const openTable = one<{ c: number }>(ctx, `SELECT COUNT(*) c FROM table_order o WHERE o.table_id = ? AND ${OPEN}`, t.id)!.c;
   if (openTable >= LIMITS.openPerTable) throw new AppError("too_many_open", 429, "This table has many orders in progress. Please ask the staff.");
   const subtotal = lines.reduce((a, l) => a + l.totalPaise, 0);
   const payable = computeTax(getBillingConfig(ctx), subtotal).payablePaise;
@@ -176,13 +180,13 @@ export function viewOrder(ctx: Ctx, orderNo: string, rawPhone: string) {
   const lines = rows<{ name: string; qty_milli: number; unit_price_paise: number; line_total_paise: number }>(ctx, "SELECT name, qty_milli, unit_price_paise, line_total_paise FROM table_order_line WHERE order_id = ? ORDER BY rowid", o.id);
   return { orderNo: o.order_no, table: o.table, status: last.status, reason: last.status === "rejected" || last.status === "cancelled" ? last.note : null, payablePaise: o.payable_paise, placedAt: o.created_at, note: o.note,
     lines: lines.map((l) => ({ name: l.name, qty: l.qty_milli / 1000, unitPaise: l.unit_price_paise, totalPaise: l.line_total_paise })), timeline: events.map((e) => ({ status: e.status, at: e.at })),
-    payment: last.status === "billed" ? "paid" : "pay at the counter or your table" };
+    payment: events.some((e) => e.status === "billed") ? "paid" : "pay at the counter or your table" };
 }
 
 /** A customer may cancel only before the kitchen has accepted it. After that, ask the staff. */
 export function cancelOrder(ctx: Ctx, orderNo: string, rawPhone: string) {
   const v = viewOrder(ctx, orderNo, rawPhone);
-  if (v.status !== "placed") throw new AppError("cannot_cancel", 409, "The kitchen has already accepted this order. Please ask the staff.");
+  if (v.status !== "placed") throw new AppError("cannot_cancel", 409, "This order has already been taken up. Please ask the staff.");
   const id = one<{ id: string }>(ctx, "SELECT id FROM table_order WHERE order_no = ?", orderNo)!.id;
   ctx.db.transaction(() => {
     ctx.db.prepare("INSERT INTO table_order_event (id, order_id, status, by_user, note, sale_id, at) VALUES (?,?,?,?,?,?,?)").run(newId(), id, "cancelled", null, "Cancelled by the customer", null, ctx.now());
@@ -205,7 +209,7 @@ function needMapped(ctx: Ctx, orderId: string) {
 }
 export function listOrders(ctx: Ctx, actor: AuthUser, includeClosed = false) {
   need(actor, "pos.sell");
-  const all = rows<{ id: string }>(ctx, "SELECT id FROM table_order ORDER BY rowid DESC LIMIT 200");
+  const all = rows<{ id: string }>(ctx, `SELECT id FROM table_order o ${includeClosed ? "" : `WHERE ${OPEN}`} ORDER BY rowid DESC LIMIT 200`);
   return all.map((r) => {
     const o = one<{ id: string; order_no: string; source: string; order_type: string; partner_code: string | null; partner_order_id: string | null; table: string | null; phone: string | null; name: string | null; note: string | null; payable_paise: number; created_at: string; by: string | null }>(ctx,
       "SELECT o.id, o.order_no, o.source, o.order_type, o.partner_code, o.partner_order_id, t.label `table`, o.phone, o.customer_name name, o.note, o.payable_paise, o.created_at, u.full_name by FROM table_order o LEFT JOIN dining_table t ON t.id = o.table_id LEFT JOIN user u ON u.id = o.placed_by WHERE o.id = ?", r.id)!;
@@ -213,7 +217,7 @@ export function listOrders(ctx: Ctx, actor: AuthUser, includeClosed = false) {
     const sale = one<{ bill_no: string }>(ctx, "SELECT s.bill_no FROM table_order_event e JOIN sale s ON s.id = e.sale_id WHERE e.order_id = ? AND e.status = 'billed'", r.id);
     return { id: o.id, orderNo: o.order_no, source: o.source, orderType: o.order_type, table: o.table, where: where(o.order_type, o.table, o.partner_code), partner: o.partner_code, partnerOrderId: o.partner_order_id, told: o.partner_code ? toldAbout(ctx, o.id) : [], takenBy: o.by, phone: o.phone, name: o.name, note: o.note, payablePaise: o.payable_paise, placedAt: o.created_at, status: ev.status, statusNote: ev.note, statusBy: ev.by, statusAt: ev.at, billNo: sale?.bill_no ?? null,
       lines: orderLines(ctx, r.id).map((l) => ({ name: l.name, qty: l.qty_milli / 1000, totalPaise: l.line_total_paise, partnerItemId: l.partner_item_id, matched: l.productId !== null })) };
-  }).filter((o) => includeClosed || openStatuses.includes(o.status));
+  });
 }
 
 export interface StaffOrder { orderType: "dine_in" | "takeaway" | "counter"; table?: string; phone?: string; name?: string; note?: string; lines: { productId: string; qty: number }[]; clientKey: string }
@@ -263,13 +267,16 @@ export function placeStaffOrder(ctx: Ctx, actor: AuthUser, o: StaffOrder) {
   return { id, orderNo, repeated: false };
 }
 
-const NEXT: Record<string, string[]> = { placed: ["accepted", "rejected"], accepted: ["ready", "rejected"], ready: ["served"], served: [] };
+// Our own orders go: placed -> billed (paid) -> served. A delivery-app order is paid by the app, so it goes: placed -> accepted -> ready -> served.
+const NEXT: Record<string, string[]> = { placed: ["accepted", "rejected"], accepted: ["ready", "rejected"], billed: ["served"] };
+const PARTNER_NEXT: Record<string, string[]> = { placed: ["accepted", "rejected"], accepted: ["ready", "rejected"], ready: ["served"] };
 export function setOrderStatus(ctx: Ctx, actor: AuthUser, orderId: string, status: string, note?: string) {
   need(actor, "pos.sell");
-  const o = one<{ id: string }>(ctx, "SELECT id FROM table_order WHERE id = ?", orderId);
+  const o = one<{ id: string; partner_code: string | null }>(ctx, "SELECT id, partner_code FROM table_order WHERE id = ?", orderId);
   if (!o) throw new AppError("not_found", 404, "Order not found");
   const cur = statusOf(ctx, orderId);
-  if (!(NEXT[cur] ?? []).includes(status)) throw new AppError("bad_transition", 409, `An order that is ${cur} cannot become ${status}`);
+  if (status === "served" && !o.partner_code && !has(ctx, orderId, "billed")) throw new AppError("not_paid", 409, "Take the payment first, then mark it served");
+  if (!((o.partner_code ? PARTNER_NEXT : NEXT)[cur] ?? []).includes(status)) throw new AppError("bad_transition", 409, `An order that is ${cur} cannot become ${status}`);
   if (status === "rejected" && !note?.trim()) throw new AppError("reason_required", 400, "Tell the customer why (for example: sold out)");
   if (status === "accepted") needMapped(ctx, orderId);
   const ids = orderLines(ctx, orderId).map((l) => l.productId!).filter(Boolean);
@@ -288,11 +295,12 @@ export function billOrder(ctx: Ctx, actor: AuthUser, orderId: string, payments: 
   const o = one<{ id: string; order_no: string; payable_paise: number }>(ctx, "SELECT id, order_no, payable_paise FROM table_order WHERE id = ?", orderId);
   if (!o) throw new AppError("not_found", 404, "Order not found");
   const cur = statusOf(ctx, orderId);
-  if (cur === "billed") throw new AppError("already_billed", 409, "This order is already billed");
-  if (!["accepted", "ready", "served"].includes(cur)) throw new AppError("bad_transition", 409, `An order that is ${cur} cannot be billed. Accept it first.`);
+  if (has(ctx, orderId, "billed")) throw new AppError("already_billed", 409, "This order is already billed");
+  const pr = one<{ partner_code: string | null; partner_order_id: string | null }>(ctx, "SELECT partner_code, partner_order_id FROM table_order WHERE id = ?", orderId)!;
+  // our own order can be paid for as soon as it is placed; a delivery-app order must be accepted first
+  if (!(pr.partner_code ? ["accepted", "ready", "served"] : ["placed", "accepted", "ready", "served"]).includes(cur)) throw new AppError("bad_transition", 409, `An order that is ${cur} cannot be billed${cur === "placed" ? ". Accept it first." : ""}`);
   needMapped(ctx, orderId);
   const lines = orderLines(ctx, orderId).map((l) => ({ product_id: l.productId!, qty_milli: l.qty_milli }));
-  const pr = one<{ partner_code: string | null; partner_order_id: string | null }>(ctx, "SELECT partner_code, partner_order_id FROM table_order WHERE id = ?", orderId)!;
   // a delivery-app order is paid to the shop by the partner for the full amount, so there is nothing for the cashier to take
   if (pr.partner_code) payments = [{ method: "partner", amountPaise: o.payable_paise, reference: `${pr.partner_code}-${pr.partner_order_id}` }];
   let sale!: { id: string; billNo: string };
