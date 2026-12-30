@@ -129,7 +129,7 @@ function ShiftCard({ current, err, act, setFlash }: { current: Shift | null; err
               <tr><td>Cash expenses · bank deposits</td><td className="n">{rupees(current.cashExpensesPaise)} · {rupees(current.cashOutPaise)}</td></tr>
             </tbody>
           </table>
-          <p className="sub">The expected total is shown only after you count the drawer and close.</p>
+          <p className="sub">Count the drawer first. If it does not match, you are told the difference.</p>
           <h2>Bank deposit or top-up</h2>
           <div className="row">
             <select aria-label="Movement type" value={dep.kind} onChange={(e) => setDep({ ...dep, kind: e.target.value })}><option value="bank_deposit">Bank deposit (cash out)</option><option value="float_topup">Change top-up (cash in)</option></select>

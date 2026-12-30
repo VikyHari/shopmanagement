@@ -89,7 +89,12 @@ export function closeShift(ctx: Ctx, actor: AuthUser, shiftId: string, countedCa
   if (!Number.isInteger(countedCashPaise) || countedCashPaise < 0) throw new AppError("bad_amount", 400, "Counted cash must be integer paise >= 0");
   const expected = shiftSummary(ctx, shiftId).expectedCashPaise;
   const variance = countedCashPaise - expected;
-  if (variance !== 0 && !reason?.trim()) throw new AppError("reason_required", 400, "The drawer does not match; a reason is required");
+  if (variance !== 0 && !reason?.trim()) {
+    // the owner wants the counter told the difference; the first count stays on record, so changing it to match is visible
+    audit(ctx, { userId: actor.id, action: "shift.close_mismatch", entityType: "shift", entityId: shiftId, newValue: { expected, counted: countedCashPaise, variance } });
+    const rs = (p: number) => `₹${(p / 100).toLocaleString("en-IN")}`;
+    throw new AppError("reason_required", 400, `The drawer does not match: ${rs(Math.abs(variance))} ${variance < 0 ? "short" : "extra"}. You counted ${rs(countedCashPaise)}, it should be ${rs(expected)}. Count again, or type a reason and close.`);
+  }
   ctx.db.transaction(() => {
     ctx.db.prepare("INSERT INTO shift_close (id, shift_id, closed_by, closed_at, expected_cash_paise, counted_cash_paise, variance_paise, reason, handover_note) VALUES (?,?,?,?,?,?,?,?,?)")
       .run(newId(), shiftId, actor.id, ctx.now(), expected, countedCashPaise, variance, reason?.trim() ?? null, handoverNote ?? null);

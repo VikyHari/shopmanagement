@@ -75,6 +75,7 @@ describe("TC-CSH: shifts and the cash drawer", () => {
     const sh = openShift(t.env.ctx, t.cash, 100000);
     sale(t, 2);
     expect(await code(() => closeShift(t.env.ctx, t.cash, sh.id, 107000))).toBe("reason_required"); // expected 108000
+    expect(() => closeShift(t.env.ctx, t.cash, sh.id, 107000)).toThrow(/₹10 short.*should be ₹1,080/);
     const r = closeShift(t.env.ctx, t.cash, sh.id, 107000, "gave change wrongly to a customer");
     expect(r).toEqual({ expectedCashPaise: 108000, countedCashPaise: 107000, variancePaise: -1000 });
     expect(await code(() => closeShift(t.env.ctx, t.cash, sh.id, 108000))).toBe("shift_closed");

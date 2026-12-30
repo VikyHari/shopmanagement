@@ -40,7 +40,9 @@ export interface DrawerEntry { at: string; what: string; detail: string; amountP
 /** The register's figures and every entry behind them. With `hide` (a counter still counting blind) only the status is given. */
 export function drawerDetail(ctx: Ctx, shiftId: string, hide: boolean) {
   const summary = shiftSummary(ctx, shiftId);
-  if (hide && summary.status === "open") throw new AppError("shift_open", 409, "The figures are shown after the register is closed, so that the count stays honest");
+  // once a count has been entered and did not match, the counter has been told the figure, so the entries are shown too
+  const told = () => !!ctx.db.prepare("SELECT 1 FROM audit_log WHERE action = 'shift.close_mismatch' AND entity_id = ?").get(shiftId);
+  if (hide && summary.status === "open" && !told()) throw new AppError("shift_open", 409, "The figures are shown after the register is closed, so that the count stays honest");
   const entries = [
     ...all<DrawerEntry>(ctx, "SELECT s.sold_at at, CASE WHEN s.status = 'voided' THEN 'Cash bill (cancelled, not counted)' ELSE 'Cash sale' END what, s.bill_no detail, CASE WHEN s.status = 'voided' THEN 0 ELSE p.amount_paise END amountPaise FROM sale_payment p JOIN v_sale_status s ON s.id = p.sale_id WHERE s.shift_id = ? AND p.method = 'cash'", shiftId),
     ...all<DrawerEntry>(ctx, "SELECT created_at at, 'Cash expense' what, exp_no || ' · ' || category || ' · ' || description detail, -amount_paise amountPaise FROM expense WHERE shift_id = ? AND paid_via = 'cash'", shiftId),

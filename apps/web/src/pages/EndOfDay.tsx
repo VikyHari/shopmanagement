@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { UNITS, type BaseUom, api, fmtQty, parseRupees, useFetch } from "../api";
+import { ApiError, UNITS, type BaseUom, api, fmtQty, parseRupees, useFetch } from "../api";
 import { useAuth } from "../auth";
 import type { Safety } from "../components/SafetyPanel";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
+import DrawerDetail from "../components/DrawerDetail";
 import { useDay, useFrontline } from "../day";
 import { rupees } from "../format";
 
@@ -194,6 +195,7 @@ function CloseRegister({ shift, onDone }: { shift: Shift; onDone: (f: NonNullabl
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [short, setShort] = useState(false), [detail, setDetail] = useState(false);
   const c = parseRupees(counted);
   const go = async () => {
     if (c === null) return;
@@ -201,7 +203,10 @@ function CloseRegister({ shift, onDone }: { shift: Shift; onDone: (f: NonNullabl
     try {
       const r = await api<{ expectedCashPaise: number; variancePaise: number }>("POST", `/shifts/${shift.shiftId}/close`, { countedCashPaise: c, reason: reason.trim() || undefined, handoverNote: note.trim() || undefined });
       await onDone({ kind: r.variancePaise === 0 ? "ok" : "warn", text: `Register closed. Expected ${rupees(r.expectedCashPaise)}, counted ${rupees(c)}, difference ${rupees(r.variancePaise)}.` });
-    } catch (e) { await onDone({ kind: "bad", text: errText(e) }); }
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "reason_required") setShort(true);
+      await onDone({ kind: "bad", text: errText(e) });
+    }
     finally { setBusy(false); }
   };
   return (
@@ -213,7 +218,9 @@ function CloseRegister({ shift, onDone }: { shift: Shift; onDone: (f: NonNullabl
         <Field label="Note for the next person (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <button type="button" className="btn-p" disabled={busy || c === null} onClick={() => void go()}>{busy ? "Closing…" : "Close the register"}</button>
       </div>
-      <p className="sub">You will see the expected amount only after you close. The register cannot be reopened.</p>
+      {short && !detail && <button type="button" onClick={() => setDetail(true)}>See every cash entry</button>}
+      {detail && <DrawerDetail shiftId={shift.shiftId!} onClose={() => setDetail(false)} />}
+      <p className="sub">Count the drawer first. If it does not match, you are told the difference. The register cannot be reopened.</p>
     </>
   );
 }
