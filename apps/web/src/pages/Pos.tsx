@@ -64,7 +64,7 @@ function ReceiptView({ r }: { r: Receipt }) {
 
 export default function Pos() {
   const { can, me } = useAuth();
-  const catalog = useFetch<Item[]>("/pos/catalog", 20000);
+  const catalog = useFetch<Item[]>("/pos/catalog", 60000);
   const shift = useFetch<ShiftNow>("/shifts/current", 20000);
   const mine = useFetch<MyApproval[]>("/approvals?scope=mine");
   const posNow = useFetch<PosNow>("/pos/session", 15000);

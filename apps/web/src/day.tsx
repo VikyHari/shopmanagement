@@ -9,7 +9,7 @@ const Ctx = createContext<DayState>({ day: null, reload: async () => {} });
 
 /** The stage the day is in, refreshed every few seconds and whenever the person moves to another screen. */
 export function DayProvider({ children }: { children: ReactNode }) {
-  const st = useFetch<DayStatus>("/day/status", 8000);
+  const st = useFetch<DayStatus>("/day/status", 15000);
   const { pathname } = useLocation();
   const { reload } = st;
   useEffect(() => { void reload(); }, [pathname, reload]);

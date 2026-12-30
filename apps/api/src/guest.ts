@@ -2,7 +2,7 @@
 import { audit } from "./audit.js";
 import type { AuthUser } from "./auth.js";
 import { AppError, type Ctx, newId } from "./core.js";
-import { phoneOf, publicMenu } from "./tableorders.js";
+import { phoneOf, resolve } from "./tableorders.js";
 
 interface Config { review_url: string; instagram_url: string; rewards_on: number; stamps_needed: number; reward: string }
 const config = (ctx: Ctx) => ctx.db.prepare("SELECT review_url, instagram_url, rewards_on, stamps_needed, reward FROM guest_config WHERE id = 1").get() as Config;
@@ -10,7 +10,7 @@ const need = (a: AuthUser, ...any: string[]) => { if (!any.some((p) => a.permiss
 
 /** What the home screen shows. The token must be a real table or shop QR. */
 export function guestHome(ctx: Ctx, token: string) {
-  publicMenu(ctx, token); // refuses an unknown QR
+  resolve(ctx, token); // refuses an unknown QR
   const c = config(ctx);
   const w = ctx.db.prepare("SELECT ssid, password FROM order_wifi WHERE id = 1").get() as { ssid: string; password: string };
   return { reviewUrl: c.review_url, instagramUrl: c.instagram_url, rewards: c.rewards_on ? { needed: c.stamps_needed, reward: c.reward } : null, wifi: w.ssid ? w : null };
@@ -30,14 +30,14 @@ export function stampCard(ctx: Ctx, rawPhone: string) {
 }
 
 export function joinRewards(ctx: Ctx, token: string, rawPhone: string, name?: string) {
-  publicMenu(ctx, token);
+  resolve(ctx, token);
   if (!config(ctx).rewards_on) throw new AppError("rewards_off", 409, "The stamp card is not running right now");
   ctx.db.prepare("INSERT OR IGNORE INTO loyalty_member (phone, name, joined_at) VALUES (?,?,?)").run(phoneOf(rawPhone), name?.trim() || null, ctx.now());
   return stampCard(ctx, rawPhone);
 }
 
 export function leaveFeedback(ctx: Ctx, token: string, message: string) {
-  publicMenu(ctx, token);
+  resolve(ctx, token);
   if (!message.trim()) throw new AppError("empty", 400, "Write something first");
   ctx.db.prepare("INSERT INTO feedback (id, message, at) VALUES (?,?,?)").run(newId(), message.trim().slice(0, 1000), ctx.now());
 }

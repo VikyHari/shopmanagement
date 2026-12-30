@@ -63,7 +63,7 @@ export default function TableOrder() {
   const open = order && !(paid && served) && !["rejected", "cancelled"].includes(order.status);
   useEffect(() => {
     if (!open) return;
-    const t = setInterval(() => { void api<Order>("POST", "/public/orders/view", { orderNo: order.orderNo, phone }).then(setOrder).catch(() => undefined); }, 8000);
+    const t = setInterval(() => { if (document.visibilityState === "hidden") return; void api<Order>("POST", "/public/orders/view", { orderNo: order.orderNo, phone }).then(setOrder).catch(() => undefined); }, 8000);
     return () => clearInterval(t);
   }, [open, order, phone]);
 

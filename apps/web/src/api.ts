@@ -38,8 +38,10 @@ export function useFetch<T>(path: string | null, refreshMs?: number) {
   useEffect(() => {
     void reload();
     if (!refreshMs) return;
-    const t = setInterval(() => void reload(), refreshMs);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (document.visibilityState !== "hidden") void reload(); }, refreshMs);
+    const back = () => { if (document.visibilityState === "visible") void reload(); }; // fresh as soon as the screen is looked at again
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); };
   }, [reload, refreshMs]);
   const mine = got !== null && got.path === path ? got : null;
   return { data: mine?.data ?? null, error: mine?.error ?? null, loading: path !== null && !mine, reload };

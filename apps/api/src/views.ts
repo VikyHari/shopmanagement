@@ -12,7 +12,7 @@ type SellRow = { id: string; sku: string; name: string; category_code: string; p
 /** How many orders of a sellable product the shelf can make right now (expired batches do not count). null = no recipe, so it cannot be made. */
 function ordersAvailable(ctx: Ctx, p: SellRow, today: string): number | null {
   const avail = (productId: string) =>
-    (ctx.db.prepare("SELECT COALESCE(SUM(remaining_milli),0) a FROM v_batch_balance WHERE product_id = ? AND remaining_milli > 0 AND (expiry_date IS NULL OR expiry_date >= ?)").get(productId, today) as { a: number }).a;
+    (ctx.db.prepare("SELECT COALESCE(SUM(remaining_milli),0) a FROM batch_balance WHERE product_id = ? AND remaining_milli > 0 AND (expiry_date IS NULL OR expiry_date >= ?)").get(productId, today) as { a: number }).a;
   let available: number;
   if (p.product_line === "packaged") available = avail(p.id);
   else {
@@ -44,7 +44,7 @@ export function shortages(ctx: Ctx): Map<string, Shortage[]> {
       WHERE p.active = 1 AND p.product_line = 'prepared'
      UNION ALL SELECT id, id, name, base_uom, sale_unit_milli FROM product WHERE active = 1 AND product_line = 'packaged'`,
   ).all() as { pid: string; iid: string; name: string; baseUom: string; needMilli: number }[];
-  const have = new Map((ctx.db.prepare("SELECT product_id p, SUM(remaining_milli) a FROM v_batch_balance WHERE remaining_milli > 0 AND (expiry_date IS NULL OR expiry_date >= ?) GROUP BY product_id").all(today) as { p: string; a: number }[]).map((x) => [x.p, x.a]));
+  const have = new Map((ctx.db.prepare("SELECT product_id p, SUM(remaining_milli) a FROM batch_balance WHERE remaining_milli > 0 AND (expiry_date IS NULL OR expiry_date >= ?) GROUP BY product_id").all(today) as { p: string; a: number }[]).map((x) => [x.p, x.a]));
   const out = new Map<string, Shortage[]>();
   for (const l of lines) {
     const haveMilli = have.get(l.iid) ?? 0;

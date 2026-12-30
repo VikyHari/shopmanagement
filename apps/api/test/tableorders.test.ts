@@ -322,3 +322,15 @@ describe("POS bills carry how they were served", () => {
     expect(() => s.env.db.prepare("DELETE FROM sale_line_note").run()).toThrow(/append-only/);
   });
 });
+
+describe("batch totals", () => {
+  it("always equal the ledger they are kept from", async () => {
+    const s = await cafe();
+    openShift(s.env.ctx, s.cash, 100_000);
+    s.order();
+    billOrder(s.env.ctx, s.cash, listOrders(s.env.ctx, s.cash)[0]!.id, [{ method: "cash", amountPaise: 8000 }]);
+    const off = s.env.db.prepare(`SELECT b.batch_id FROM v_batch_balance b WHERE b.remaining_milli <> (SELECT COALESCE(SUM(qty_delta_milli),0) FROM stock_ledger l WHERE l.batch_id = b.batch_id)`).all();
+    expect(off).toEqual([]);
+    expect((s.env.db.prepare("SELECT COUNT(*) n FROM batch_balance").get() as { n: number }).n).toBeGreaterThan(0);
+  });
+});

@@ -35,8 +35,8 @@ export default function Orders() {
 }
 
 function Board() {
-  const { data: open, error, loading, reload } = useFetch<Order[]>("/orders", 8000);
-  const pos = useFetch<PosBill[]>("/orders/pos", 8000);
+  const { data: open, error, loading, reload } = useFetch<Order[]>("/orders", 12000);
+  const pos = useFetch<PosBill[]>("/orders/pos", 12000);
   const data = open && [...open, ...(pos.data ?? []).map(asOrder)].sort((a, b) => Date.parse(b.placedAt) - Date.parse(a.placedAt));
   const cat = useFetch<Item[]>("/pos/catalog", 60000);
   const { can } = useAuth();

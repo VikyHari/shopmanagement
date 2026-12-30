@@ -84,7 +84,7 @@ export function setShopQrActive(ctx: Ctx, actor: AuthUser, active: boolean) {
 
 // ---------------------------------------------------------------- customer side (no sign-in)
 /** The QR can be the shop QR (customer picks a table) or an older per-table QR (table is fixed). Returns the table when it is known. */
-function resolve(ctx: Ctx, token: string, tableLabel?: string): { table: { id: string; label: string } | null; shop: boolean } {
+export function resolve(ctx: Ctx, token: string, tableLabel?: string): { table: { id: string; label: string } | null; shop: boolean } {
   const shop = one<{ active: number }>(ctx, "SELECT active FROM shop_qr WHERE token = ?", token ?? "");
   if (shop) {
     if (shop.active !== 1) throw new AppError("table_not_found", 404, "Table ordering is switched off right now. Please ask the staff.");
@@ -209,7 +209,9 @@ function needMapped(ctx: Ctx, orderId: string) {
 }
 export function listOrders(ctx: Ctx, actor: AuthUser, includeClosed = false) {
   need(actor, "pos.sell");
-  const all = rows<{ id: string }>(ctx, `SELECT id FROM table_order o ${includeClosed ? "" : `WHERE ${OPEN}`} ORDER BY rowid DESC LIMIT 200`);
+  // the board refreshes every few seconds, so it looks only at the last week: an order still open after that is dead, and stays in Past orders
+  const since = new Date(Date.parse(ctx.now()) - 7 * 86_400_000).toISOString();
+  const all = rows<{ id: string }>(ctx, `SELECT id FROM table_order o ${includeClosed ? "" : `WHERE o.created_at >= ? AND ${OPEN}`} ORDER BY created_at DESC, rowid DESC LIMIT 200`, ...(includeClosed ? [] : [since]));
   return all.map((r) => {
     const o = one<{ id: string; order_no: string; source: string; order_type: string; partner_code: string | null; partner_order_id: string | null; table: string | null; phone: string | null; name: string | null; note: string | null; payable_paise: number; created_at: string; by: string | null }>(ctx,
       "SELECT o.id, o.order_no, o.source, o.order_type, o.partner_code, o.partner_order_id, t.label `table`, o.phone, o.customer_name name, o.note, o.payable_paise, o.created_at, u.full_name by FROM table_order o LEFT JOIN dining_table t ON t.id = o.table_id LEFT JOIN user u ON u.id = o.placed_by WHERE o.id = ?", r.id)!;

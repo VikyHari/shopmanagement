@@ -7,7 +7,7 @@ import type { Ctx } from "./core.js";
 /** Cleared, listed children first. */
 export const CLEARED = [
   "delivery_outbox_attempt", "delivery_outbox", "offline_conflict_resolution", "offline_conflict", "void_disposition",
-  "table_order_event", "table_order_line", "table_order", "bill_print", "sale_line_note", "sale_service", "sale_payment", "sale_void", "stock_ledger", "sale_line", "sale",
+  "table_order_event", "table_order_line", "table_order", "bill_print", "sale_line_note", "sale_service", "sale_payment", "sale_void", "stock_ledger", "batch_balance", "sale_line", "sale",
   "upi_settlement_line", "upi_settlement", "supplier_payment", "capital_entry", "reserve_movement", "expense", "cash_movement", "shift_verification", "shift_close", "shift", "pos_session",
   "variance_event", "variance", "count_line", "count_session", "outward_issue", "outward_line", "outward_doc",
   "batch_hold", "batch", "supplier_invoice", "grn_line", "grn", "po_status_event", "po_line", "purchase_order",
