@@ -28,7 +28,7 @@ export default function Approvals() {
   return (
     <>
       <PageHeader title="Approvals" sub="Nobody approves their own request" />
-      {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
+      {flash && <Notice onClose={() => setFlash(null)} kind={flash.kind}>{flash.text}</Notice>}
       <div className="card">
         <h2>Waiting for me</h2>
         <Loading error={inbox.error} loading={inbox.loading} />

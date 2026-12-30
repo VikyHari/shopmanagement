@@ -53,7 +53,7 @@ export default function Inventory() {
         {can("product.write") && <button className="btn-p" type="button" onClick={() => { setFlash(null); setEditing("new"); }}>Add ingredient</button>}
       </PageHeader>
       <FlowGuide here="/inventory" />
-      {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
+      {flash && <Notice onClose={() => setFlash(null)} kind={flash.kind}>{flash.text}</Notice>}
       {can("stock.view") && (
         <section className="grid cols">
           <div className="card">

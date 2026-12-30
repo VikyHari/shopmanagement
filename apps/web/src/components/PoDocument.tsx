@@ -1,7 +1,7 @@
 import { fmtQty, useFetch } from "../api";
 import { rupees } from "../format";
 import PrintSheet from "./PrintSheet";
-import { Loading } from "./ui";
+import { Loading, Modal } from "./ui";
 
 interface Doc {
   poNo: string; createdAt: string; createdBy: string; supplier: string; note: string | null;
@@ -17,7 +17,7 @@ const sum = <T,>(rows: T[], of: (r: T) => number) => rows.reduce((a, r) => a + o
 /** What was ordered, what arrived, what the supplier invoiced and how they were paid. */
 export default function PoDocument({ id, onClose }: { id: string; onClose: () => void }) {
   const { data: d, error, loading } = useFetch<Doc>(`/purchase-orders/${id}/document`);
-  if (!d) return <div className="card"><Loading error={error} loading={loading} /><button type="button" onClick={onClose}>Close</button></div>;
+  if (!d) return <Modal title="Opening…" onClose={onClose} footer={<button type="button" onClick={onClose}>Close</button>}><Loading error={error} loading={loading} /></Modal>;
   const approved = d.events.find((e) => e.status === "approved");
   return (
     <PrintSheet title={`Purchase order ${d.poNo}`} onClose={onClose}>

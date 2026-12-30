@@ -78,7 +78,7 @@ export function SafetyPanel() {
 
   return (
     <>
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       {d.stopSale && (
         <div className="card sec stopsale" role="alert" aria-label="Food sales stopped">
           <h2><StatusChip tone="bad" icon="⛔" text="FOOD SALES STOPPED" /></h2>

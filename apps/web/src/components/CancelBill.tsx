@@ -36,7 +36,7 @@ export function CancelBill({ bill, dayOpen, onCancelled, onClose }: { bill: Bill
     <div className="cancelbill" role="group" aria-label={`Cancel bill ${bill.billNo}`}>
       <h3>Cancel bill {bill.billNo} · {rupees(bill.payablePaise)}</h3>
       <Loading error={detail.error} loading={detail.loading} />
-      {error && <Notice kind="bad">{error}</Notice>}
+      {error && <Notice onClose={() => setError(null)} kind="bad">{error}</Notice>}
       {afterClose && <Notice kind="warn">The day is not open, so this cash will not show in any day's cash figures. Write it down and tell the other owners.</Notice>}
       {giveBack && <p>To give back: {giveBack}.</p>}
       <Field label="Why is it being cancelled?"><input value={reason} maxLength={120} onChange={(e) => setReason(e.target.value)} placeholder="e.g. wrong item rung up" /></Field>

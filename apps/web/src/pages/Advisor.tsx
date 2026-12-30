@@ -208,7 +208,7 @@ function SetupTab({ canEdit }: { canEdit: boolean }) {
   };
   return (
     <>
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       <Card title="Targets">
         <p className="sub">These start as common rules of thumb for food businesses, not rules. The owners confirm or change them; each change is kept with a reason.</p>
         {data.targets.map((t) => (

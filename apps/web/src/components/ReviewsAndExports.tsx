@@ -27,7 +27,7 @@ export function Reviews() {
   return (
     <Card title="Reviews at 30, 45, 60, 75 and 100 days">
       <p className="sub">{data.firstTradingDay ? `Counted from the first sale on ${data.firstTradingDay}. Today is day ${data.dayNumber}.` : "No sale has been recorded yet, so no review is due."} These days are the owners' plan, not a rule.</p>
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       {data.checkpoints.map((c) => {
         const [tone, icon, text] = TEXT[c.status]!;
         return (

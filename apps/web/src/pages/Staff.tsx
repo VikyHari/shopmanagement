@@ -28,7 +28,7 @@ export default function Staff() {
   return (
     <>
       <PageHeader title="Staff logins" sub="One personal login for each person. Never share a login." />
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       <div className="card">
         <h2>Add a login</h2>
         <form onSubmit={(e) => { e.preventDefault(); if (!ready) return; void act(async () => {

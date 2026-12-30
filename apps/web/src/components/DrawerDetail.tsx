@@ -1,7 +1,7 @@
 import { useFetch } from "../api";
 import { rupees } from "../format";
 import PrintSheet from "./PrintSheet";
-import { Loading } from "./ui";
+import { Loading, Modal } from "./ui";
 
 interface Detail {
   shiftNo: string; status: string; openedBy: string; closedBy: string | null; verifiedBy: string | null; openingFloatPaise: number; cashSalesPaise: number; cashInPaise: number; cashOutPaise: number;
@@ -14,7 +14,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: 
 /** How the expected cash was worked out, what was counted, and every entry behind it. */
 export default function DrawerDetail({ shiftId, onClose }: { shiftId: string; onClose: () => void }) {
   const { data: d, error, loading } = useFetch<Detail>(`/shifts/${shiftId}/detail`);
-  if (!d) return <div className="card"><Loading error={error} loading={loading} /><button type="button" onClick={onClose}>Close</button></div>;
+  if (!d) return <Modal title="Opening…" onClose={onClose} footer={<button type="button" onClick={onClose}>Close</button>}><Loading error={error} loading={loading} /></Modal>;
   const sums: [string, number][] = [
     ["Cash put in the drawer at opening", d.openingFloatPaise], ["+ Cash sales", d.cashSalesPaise], ["+ Cash added later", d.cashInPaise], ["+ Owner money put in", d.cashPartnerInPaise],
     ["− Taken to bank", d.cashOutPaise], ["− Cash expenses", d.cashExpensesPaise], ["− Suppliers paid in cash", d.cashSupplierPaymentsPaise], ["− Owner money taken out", d.cashPartnerOutPaise],

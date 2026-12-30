@@ -271,9 +271,9 @@ export default function Pos() {
         <div className="card stopsale" role="alert"><b>⛔ Food sales are stopped for safety.</b> Prepared and perishable items will be refused until this is fixed: {safety.data.issues.filter((i) => i.severity === "critical").map((i) => i.text).join("; ")}. <a href="/safety-check">Open the safety check</a></div>
       )}
       {posNow.data?.mine && <p className="sub" role="status">Order taker: <b>{posNow.data.current!.userName}</b> since {hhmm(posNow.data.current!.startedAt)}</p>}
-      {signedOut && <Notice kind="ok">{signedOut}</Notice>}
+      {signedOut && <Notice onClose={() => setSignedOut(null)} kind="ok">{signedOut}</Notice>}
       <Loading error={catalog.error ?? shift.error} loading={catalog.loading} />
-      {done && <Notice kind="ok">Bill {done.billNo} · {rupees(done.totalPaise)} recorded.</Notice>}
+      {done && <Notice onClose={() => setDone(null)} kind="ok">Bill {done.billNo} · {rupees(done.totalPaise)} recorded.</Notice>}
       {receipt && (
         <div className="card sec no-print-receipt" aria-label="Last bill">
           <h2>Last bill</h2>
@@ -286,7 +286,7 @@ export default function Pos() {
           {receipt.copyNo !== null && <p className="sub">{receipt.copyNo === 0 ? "Original printed and recorded." : `Duplicate copy ${receipt.copyNo} printed and recorded.`} Every print is recorded against you.</p>}
         </div>
       )}
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       {posNow.data && !posNow.data.mine && (
         <div className="card sec" aria-label="POS sign-in">
           <h2>POS sign-in</h2>
@@ -442,7 +442,7 @@ export default function Pos() {
       {posNow.data?.mine && (
         <details className="card sec" aria-label="Today's bills">
           <summary>Today's bills ({bills.data?.length ?? 0}): find a bill to print again or cancel</summary>
-          {cancelledNote && <Notice kind="warn">{cancelledNote}</Notice>}
+          {cancelledNote && <Notice onClose={() => setCancelledNote(null)} kind="warn">{cancelledNote}</Notice>}
           {cancelBill && <CancelBill key={cancelBill.id} bill={cancelBill} dayOpen={!!shiftOpen} onClose={() => setCancelId(null)}
             onCancelled={(text) => { setCancelledNote(text); setCancelId(null); setReceipt(null); setDone(null); void Promise.all([bills.reload(), shift.reload()]); }} />}
           <div className="scroll"><table>

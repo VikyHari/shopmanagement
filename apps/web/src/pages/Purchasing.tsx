@@ -37,7 +37,7 @@ export default function Purchasing() {
     <>
       <PageHeader title="Purchasing" sub="Order goods from suppliers, approve, receive them onto the shelf, and match invoices" />
       <FlowGuide here="/purchasing" />
-      {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
+      {flash && <Notice onClose={() => setFlash(null)} kind={flash.kind}>{flash.text}</Notice>}
       <div className="card">
         <h2>Purchase orders</h2>
         <Loading error={pos.error} loading={pos.loading} />

@@ -40,7 +40,7 @@ export default function Finance() {
   return (
     <>
       <PageHeader title="Finance" sub="Cash drawer, expenses and UPI reconciliation" />
-      {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
+      {flash && <Notice onClose={() => setFlash(null)} kind={flash.kind}>{flash.text}</Notice>}
       {can("cash.close") && <ShiftCard current={current.data} err={current.error} act={act} setFlash={setFlash} />}
       {can("expense.write") && <ExpenseCard act={act} />}
       {can("capital.record") && <OwnerMoney act={act} />}

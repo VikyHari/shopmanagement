@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { Notice } from "../components/ui";
 import { useAuth } from "../auth";
 
 export default function Login() {
@@ -20,7 +21,7 @@ export default function Login() {
         <h1>Sign in</h1>
         <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required autoFocus /></label>
         <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
-        {error && <p className="chip bad" role="alert"><span aria-hidden="true">⚠</span> {error}</p>}
+        {error && <Notice kind="bad" onClose={() => setError(null)}>{error}</Notice>}
         <button className="btn-p" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>
     </div>

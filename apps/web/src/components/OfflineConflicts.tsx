@@ -21,7 +21,7 @@ export function OfflineConflicts() {
     <Card title="Offline sales the server could not take">
       <p className="sub">The customer already has the goods. Check the paper bill and the stock, then write what was done. The person who rang the sale cannot settle it.</p>
       <Loading error={error} loading={loading} />
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       {data?.map((c) => (
         <div key={c.id} className="appr">
           <div style={{ flex: "1 1 300px" }}><StatusChip tone="bad" icon="✕" text={c.code.replaceAll("_", " ")} /> <b>{rupees(c.sale.expectedPayablePaise)}</b> by {c.user}

@@ -62,7 +62,7 @@ export default function Menu() {
         {can("product.write") && <button className="btn-p" type="button" onClick={() => { setFlash(null); setEditing("new"); }}>Add item</button>}
       </PageHeader>
       <FlowGuide here="/menu" />
-      {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
+      {flash && <Notice onClose={() => setFlash(null)} kind={flash.kind}>{flash.text}</Notice>}
       <Loading error={prods.error ?? bill.error} loading={prods.loading} />
       {prods.data && live.length > 0 && (
         <p className="menusum" role="status">

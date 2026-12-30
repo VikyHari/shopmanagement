@@ -20,7 +20,7 @@ export function VoidGoods() {
   return (
     <Card title="Cancelled bills: what happened to the goods?">
       <p className="sub">A cancelled bill does not put stock back by itself. For each line, write what you checked and either discard it, or (sealed packaged goods only, checked by a different person than the one who cancelled) mark it to return to the shelf and then add it back with a counted stock adjustment.</p>
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       <Loading error={error} loading={loading} />
       {data && data.length === 0 && <p className="sub">Every cancelled line is accounted for.</p>}
       {data?.map((p) => (

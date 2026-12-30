@@ -17,7 +17,7 @@ export default function Audit() {
   return (
     <>
       <PageHeader title="Audit" sub="Every action, in order, tamper-evident"><button className="btn-p" type="button" onClick={() => void verify()}>Verify chain</button></PageHeader>
-      {res && <Notice kind={res.kind}>{res.text}</Notice>}
+      {res && <Notice onClose={() => setRes(null)} kind={res.kind}>{res.text}</Notice>}
       <div className="card">
         <h2>Latest 100 entries</h2>
         <Loading error={log.error} loading={log.loading} />

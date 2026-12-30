@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Notice } from "../components/ui";
 import { useParams } from "react-router-dom";
 import { ApiError, api, newKey } from "../api";
 import { rupees } from "../format";
@@ -111,7 +112,7 @@ export default function TableOrder() {
           <p><b>Total {rupees(order.payablePaise)}</b></p>
           <p className="sub">{paid ? "Paid. Thank you." : dead ? "" : "Please pay at the counter, or tell the staff at your table. We do not take payment on this page."}</p>
           {order.status === "placed" && <button type="button" onClick={() => void cancel()}>Cancel this order</button>}
-          {err && <p role="alert" className="sub">{err}</p>}
+          {err && <Notice kind="bad" onClose={() => setErr(null)}>{err}</Notice>}
           {(dead || paid) && <button type="button" className="btn-p" onClick={another}>Order something else</button>}
         </div>
       </main>
@@ -209,7 +210,7 @@ export default function TableOrder() {
           <label className="field"><span>Note for the kitchen (optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note for the kitchen" maxLength={menu.limits.noteChars} /></label>
           <p className="sub">We use your number only to identify this order and to reach you about it.</p>
         </section>
-        {err && <div className="card" role="alert"><p>{err}</p></div>}
+        {err && <Notice kind="bad" onClose={() => setErr(null)}>{err}</Notice>}
         <div className="cust-bar">
           {money}
           <button type="button" className="btn-p" disabled={busy || count === 0 || !phoneOk || !tableOk || offWifi} onClick={() => void send()}>{busy ? "Sending…" : "Place order"}</button>

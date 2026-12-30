@@ -48,7 +48,7 @@ export default function EndOfDay() {
   return (
     <>
       <PageHeader title="End of day" sub="Work down the three steps, then you are done for the night" />
-      {flash && <Notice kind={flash.kind}>{flash.text}</Notice>}
+      {flash && <Notice onClose={() => setFlash(null)} kind={flash.kind}>{flash.text}</Notice>}
 
       {day.data && (
         <div className="card">
@@ -182,7 +182,7 @@ function ShelfCheck({ setFlash }: { setFlash: (f: Flash) => void }) {
             </table>
           )}
           {diffs.length > 0 && <p className="sub">Differences are kept as count differences. {frontline ? "The owners explain them." : <>Explain them on <Link to="/inventory">Inventory</Link>.</>} A correction to the stock needs an owner's or partner's approval.</p>}
-          {done.failed.map((f) => <Notice key={f} kind="bad">{f}</Notice>)}
+          {done.failed.length > 0 && <Notice kind="bad" onClose={() => setDone({ ...done, failed: [] })}>{done.failed.join(" · ")}</Notice>}
         </div>
       )}
     </div>

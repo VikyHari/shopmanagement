@@ -25,7 +25,7 @@ export function CafeWifi({ details = false }: { details?: boolean }) {
           : <StatusChip tone="warn" icon="!" text="Cafe Wi-Fi not saved yet" />}
       </div>
       <p className="sub">Connect this device to the cafe Wi-Fi (mobile data off), then press the button. Do it again if customers on the Wi-Fi are being refused: internet providers change the address from time to time.</p>
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       <div className="row">
         <button type="button" className={data.here ? undefined : "btn-p"} onClick={() => void run(() => api("POST", "/order-wifi/register"), "Saved as the cafe Wi-Fi")}>This is the cafe Wi-Fi</button>
         <button type="button" disabled={!data.enabled && !data.registered} onClick={() => void run(() => api("POST", "/order-wifi/enabled", { enabled: !data.enabled }), data.enabled ? "Check switched off" : "Check switched on")}>{data.enabled ? "Switch check off" : "Switch check on"}</button>

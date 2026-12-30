@@ -32,7 +32,7 @@ function Partners() {
     <Card title="Food delivery apps">
       <p className="sub">When an app is switched on, its orders arrive here by themselves, labelled with its short code. What we tell the app (accepted, rejected, food ready) is sent from here too. The link needs the app's own approval and details; see docs/DELIVERY_PARTNERS.md.</p>
       <Loading error={error} loading={loading && !data} />
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       <ul className="olist" aria-label="Delivery apps">
         {data?.map((d) => (
           <li key={d.code} className="orow" aria-label={`Delivery app ${d.code}`}>
@@ -83,7 +83,7 @@ function Tables() {
       <Card title="The shop QR code (one for every table)">
         <p className="sub">Print this one QR and put it on every table, or at the door. The customer scans it and chooses their table on their phone. If it is photographed and misused, rotate it: the old printed QR stops working at once.</p>
         <Loading error={qr.error} loading={qr.loading && !qr.data} />
-        {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+        {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
         {qr.data && <>
           {!qr.data.active && <p><StatusChip tone="bad" icon="⊘" text="Switched off: customers cannot order" /></p>}
           <Qr url={url} label="Order from your table" />

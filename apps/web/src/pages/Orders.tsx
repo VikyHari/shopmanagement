@@ -54,7 +54,7 @@ function Board() {
         {untold > 0 && <button type="button" onClick={() => void run(async () => { await api("POST", "/delivery/send"); }, "Tried to tell the delivery apps")}>Tell delivery apps now ({untold} waiting)</button>}
       </div>
       <Loading error={error} loading={loading && !data} />
-      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg && <Notice onClose={() => setMsg(null)} kind={msg.kind}>{msg.text}</Notice>}
       {data && data.length === 0 && <p className="sub">No open orders. New ones appear here by themselves.</p>}
       <ul className="olist" aria-label="Open orders">
         {data?.map((o) => {

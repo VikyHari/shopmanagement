@@ -665,9 +665,9 @@ describe("purchasing", () => {
     expect(calls.find((c) => c.path === "/supplier-payments" && c.method === "POST")!.body).toMatchObject({ supplierId: "sup1", amountPaise: 50050, method: "gpay", reference: "GP123" });
     // the server refuses a payment without this key
     expect(calls.find((c) => c.path === "/supplier-payments" && c.method === "POST")!.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
-    // the answer appears right under the button that was pressed
+    // the answer pops up over the page
     const said = await screen.findByText("Payment recorded");
-    expect(said.closest(".notice-here")?.previousElementSibling).toBe(screen.getByRole("button", { name: "Record payment" }));
+    expect(said.closest(".toast")).not.toBeNull();
   });
 
   it("creates an order with exact paise and quantities in base units, with an idempotency key", async () => {
@@ -768,7 +768,7 @@ describe("reviews and exports", () => {
 });
 
 describe("messages after a button press", () => {
-  it("shows the end-of-day closing error right under Close the register", async () => {
+  it("shows the end-of-day closing error in a popup after Close the register", async () => {
     const user = userEvent.setup();
     mockApi({ permissions: CASHIER }, { "GET /shifts/current": { shiftId: "sh1", shiftNo: "S", status: "open" } });
     const real = globalThis.fetch;
@@ -780,7 +780,9 @@ describe("messages after a button press", () => {
     const close = screen.getByRole("button", { name: "Close the register" });
     await user.click(close);
     const said = await screen.findByText(/a reason is required/);
-    expect(said.closest(".notice-here")?.previousElementSibling).toBe(close);
+    expect(said.closest("[role=dialog]")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.queryByText(/a reason is required/)).not.toBeInTheDocument();
   });
 });
 
