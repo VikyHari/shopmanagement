@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { requestApproval, decideApproval } from "../src/approvals.js";
 import { createProduct, createRecipeVersion, currentPrice, recipeCost, setPrice } from "../src/catalog.js";
 import { AppError } from "../src/core.js";
-import { ordersNow } from "../src/views.js";
+import { ordersNow, shortages } from "../src/views.js";
 import { issueStock, prorate, stockAlerts } from "../src/inventory.js";
 import { approvePurchaseOrder, createPurchaseOrder, createSupplier, receiveGoods, recordSupplierInvoice } from "../src/purchasing.js";
 import { type Env, actor, call, makeEnv, signIn } from "./helpers.js";
@@ -370,5 +370,6 @@ describe("what the menu can sell right now", () => {
     createRecipeVersion(s.env.ctx, s.owner, s.sandwich, { yieldQtyMilli: 1000, lines: [{ inputProductId: s.chicken, qtyMilli: 150_000 }] });
     m = ordersNow(s.env.ctx);
     expect(m.get(s.sandwich)).toBe(0); // recipe exists but the chicken has not been bought
+    expect(shortages(s.env.ctx).get(s.sandwich)).toEqual([expect.objectContaining({ haveMilli: 0, needMilli: 150_000 })]);
   });
 });

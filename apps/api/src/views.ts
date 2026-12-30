@@ -31,6 +31,29 @@ export function ordersNow(ctx: Ctx): Map<string, number | null> {
   return new Map(prods.map((p) => [p.id, ordersAvailable(ctx, p, today)]));
 }
 
+export interface Shortage { name: string; baseUom: string; haveMilli: number; needMilli: number }
+
+/** For an item that cannot make even one full order: what is short, how much there is and how much one order takes. */
+export function shortages(ctx: Ctx): Map<string, Shortage[]> {
+  const today = ctx.now().slice(0, 10);
+  const lines = ctx.db.prepare(
+    `SELECT p.id pid, i.id iid, i.name name, i.base_uom baseUom, l.qty_milli * p.sale_unit_milli * 1.0 / rv.yield_qty_milli needMilli
+       FROM product p JOIN recipe r ON r.product_id = p.id
+       JOIN recipe_version rv ON rv.recipe_id = r.id AND rv.version = (SELECT MAX(version) FROM recipe_version WHERE recipe_id = r.id)
+       JOIN recipe_line l ON l.version_id = rv.id JOIN product i ON i.id = l.input_product_id
+      WHERE p.active = 1 AND p.product_line = 'prepared'
+     UNION ALL SELECT id, id, name, base_uom, sale_unit_milli FROM product WHERE active = 1 AND product_line = 'packaged'`,
+  ).all() as { pid: string; iid: string; name: string; baseUom: string; needMilli: number }[];
+  const have = new Map((ctx.db.prepare("SELECT product_id p, SUM(remaining_milli) a FROM v_batch_balance WHERE remaining_milli > 0 AND (expiry_date IS NULL OR expiry_date >= ?) GROUP BY product_id").all(today) as { p: string; a: number }[]).map((x) => [x.p, x.a]));
+  const out = new Map<string, Shortage[]>();
+  for (const l of lines) {
+    const haveMilli = have.get(l.iid) ?? 0;
+    if (haveMilli >= l.needMilli) continue;
+    out.set(l.pid, [...(out.get(l.pid) ?? []), { name: l.name, baseUom: l.baseUom, haveMilli, needMilli: Math.ceil(l.needMilli) }]);
+  }
+  return out;
+}
+
 /** Everything the POS screen needs: sellable, priced products and how many can be sold right now. */
 export function posCatalog(ctx: Ctx) {
   const today = ctx.now().slice(0, 10);

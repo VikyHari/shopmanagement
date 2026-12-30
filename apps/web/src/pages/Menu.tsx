@@ -1,7 +1,7 @@
 import { catName, catRank } from "../categories";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api, useFetch } from "../api";
+import { api, useFetch, fmtQty } from "../api";
 import { useAuth } from "../auth";
 import { FlowGuide } from "../components/FlowGuide";
 import { ItemForm, LINE_NAME, type ActFn, type Flash, type MyApproval, type Prod } from "../components/ItemForm";
@@ -17,7 +17,14 @@ type Sell = "ready" | "out" | "recipe" | "price";
 function sellState(p: Prod): Sell {
   if (p.price_paise === null) return "price";
   if (p.product_line === "prepared" && !p.has_recipe) return "recipe";
-  return (p.orders_now ?? 0) >= 1 ? "ready" : "out";
+  return (p.orders_now ?? 0) >= 1000 ? "ready" : "out";
+}
+
+function shortText(p: Prod): string {
+  const s = p.short ?? [];
+  if (!s.length) return `${p.product_line === "prepared" ? "Buy its ingredients" : "Buy it"} to sell it`;
+  const more = s.length > 3 ? ` and ${s.length - 3} more` : "";
+  return `Short of ${s.slice(0, 3).map((x) => `${x.name} (have ${fmtQty(x.haveMilli, x.baseUom)}, one order needs ${fmtQty(x.needMilli, x.baseUom)})`).join("; ")}${more}`;
 }
 
 export default function Menu() {
@@ -99,7 +106,7 @@ export default function Menu() {
                 <td>{p.sale_unit_label ?? (p.base_uom === "pcs" ? "1 pc" : p.base_uom === "g" ? "1 g" : "1 ml")}</td>
                 <td>{p.active !== 1 ? <span className="chip warn"><span aria-hidden="true">–</span> Removed</span>
                   : st === "ready" ? <span className="chip ok"><span aria-hidden="true">✓</span> Yes</span>
-                  : st === "out" ? <><span className="chip bad"><span aria-hidden="true">▼</span> Out of stock</span><div className="sub">{p.product_line === "prepared" ? "Buy its ingredients" : "Buy it"} to sell it</div></>
+                  : st === "out" ? <><span className="chip bad"><span aria-hidden="true">▼</span> Out of stock</span><div className="sub">{shortText(p)}</div></>
                   : st === "recipe" ? <><span className="chip warn"><span aria-hidden="true">⚠</span> No recipe yet</span><div className="sub">Edit, then add the recipe</div></>
                   : <><span className="chip warn"><span aria-hidden="true">⚠</span> No price yet</span><div className="sub">Edit and set a price</div></>}</td>
                 <td>{can("product.write") && <button type="button" onClick={() => { setFlash(null); setEditing(p); }} aria-label={`Edit ${p.name}`}>Edit</button>}</td>

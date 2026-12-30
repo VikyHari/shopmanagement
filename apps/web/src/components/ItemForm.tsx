@@ -8,8 +8,10 @@ export interface Prod {
   id: string; sku: string; name: string; category_code: string; product_line: "prepared" | "packaged" | "input"; base_uom: "g" | "ml" | "pcs"; mrp_paise: number | null;
   perishable: number; active: number; sale_unit_milli: number; sale_unit_label: string | null; pack_size_milli: number | null; pack_label: string | null; storage_type: "dry" | "chiller" | "freezer" | null;
   min_stock_milli: number; price_paise: number | null; has_recipe: number;
-  /** Orders the shelf can make right now. null for ingredients and for dishes with no recipe. */
+  /** Thousandths of an order the shelf can make right now (1000 = one). null for ingredients and for dishes with no recipe. */
   orders_now: number | null;
+  /** What is short when not even one order can be made. */
+  short?: { name: string; baseUom: string; haveMilli: number; needMilli: number }[];
 }
 export interface MyApproval { id: string; actionType: string; subjectRef: string; amountPaise: number | null; status: string }
 export type Flash = { kind: "ok" | "bad" | "warn"; text: string } | null;

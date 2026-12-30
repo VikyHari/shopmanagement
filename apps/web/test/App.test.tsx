@@ -326,12 +326,13 @@ describe("menu and billing", () => {
 
   it("shows on the menu which items cannot be billed yet and why", async () => {
     mockApi({ permissions: ["product.write", "billing.config", "purchase.request"] }, {
-      "GET /products": [{ ...NUG, orders_now: 0 }, { ...NUG, id: "n2", sku: "N2", name: "Veg Burger", orders_now: 12 }, { ...NUG, id: "i1", sku: "I1", name: "Frozen Nuggets", product_line: "input", orders_now: null, price_paise: null, has_recipe: 0 }],
+      "GET /products": [{ ...NUG, orders_now: 400, short: [{ name: "Napkin", baseUom: "pcs", haveMilli: 0, needMilli: 1000 }] }, { ...NUG, id: "n2", sku: "N2", name: "Veg Burger", orders_now: 12000 }, { ...NUG, id: "i1", sku: "I1", name: "Frozen Nuggets", product_line: "input", orders_now: null, price_paise: null, has_recipe: 0 }],
       "GET /billing-config": { current: { gstMode: "none", gstRateBp: 0, setAt: null, setBy: null, reason: null }, history: [] },
     });
     renderAt("/menu");
     expect(await screen.findByText(/1 of 2/)).toBeInTheDocument();
     expect(screen.getByText("Out of stock")).toBeInTheDocument();
+    expect(screen.getByText(/Short of Napkin \(have 0 pcs, one order needs 1 pcs\)/)).toBeInTheDocument();
     expect(screen.queryByText("Frozen Nuggets")).toBeNull(); // ingredients are not on the menu
     expect(screen.getByRole("link", { name: "Buy goods now" })).toBeInTheDocument();
   });
