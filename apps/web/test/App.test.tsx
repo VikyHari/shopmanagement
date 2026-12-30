@@ -852,6 +852,8 @@ describe("customer home screen", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
     await user.click(screen.getByRole("button", { name: /View menu/ }));
     expect(await screen.findByRole("heading", { name: "Build your tray" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Back/ }));
+    expect(screen.getByRole("button", { name: /View menu/ })).toBeInTheDocument();
   });
 });
 

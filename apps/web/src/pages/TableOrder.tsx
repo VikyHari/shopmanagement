@@ -134,7 +134,7 @@ export default function TableOrder() {
   const money = <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? <span className="sub"> + {menu.gstRateBp / 100}% GST = <b>{rupees(total + Math.round((total * menu.gstRateBp) / 10000))}</b></span> : null}</span>;
   const top = (
     <header className="tray-top">
-      {step === "tray" ? <button type="button" className="tray-home" aria-label="Back to home" onClick={() => setHome(true)}><img src="/moon11-logo.png" alt="Moon :11 Cafe" /></button> : <button type="button" onClick={() => setStep("tray")}>‹ Add more</button>}
+      {step === "tray" ? <div className="tray-left"><button type="button" onClick={() => { setHome(true); setPeek(!!order); }}>‹ Back</button><img src="/moon11-logo.png" alt="Moon :11 Cafe" /></div> : <button type="button" onClick={() => setStep("tray")}>‹ Add more</button>}
       {step === "tray" && <div className="row">
         <button type="button" disabled={!count} onClick={() => setPicks((p) => p.slice(0, -1))}>↶ Undo</button>
         <button type="button" disabled={!count} onClick={() => setPicks([])}>Clear</button>
@@ -167,7 +167,7 @@ export default function TableOrder() {
         <nav className="tray-chips" aria-label="Menu sections">
           {cats.map((c) => {
             const n = items.reduce((a, i) => a + (i.category === c ? cart[i.id] ?? 0 : 0), 0);
-            return <button key={c} type="button" aria-pressed={c === open1} onClick={() => setSection(c)}>{title(c)}{n > 0 && <b>{n}</b>}</button>;
+            return <button key={c} type="button" aria-pressed={c === open1} onClick={(e) => { setSection(c); e.currentTarget.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "center" }); }}>{title(c)}{n > 0 && <b>{n}</b>}</button>;
           })}
         </nav>
         <div className="tray-grid">
@@ -177,8 +177,9 @@ export default function TableOrder() {
               <div key={i.id} className={q ? "tray-pick on" : "tray-pick"}>
                 <button type="button" className="add" aria-label={`Add one ${i.name}`} disabled={!i.orderable || q >= i.maxQty} onClick={() => change(i, 1)}>
                   <span className="thumb">{src ? <img src={src} alt="" loading="lazy" /> : <i aria-hidden="true">{i.name[0]}</i>}</span>
-                  <span className="nm">{i.name}{i.unitLabel ? <span className="sub"> · {i.unitLabel}</span> : null}</span>
-                  <span className="pr">{rupees(i.pricePaise)}</span>
+                  <span className="nm">{i.name}</span>
+                  <span className="unit">{i.unitLabel ?? "\u00a0"}</span>
+                  <span className="buy"><span className="pr">{rupees(i.pricePaise)}</span><span className="plus" aria-hidden="true">+</span></span>
                 </button>
                 {q > 0 && <><span className="tray-count" aria-live="polite">{q}</span><button type="button" className="less" aria-label={`Remove one ${i.name}`} onClick={() => change(i, -1)}>−</button></>}
                 {!i.orderable && <span className="chip warn"><span aria-hidden="true">⊘</span> {i.reason}</span>}
