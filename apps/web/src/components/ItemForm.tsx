@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { api, newKey, parseRupees } from "../api";
+import { api, newKey, parseRupees, useFetch } from "../api";
 import { CATEGORIES } from "../categories";
-import { Field, Modal } from "./ui";
+import { Field, Loading, Modal } from "./ui";
 import { rupees } from "../format";
 
 export interface Prod {
@@ -113,29 +113,45 @@ export function ItemForm({ item, all, mine, act, close, newLines, flash }: { ite
   );
 }
 
-/** Recipe: what stock one batch uses. Every change becomes a new version; old bills keep the version they used. */
-function Recipe({ item, all, act }: { item: Prod; all: Prod[]; act: ActFn }) {
+interface SavedRecipe { yieldQtyMilli: number; expectedWastageBp: number; note: string | null; lines: { inputProductId: string; qtyMilli: number }[] }
+
+/** Recipe: what stock ONE ORDER uses. It opens showing what is saved; every change becomes a new version and old bills keep theirs. */
+function Recipe(props: { item: Prod; all: Prod[]; act: ActFn }) {
+  const saved = useFetch<SavedRecipe>(props.item.has_recipe ? `/products/${props.item.id}/recipe-cost` : null);
+  if (props.item.has_recipe && !saved.data) return <Loading error={saved.error} loading={saved.loading} />;
+  return <RecipeRows {...props} saved={saved.data} />;
+}
+
+function RecipeRows({ item, all, act, saved }: { item: Prod; all: Prod[]; act: ActFn; saved: SavedRecipe | null }) {
   const inputs = all.filter((p) => p.product_line === "input" && p.active === 1);
-  const [yieldQty, setYield] = useState("1");
-  const [rows, setRows] = useState<{ id: string; qty: string }[]>([{ id: "", qty: "" }]);
-  const ok = whole(yieldQty) !== null && rows.every((r) => r.id && Number(r.qty) > 0) && rows.length > 0;
+  const order = item.sale_unit_milli; // what one order is, e.g. 6 pieces
+  const [rows, setRows] = useState<{ id: string; qty: string }[]>(() => saved
+    ? saved.lines.map((l) => ({ id: l.inputProductId, qty: String(Math.round((l.qtyMilli * order) / saved.yieldQtyMilli) / 1000) }))
+    : [{ id: "", qty: "" }]);
+  const ok = rows.every((r) => r.id && Number(r.qty) > 0) && rows.length > 0;
+  const unitName = (uom: string) => (uom === "pcs" ? "pieces" : uom);
+  const orderText = item.base_uom === "pcs" && order !== 1000 ? `one order of ${order / 1000} pieces` : "one order";
   return (
     <div>
-      <h2>Recipe {item.has_recipe ? "(saving creates a new version)" : "(none yet: this item cannot be sold until it has one)"}</h2>
-      <div className="row"><Field label={`One batch makes (${item.base_uom === "pcs" ? "pieces" : item.base_uom})`}><input inputMode="numeric" value={yieldQty} onChange={(e) => setYield(e.target.value)} /></Field></div>
+      <h2>Recipe for {orderText} {item.has_recipe ? "" : "(none yet: this item cannot be sold until it has one)"}</h2>
+      <p className="sub">Enter what {orderText} uses altogether. This much leaves the stock each time one is sold.</p>
       {rows.map((r, i) => {
         const inp = inputs.find((x) => x.id === r.id);
         return (
           <div className="row" key={i}>
             <Field label="Ingredient"><select value={r.id} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, id: e.target.value } : x)))}><option value="">Choose…</option>{inputs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-            <Field label={`Quantity used (${inp ? (inp.base_uom === "pcs" ? "pieces" : inp.base_uom) : "unit"})`}><input inputMode="decimal" value={r.qty} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} /></Field>
+            <Field label={`Used in one order (${inp ? unitName(inp.base_uom) : "unit"})`}><input inputMode="decimal" value={r.qty} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} /></Field>
+            {rows.length > 1 && <button type="button" aria-label={`Remove ${inp?.name ?? "ingredient"}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button>}
           </div>
         );
       })}
       <div className="row">
         <button type="button" onClick={() => setRows([...rows, { id: "", qty: "" }])}>Add ingredient</button>
         <button className="btn-p" type="button" disabled={!ok} onClick={() => void act(async () => {
-          await api("POST", `/products/${item.id}/recipe`, { yieldQtyMilli: whole(yieldQty)! * 1000, lines: rows.map((r) => ({ inputProductId: r.id, qtyMilli: Math.round(Number(r.qty) * 1000) })) });
+          await api("POST", `/products/${item.id}/recipe`, {
+            yieldQtyMilli: order, expectedWastageBp: saved?.expectedWastageBp ?? 0, note: saved?.note ?? undefined,
+            lines: rows.map((r) => ({ inputProductId: r.id, qtyMilli: Math.round(Number(r.qty) * 1000) })),
+          });
         }, "Recipe saved")}>Save recipe</button>
       </div>
     </div>

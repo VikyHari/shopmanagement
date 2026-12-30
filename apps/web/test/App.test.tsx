@@ -767,6 +767,29 @@ describe("reviews and exports", () => {
   });
 });
 
+describe("recipe screen", () => {
+  it("opens with the saved recipe as what one order uses, and saves it per order", async () => {
+    const user = userEvent.setup();
+    const base = { sku: "S", mrp_paise: null, perishable: 0, active: 1, pack_size_milli: null, pack_label: null, min_stock_milli: 0, storage_type: null };
+    mockApi({ permissions: ["catalog.view", "product.write", "price.write"] }, {
+      "GET /products": [
+        { ...base, id: "n1", name: "Chicken Nuggets", category_code: "chicken", product_line: "prepared", base_uom: "pcs", sale_unit_milli: 6000, sale_unit_label: "6", price_paise: 10900, has_recipe: 1, orders_now: 0, short: [] },
+        { ...base, id: "i1", name: "Frozen Nuggets", category_code: "frozen", product_line: "input", base_uom: "g", sale_unit_milli: 1000, sale_unit_label: null, price_paise: null, has_recipe: 0, orders_now: null },
+      ],
+      "GET /products/n1/recipe-cost": { yieldQtyMilli: 1000, expectedWastageBp: 500, note: null, lines: [{ inputProductId: "i1", qtyMilli: 80000 }] },
+      "POST /products/n1/recipe": { version: 2 },
+    });
+    renderAt("/menu");
+    await user.click((await screen.findAllByRole("button", { name: /Edit/ }))[0]!);
+    const used = await screen.findByLabelText("Used in one order (g)");
+    expect(used).toHaveValue("480"); // 80 g a piece is shown for what it really is: 480 g a plate
+    await user.clear(used);
+    await user.type(used, "97");
+    await user.click(screen.getByRole("button", { name: "Save recipe" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ yieldQtyMilli: 6000, expectedWastageBp: 500, lines: [{ inputProductId: "i1", qtyMilli: 97000 }] }));
+  });
+});
+
 describe("changing the report", () => {
   it("never draws one report with another report's figures", async () => {
     const user = userEvent.setup();

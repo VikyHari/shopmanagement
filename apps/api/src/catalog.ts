@@ -175,6 +175,9 @@ export function createRecipeVersion(ctx: Ctx, actor: AuthUser, productId: string
 
 export interface RecipeCost {
   version: number;
+  yieldQtyMilli: number;
+  expectedWastageBp: number;
+  note: string | null;
   costKnown: boolean;
   missingCostFor: string[];
   lines: { inputProductId: string; name: string; qtyMilli: number; costPaise: number | null }[];
@@ -190,10 +193,10 @@ export interface RecipeCost {
 export function recipeCost(ctx: Ctx, productId: string, version?: number): RecipeCost {
   const rv = ctx.db
     .prepare(
-      `SELECT rv.id, rv.version, rv.expected_wastage_bp bp, rv.yield_qty_milli y FROM recipe_version rv JOIN recipe r ON r.id = rv.recipe_id
+      `SELECT rv.id, rv.version, rv.expected_wastage_bp bp, rv.yield_qty_milli y, rv.note FROM recipe_version rv JOIN recipe r ON r.id = rv.recipe_id
        WHERE r.product_id = ? ${version ? "AND rv.version = ?" : ""} ORDER BY rv.version DESC LIMIT 1`,
     )
-    .get(...(version ? [productId, version] : [productId])) as { id: string; version: number; bp: number; y: number } | undefined;
+    .get(...(version ? [productId, version] : [productId])) as { id: string; version: number; bp: number; y: number; note: string | null } | undefined;
   if (!rv) throw new AppError("not_found", 404, "Recipe not found");
   const lines = ctx.db
     .prepare("SELECT l.input_product_id id, p.name, l.qty_milli q FROM recipe_line l JOIN product p ON p.id = l.input_product_id WHERE l.version_id = ? ORDER BY p.name")
@@ -216,7 +219,7 @@ export function recipeCost(ctx: Ctx, productId: string, version?: number): Recip
   const total = sum + wastage;
   const price = currentPrice(ctx, productId);
   return {
-    version: rv.version, costKnown: missing.length === 0, missingCostFor: missing, lines: outLines,
+    version: rv.version, yieldQtyMilli: rv.y, expectedWastageBp: rv.bp, note: rv.note, costKnown: missing.length === 0, missingCostFor: missing, lines: outLines,
     ingredientCostPaise: sum, wastageAllowancePaise: wastage, totalCostPaise: total, pricePaise: price,
     marginPaise: price !== null && missing.length === 0 ? price - total : null,
     foodCostBp: price && missing.length === 0 ? Math.round((total * 10000) / price) : null,
