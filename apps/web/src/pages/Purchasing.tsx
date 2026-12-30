@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { UNITS, type BaseUom, api, fmtQty, newKey, parseRupees, useFetch } from "../api";
 import { useAuth } from "../auth";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
@@ -213,6 +213,8 @@ function SupplierPay({ act }: { act: Act }) {
   const [f, setF] = useState({ supplierId: "", amount: "", method: "gpay", reference: "", note: "" });
   const amt = parseRupees(f.amount);
   const row = owed.data?.rows.find((r) => r.supplierId === f.supplierId);
+  // one key for what is on the form: pressing twice cannot pay twice, and any change makes a new payment
+  const payKey = useMemo(newKey, [f]);
   return (
     <div className="card">
       <h2>Supplier payments</h2>
@@ -235,7 +237,7 @@ function SupplierPay({ act }: { act: Act }) {
       </div>
       {row && <p className="sub">Currently owed to {row.supplier}: {rupees(row.outstandingPaise)}</p>}
       <button className="btn-p" type="button" disabled={!f.supplierId || amt === null || (f.method === "gpay" && !f.reference.trim())} onClick={() => void act(async () => {
-        await api("POST", "/supplier-payments", { supplierId: f.supplierId, amountPaise: amt, method: f.method, reference: f.method === "gpay" ? f.reference : undefined, note: f.note || undefined });
+        await api("POST", "/supplier-payments", { supplierId: f.supplierId, amountPaise: amt, method: f.method, reference: f.method === "gpay" ? f.reference : undefined, note: f.note || undefined }, payKey);
         setF({ ...f, amount: "", reference: "", note: "" });
         await Promise.all([owed.reload(), paid.reload()]);
       }, "Payment recorded")}>Record payment</button>

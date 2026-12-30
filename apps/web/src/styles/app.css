@@ -778,3 +778,7 @@ label:has(>input[type=checkbox]),label:has(>input[type=radio]),.row label.sub,la
 .order-no{font-family:Georgia,serif;font-size:40px;letter-spacing:.04em}
 .build .cust-bar{padding:10px 14px}
 .build .cust-bar button{min-width:136px;flex:none;white-space:nowrap}
+
+/* a message shown under the button that was pressed */
+.notice-here{flex:1 0 100%;width:100%;grid-column:1 / -1;margin:8px 0}
+.notice-here .notice{margin:0;white-space:normal}

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ApiError } from "../api";
 
@@ -14,7 +14,32 @@ export function PageHeader({ title, sub, children }: { title: string; sub?: stri
 /** Errors and confirmations always carry an icon and words, never colour alone. */
 export function Notice({ kind, children }: { kind: "ok" | "bad" | "warn"; children: ReactNode }) {
   const icon = kind === "ok" ? "✓" : kind === "bad" ? "⚠" : "⏳";
-  return <p className={`chip ${kind} notice`} role={kind === "bad" ? "alert" : "status"}><span aria-hidden="true">{icon}</span> {children}</p>;
+  const place = useRef<HTMLElement | null>(null);
+  const [near, setNear] = useState<HTMLElement | null>(null);
+  const said = typeof children === "string" ? children : Array.isArray(children) ? children.join("") : "";
+  // the answer to a button press is shown under that button, not at the top of a long page
+  useLayoutEffect(() => {
+    if (kind === "warn" || !pressed || !pressed.button.isConnected || Date.now() - pressed.at > 30_000) return;
+    const host = document.createElement("div");
+    host.className = "notice-here";
+    pressed.button.insertAdjacentElement("afterend", host);
+    place.current = host;
+    setNear(host);
+    host.scrollIntoView?.({ block: "nearest" });
+    return () => { host.remove(); place.current = null; setNear(null); };
+  }, [kind, said]);
+  // the button can go away with its card (an approved row, say): then the message returns to its own place
+  useEffect(() => { if (near && !near.isConnected) setNear(null); });
+  const message = <p className={`chip ${kind} notice`} role={kind === "bad" ? "alert" : "status"}><span aria-hidden="true">{icon}</span> {children}</p>;
+  return near ? createPortal(message, near) : message;
+}
+
+let pressed: { button: Element; at: number } | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    const button = e.target instanceof Element ? e.target.closest("button") : null;
+    if (button) pressed = { button, at: Date.now() };
+  }, true);
 }
 
 export const errText = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e));

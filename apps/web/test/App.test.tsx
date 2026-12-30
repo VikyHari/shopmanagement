@@ -662,6 +662,11 @@ describe("purchasing", () => {
     await user.click(pay);
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/supplier-payments")).toBe(true));
     expect(calls.find((c) => c.path === "/supplier-payments" && c.method === "POST")!.body).toMatchObject({ supplierId: "sup1", amountPaise: 50050, method: "gpay", reference: "GP123" });
+    // the server refuses a payment without this key
+    expect(calls.find((c) => c.path === "/supplier-payments" && c.method === "POST")!.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
+    // the answer appears right under the button that was pressed
+    const said = await screen.findByText("Payment recorded");
+    expect(said.closest(".notice-here")?.previousElementSibling).toBe(screen.getByRole("button", { name: "Record payment" }));
   });
 
   it("creates an order with exact paise and quantities in base units, with an idempotency key", async () => {
