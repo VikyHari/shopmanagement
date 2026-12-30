@@ -11,12 +11,13 @@ export const CLEARED = [
   "upi_settlement_line", "upi_settlement", "supplier_payment", "capital_entry", "reserve_movement", "expense", "cash_movement", "shift_verification", "shift_close", "shift", "pos_session",
   "variance_event", "variance", "count_line", "count_session", "outward_issue", "outward_line", "outward_doc",
   "batch_hold", "batch", "supplier_invoice", "grn_line", "grn", "po_status_event", "po_line", "purchase_order",
+  "loyalty_entry", "loyalty_member", "feedback",
   "temp_log", "checklist_done", "in_charge", "business_review", "idempotency_key",
 ];
 export const KEPT = [
   "role", "user", "user_role", "session", "login_attempt", "uom", "product_category", "product", "product_price", "recipe", "recipe_version", "recipe_line", "supplier",
   "billing_config", "business_target", "expense_class", "licence", "checklist_def", "storage_place", "dining_table", "shop_qr", "order_wifi", "owner_name",
-  "delivery_partner", "delivery_item_map", "audit_log", "backup_run",
+  "delivery_partner", "delivery_item_map", "guest_config", "audit_log", "backup_run",
 ];
 // approvals are cleared too, except the ones a kept price still points to
 const UNUSED = "SELECT id FROM approval_request WHERE id NOT IN (SELECT approval_id FROM product_price WHERE approval_id IS NOT NULL)";

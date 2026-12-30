@@ -5,6 +5,7 @@ import { ApiError, api, newKey } from "../api";
 import { rupees } from "../format";
 import { dishPhoto } from "../dishPhotos";
 import DishTray from "../components/DishTray";
+import GuestHome from "../components/GuestHome";
 import { useTheme } from "../useTheme";
 
 interface MenuItem { id: string; name: string; category: string; categoryName?: string; line: string; pricePaise: number; unitLabel: string | null; orderable: boolean; maxQty: number; reason: string | null }
@@ -23,6 +24,8 @@ export default function TableOrder() {
   const [picks, setPicks] = useState<string[]>([]); // one entry per portion, in the order tapped: that is also Undo
   const cart = useMemo(() => picks.reduce<Record<string, number>>((c, id) => ({ ...c, [id]: (c[id] ?? 0) + 1 }), {}), [picks]);
   const [step, setStep] = useState<"tray" | "order">("tray");
+  const [home, setHome] = useState(true); // the scan opens the home screen; "View menu" opens the menu
+  const [peek, setPeek] = useState(false); // the home screen opened from the order status page
   const [section, setSection] = useState<string | null>(null);
   const [phone, setPhone] = useState(""), [name, setName] = useState(""), [note, setNote] = useState("");
   const [order, setOrder] = useState<Order | null>(null);
@@ -95,6 +98,7 @@ export default function TableOrder() {
 
   if (problem && !offWifi) return <main className="cust"><div className="card" role="alert"><h1>Table ordering</h1><p>{problem}</p><button type="button" onClick={() => void loadMenu()}>Try again</button></div></main>;
   if (!menu) return <main className="cust"><div className="center" role="status">Loading the menu…</div></main>;
+  if (peek || (home && !order)) return <GuestHome token={token} onMenu={() => { setHome(false); setPeek(false); window.scrollTo?.(0, 0); }} menuLabel={order ? "Back to my order" : "View menu"} />;
 
   if (order) {
     const done = [true, paid, served];
@@ -114,6 +118,7 @@ export default function TableOrder() {
           {order.status === "placed" && <button type="button" onClick={() => void cancel()}>Cancel this order</button>}
           {err && <Notice kind="bad" onClose={() => setErr(null)}>{err}</Notice>}
           {(dead || paid) && <button type="button" className="btn-p" onClick={another}>Order something else</button>}
+          <button type="button" onClick={() => setPeek(true)}>Rewards, feedback and more</button>
         </div>
       </main>
     );
@@ -129,7 +134,7 @@ export default function TableOrder() {
   const money = <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? <span className="sub"> + {menu.gstRateBp / 100}% GST = <b>{rupees(total + Math.round((total * menu.gstRateBp) / 10000))}</b></span> : null}</span>;
   const top = (
     <header className="tray-top">
-      {step === "tray" ? <img src="/moon11-logo.png" alt="Moon :11 Cafe" /> : <button type="button" onClick={() => setStep("tray")}>‹ Add more</button>}
+      {step === "tray" ? <button type="button" className="tray-home" aria-label="Back to home" onClick={() => setHome(true)}><img src="/moon11-logo.png" alt="Moon :11 Cafe" /></button> : <button type="button" onClick={() => setStep("tray")}>‹ Add more</button>}
       {step === "tray" && <div className="row">
         <button type="button" disabled={!count} onClick={() => setPicks((p) => p.slice(0, -1))}>↶ Undo</button>
         <button type="button" disabled={!count} onClick={() => setPicks([])}>Clear</button>

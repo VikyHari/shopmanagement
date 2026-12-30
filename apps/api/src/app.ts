@@ -28,6 +28,7 @@ import { existingByClientId } from "./sales.js";
 import { exportCsv } from "./exports.js";
 import { recordReview, reviewPack, reviewPlan } from "./reviews.js";
 import { addPartner, configurePartner, listPartners, mapItem, partnerEvent, receiveOrder, sendPending, type Sender, verifySignature } from "./delivery.js";
+import { changeStamps, guestHome, guestSettings, joinRewards, leaveFeedback, setGuestSettings, stampCard } from "./guest.js";
 import { assertOnCafeWifi, onCafeNetwork, publicWifi, registerCafeNetwork, setWifiCheck, setWifiDetails, wifiStatus } from "./cafewifi.js";
 import { drawerDetail, orderHistory, purchaseDocument } from "./history.js";
 import { LIMITS, listPosBills, rotateShopQr, setShopQrActive, shopQr, addTable, billOrder, cancelOrder, placeStaffOrder, listOrders, listTables, makeLimiter, placeOrder, publicMenu, rotateTable, setOrderStatus, setTableActive, viewOrder } from "./tableorders.js";
@@ -505,6 +506,12 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
     assertOnCafeWifi(ctx, req.ip);
     return reply.status(201).send(placeOrder(ctx, token, b));
   });
+  // the customer's home screen: stamp card, links, Wi-Fi and suggestion box
+  const qr = z.string().max(64);
+  app.get("/public/home/:token", async (req) => { pubRead(req); return guestHome(ctx, z.object({ token: qr }).parse(req.params).token); });
+  app.post("/public/rewards/join", async (req) => { pubWrite(req); const b = z.object({ token: qr, phone: z.string().max(20), name: z.string().max(60).optional() }).parse(req.body); return { ...joinRewards(ctx, b.token, b.phone, b.name), name: null }; });
+  app.post("/public/rewards/card", async (req) => { pubRead(req); return { ...stampCard(ctx, z.object({ phone: z.string().max(20) }).parse(req.body).phone), name: null }; /* the name is for staff only */ });
+  app.post("/public/feedback", async (req, reply) => { pubWrite(req); const b = z.object({ token: qr, message: z.string().max(1000) }).parse(req.body); leaveFeedback(ctx, b.token, b.message); return reply.status(201).send({ ok: true }); });
   app.post("/public/orders/view", async (req) => { pubRead(req); const b = z.object({ orderNo: z.string().max(40), phone: z.string().max(20) }).parse(req.body); return viewOrder(ctx, b.orderNo, b.phone); });
   app.post("/public/orders/cancel", async (req) => { pubWrite(req); const b = z.object({ orderNo: z.string().max(40), phone: z.string().max(20) }).parse(req.body); return cancelOrder(ctx, b.orderNo, b.phone); });
   // ---- food delivery partners: signed webhook in, outbox out ----
@@ -537,6 +544,10 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.post("/delivery/partners/:code", async (req) => { const b = z.object({ enabled: z.boolean().optional(), storeRef: z.string().max(60).optional() }).parse(req.body); configurePartner(ctx, me(req), z.object({ code: z.string() }).parse(req.params).code, b); return { ok: true }; });
   app.post("/delivery/map", async (req) => { const b = z.object({ partnerCode: z.string(), partnerItemId: z.string().max(64), productId: z.string() }).parse(req.body); mapItem(ctx, me(req), b.partnerCode, b.partnerItemId, b.productId); return { ok: true }; });
   app.post("/delivery/send", { preHandler: need("pos.sell") }, async () => sendPending(ctx, opts.deliverySend));
+  app.get("/rewards/:phone", { preHandler: need("pos.sell") }, async (req) => stampCard(ctx, z.object({ phone: z.string().max(20) }).parse(req.params).phone));
+  app.post("/rewards/:phone/:action", async (req) => { const p = z.object({ phone: z.string().max(20), action: z.enum(["stamp", "redeem"]) }).parse(req.params); return changeStamps(ctx, me(req), p.phone, p.action); });
+  app.get("/guest-settings", async (req) => guestSettings(ctx, me(req)));
+  app.post("/guest-settings", async (req) => setGuestSettings(ctx, me(req), z.object({ reviewUrl: z.string().max(300), instagramUrl: z.string().max(300), rewardsOn: z.boolean(), stampsNeeded: z.number().int().min(1).max(30), reward: z.string().max(60) }).parse(req.body)));
   app.get("/order-wifi", async (req) => wifiStatus(ctx, me(req), req.ip));
   app.post("/order-wifi/register", async (req) => { registerCafeNetwork(ctx, me(req), req.ip); return wifiStatus(ctx, me(req), req.ip); });
   app.post("/order-wifi/enabled", async (req) => { setWifiCheck(ctx, me(req), z.object({ enabled: z.boolean() }).parse(req.body).enabled); return wifiStatus(ctx, me(req), req.ip); });

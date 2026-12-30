@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openShift } from "../src/cash.js";
+import { changeStamps, guestHome, joinRewards, leaveFeedback, stampCard } from "../src/guest.js";
 import { CLEARED, KEPT, clearTradingRecords } from "../src/cleartrade.js";
 import { drawerDetail, orderHistory, purchaseDocument } from "../src/history.js";
 import { logTemperature } from "../src/compliance.js";
@@ -103,6 +104,27 @@ describe("looking back", () => {
     const doc = purchaseDocument(s.env.ctx, po);
     expect(doc.lines.length).toBeGreaterThan(0);
     expect(doc.deliveries.length).toBeGreaterThan(0);
+  });
+});
+
+describe("customer home screen", () => {
+  it("stamps paid phone orders, gives the free item once the card is full, and keeps suggestions anonymous", async () => {
+    const s = await cafe();
+    openShift(s.env.ctx, s.cash, 100_000);
+    const { token } = s.env.db.prepare("SELECT token FROM dining_table LIMIT 1").get() as { token: string };
+    s.order();
+    const phone = (s.env.db.prepare("SELECT phone FROM table_order LIMIT 1").get() as { phone: string }).phone;
+    expect(joinRewards(s.env.ctx, token, phone, "Ravi")).toMatchObject({ stamps: 0, needed: 9, reward: "Tea" });
+    billOrder(s.env.ctx, s.cash, listOrders(s.env.ctx, s.cash)[0]!.id, [{ method: "cash", amountPaise: 8000 }]);
+    expect(stampCard(s.env.ctx, phone).stamps).toBe(1);
+    expect(() => changeStamps(s.env.ctx, s.cash, phone, "redeem")).toThrow(/Needs 9 stamps/);
+    for (let i = 0; i < 8; i++) changeStamps(s.env.ctx, s.cash, phone, "stamp");
+    expect(stampCard(s.env.ctx, phone).freeReady).toBe(1);
+    expect(changeStamps(s.env.ctx, s.cash, phone, "redeem").stamps).toBe(0);
+    leaveFeedback(s.env.ctx, token, "More sauce please");
+    expect(s.env.db.prepare("SELECT * FROM feedback").all()).toEqual([expect.objectContaining({ message: "More sauce please" })]);
+    expect(guestHome(s.env.ctx, token)).toMatchObject({ reviewUrl: "", instagramUrl: "", rewards: { needed: 9, reward: "Tea" } });
+    expect(() => guestHome(s.env.ctx, "nope")).toThrow();
   });
 });
 

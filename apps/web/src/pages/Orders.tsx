@@ -3,6 +3,7 @@ import { api, newKey, useFetch } from "../api";
 import { useAuth } from "../auth";
 import { CafeWifi } from "../components/CafeWifi";
 import PastOrders from "../components/PastOrders";
+import GuestDesk from "../components/GuestDesk";
 import { StatusChip, type Tone } from "../components/StatusChip";
 import { Card } from "../components/Tbl";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
@@ -28,6 +29,7 @@ export default function Orders() {
       <Board />
       <PastOrders />
       <CafeWifi />
+      <GuestDesk />
     </>
   );
 }

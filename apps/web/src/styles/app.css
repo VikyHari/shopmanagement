@@ -803,3 +803,27 @@ label:has(>input[type=checkbox]),label:has(>input[type=radio]),.row label.sub,la
   body.printing-doc .doc .row{display:flex}
   body.printing-doc .doc .scroll{overflow:visible}
 }
+
+/* customer home screen after the table QR */
+.guest{display:flex;flex-direction:column;gap:10px;padding-bottom:28px}
+.guest-cover{text-align:center;background:#111;color:#fff;border-radius:18px;padding:18px 12px}
+.guest-cover img{width:112px;height:112px;object-fit:contain;border-radius:20px}
+.guest-cover h1{margin:6px 0 2px;color:#fff}
+.guest-cover p{margin:0;color:#ccc}
+.guest-row{margin:0;display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:10px 16px;border:1px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);font-weight:600;font-size:16px;text-align:left;text-decoration:none;justify-content:flex-start}
+.guest-row>span{width:34px;height:34px;border-radius:50%;background:var(--bg);display:grid;place-items:center;flex:none}
+.guest-card{border:1px solid var(--border);border-radius:14px;background:var(--card);padding:14px 16px}
+.stamps{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:8px 0}
+.stamps li{width:28px;height:28px;border-radius:50%;border:2px dashed var(--border);display:grid;place-items:center;font-weight:700}
+.stamps li.on{border-style:solid;border-color:var(--text);background:var(--text);color:var(--card)}
+.tray-home{background:none;border:0;padding:0;box-shadow:none;height:auto;min-height:0}
+.sudoku{display:flex;flex-direction:column;gap:10px;align-items:center}
+.sudoku-grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));width:min(342px,100%);border:2px solid var(--text)}
+.sudoku-grid button{aspect-ratio:1;min-height:0;min-width:0;height:auto;padding:0;border:1px solid var(--border);border-radius:0;background:var(--card);color:var(--text);font-size:17px;font-weight:500}
+.sudoku-grid button.given{font-weight:700;background:var(--bg)}
+.sudoku-grid button.wrong{color:var(--error);text-decoration:underline}
+.sudoku-grid button.br{border-right:2px solid var(--text)}
+.sudoku-grid button.bb{border-bottom:2px solid var(--text)}
+.sudoku-grid button[aria-pressed="true"]{outline:3px solid var(--text);outline-offset:-3px}
+.sudoku-pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:min(342px,100%)}
+.sudoku-pad button{min-width:0;padding:0}

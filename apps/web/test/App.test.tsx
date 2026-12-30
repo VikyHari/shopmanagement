@@ -824,6 +824,37 @@ describe("messages after a button press", () => {
   });
 });
 
+const openMenu = async () => { await userEvent.click(await screen.findByRole("button", { name: /View menu/ }).catch(() => document.body)); };
+
+describe("customer home screen", () => {
+  it("offers the stamp card, menu, Wi-Fi, suggestion box and Sudoku, and hides links that are not set", async () => {
+    const user = userEvent.setup();
+    const calls0 = () => calls;
+    mockApi(null, {
+      "GET /public/table/tok": { table: "T5", tables: null, stopped: false, gstMode: "none", gstRateBp: 0, limits: { qtyPerLine: 20, noteChars: 200 }, items: [] },
+      "GET /public/home/tok": { reviewUrl: "", instagramUrl: "https://instagram.com/x", rewards: { needed: 9, reward: "Tea" }, wifi: null },
+      "POST /public/rewards/join": { phone: "9876543210", name: null, stamps: 0, needed: 9, reward: "Tea", freeReady: 0 },
+      "POST /public/feedback": { ok: true },
+    });
+    renderAt("/t/tok");
+    await user.click(await screen.findByRole("button", { name: /Start earning rewards/ }));
+    await user.type(screen.getByLabelText("Mobile number"), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Get my stamp card" }));
+    expect(await screen.findByText(/stamps towards a free Tea/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Google review/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Instagram/ })).toHaveAttribute("href", "https://instagram.com/x");
+    await user.click(screen.getByRole("button", { name: /Suggestion box/ }));
+    await user.type(screen.getByLabelText(/What did you like/), "Nice place");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls0().find((c) => c.path === "/public/feedback")?.body).toEqual({ token: "tok", message: "Nice place" }));
+    await user.click(screen.getByRole("button", { name: /Play Sudoku/ }));
+    expect(screen.getAllByRole("button", { name: /^Row \d column \d/ })).toHaveLength(81);
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("button", { name: /View menu/ }));
+    expect(await screen.findByRole("heading", { name: "Build your tray" })).toBeInTheDocument();
+  });
+});
+
 describe("customer table ordering", () => {
   const MENU = { table: "T5", tables: null, stopped: false, gstMode: "none", gstRateBp: 0, limits: { qtyPerLine: 20, noteChars: 200 }, items: [
     { id: "cola", name: "Cola", category: "drinks", line: "packaged", pricePaise: 4000, unitLabel: null, orderable: true, maxQty: 3, reason: null },
@@ -834,6 +865,7 @@ describe("customer table ordering", () => {
     const user = userEvent.setup();
     mockApi(null, { "GET /public/table/tok": MENU, "POST /public/table/tok/orders": ORDER });
     renderAt("/t/tok");
+    await openMenu();
     expect(await screen.findByRole("heading", { name: "Table T5" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "snacks" }));
     expect(screen.getByText("Sold out")).toBeInTheDocument(); // not colour alone
@@ -863,6 +895,7 @@ describe("customer table ordering", () => {
     const user = userEvent.setup();
     mockApi(null, { "GET /public/table/shop": { ...MENU, table: null, tables: ["T5", "T6"] }, "POST /public/table/shop/orders": { ...ORDER, table: "T6" } });
     renderAt("/t/shop");
+    await openMenu();
     expect(await screen.findByRole("heading", { name: "Order from your table" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add one Cola" }));
     await user.click(screen.getByRole("button", { name: "Review order" }));
@@ -879,6 +912,7 @@ describe("customer table ordering", () => {
     const user = userEvent.setup();
     mockApi(null, { "GET /public/table/tok": { ...MENU, wifi: { required: true, here: false, ssid: "Moon :11 Cafe Guest", password: "playeat123" } } });
     renderAt("/t/tok");
+    await openMenu();
     const box = await screen.findByRole("alert", { name: "Connect to our Wi-Fi" });
     expect(box).toHaveTextContent("Moon :11 Cafe Guest");
     expect(box).toHaveTextContent("playeat123");
@@ -895,6 +929,7 @@ describe("customer table ordering", () => {
     const user = userEvent.setup();
     mockApi(null, { "GET /public/table/tok": MENU });
     renderAt("/t/tok");
+    await openMenu();
     await screen.findByRole("heading", { name: "Table T5" });
     for (let i = 0; i < 5; i++) if (!(screen.getByRole("button", { name: "Add one Cola" }) as HTMLButtonElement).disabled) await user.click(screen.getByRole("button", { name: "Add one Cola" }));
     expect(screen.getByRole("button", { name: "Add one Cola" })).toBeDisabled();
@@ -904,6 +939,7 @@ describe("customer table ordering", () => {
     localStorage.setItem("cipl.table-order.tok", JSON.stringify({ orderNo: "T5-ABCD", phone: "9876543210" }));
     mockApi(null, { "GET /public/table/tok": MENU, "POST /public/orders/view": { ...ORDER, status: "billed", payment: "paid" } });
     renderAt("/t/tok");
+    await openMenu();
     const st = await screen.findByLabelText("Order status");
     expect(st).toHaveTextContent("✓ Paid");
     expect(st).toHaveTextContent("○ Served");
