@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 
 export class ApiError extends Error {
   constructor(public code: string, message: string, public status: number) {
@@ -21,18 +21,18 @@ export async function api<T>(method: "GET" | "POST" | "PATCH", path: string, bod
 export const newKey = () => crypto.randomUUID();
 
 export function useFetch<T>(path: string | null, refreshMs?: number) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [loading, setLoading] = useState(path !== null);
+  // what was loaded is kept with the path it came from, so one screen's figures are never shown as another's
+  const [got, setGot] = useState<{ path: string; data: T | null; error: ApiError | null } | null>(null);
+  const latest = useRef(path);
+  latest.current = path;
   const reload = useCallback(async () => {
     if (path === null) return;
     try {
-      setData(await api<T>("GET", path));
-      setError(null);
+      const data = await api<T>("GET", path);
+      if (latest.current === path) setGot({ path, data, error: null });
     } catch (e) {
-      setError(e instanceof ApiError ? e : new ApiError("error", String(e), 0));
-    } finally {
-      setLoading(false);
+      const error = e instanceof ApiError ? e : new ApiError("error", String(e), 0);
+      if (latest.current === path) setGot((g) => ({ path, data: g?.path === path ? g.data : null, error }));
     }
   }, [path]);
   useEffect(() => {
@@ -41,7 +41,8 @@ export function useFetch<T>(path: string | null, refreshMs?: number) {
     const t = setInterval(() => void reload(), refreshMs);
     return () => clearInterval(t);
   }, [reload, refreshMs]);
-  return { data, error, loading, reload };
+  const mine = got !== null && got.path === path ? got : null;
+  return { data: mine?.data ?? null, error: mine?.error ?? null, loading: path !== null && !mine, reload };
 }
 
 /** "125.50" -> 12550 paise. Returns null when the text is not a valid amount. */

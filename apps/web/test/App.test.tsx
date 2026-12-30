@@ -767,6 +767,21 @@ describe("reviews and exports", () => {
   });
 });
 
+describe("changing the report", () => {
+  it("never draws one report with another report's figures", async () => {
+    const user = userEvent.setup();
+    mockApi({ permissions: ["reports.business", "stock.view"] }, {
+      "GET /reports/daily-sales": { billCount: 0, grossPaise: 0, discountPaise: 0, netPaise: 0, cogsPaise: 0, marginPaise: 0, byMethod: {}, voidedCount: 0, voidedPaise: 0, bySeller: [] },
+      "GET /reports/stock-valuation": { batches: [], totalPaise: 0, expiredPaise: 0 },
+    });
+    renderAt("/reports");
+    await screen.findByText("Gross sales");
+    await user.selectOptions(screen.getByLabelText("Report"), "stock-valuation");
+    expect(await screen.findByText(/Total stock value/)).toBeInTheDocument();
+    expect(screen.queryByText("Something went wrong on this screen")).not.toBeInTheDocument();
+  });
+});
+
 describe("messages after a button press", () => {
   it("shows the end-of-day closing error in a popup after Close the register", async () => {
     const user = userEvent.setup();
