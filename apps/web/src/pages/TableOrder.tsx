@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { ApiError, api, newKey } from "../api";
 import { rupees } from "../format";
+import { dishPhoto } from "../dishPhotos";
+import DishTray from "../components/DishTray";
 import { useTheme } from "../useTheme";
 
 interface MenuItem { id: string; name: string; category: string; categoryName?: string; line: string; pricePaise: number; unitLabel: string | null; orderable: boolean; maxQty: number; reason: string | null }
@@ -17,7 +19,10 @@ export default function TableOrder() {
   const { token = "" } = useParams();
   const [menu, setMenu] = useState<Menu | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [picks, setPicks] = useState<string[]>([]); // one entry per portion, in the order tapped: that is also Undo
+  const cart = useMemo(() => picks.reduce<Record<string, number>>((c, id) => ({ ...c, [id]: (c[id] ?? 0) + 1 }), {}), [picks]);
+  const [step, setStep] = useState<"tray" | "order">("tray");
+  const [section, setSection] = useState<string | null>(null);
   const [phone, setPhone] = useState(""), [name, setName] = useState(""), [note, setNote] = useState("");
   const [order, setOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
@@ -57,9 +62,13 @@ export default function TableOrder() {
   }, [open, order, phone]);
 
   const items = menu?.items ?? [];
-  const count = Object.values(cart).reduce((a, n) => a + n, 0);
+  const count = picks.length;
   const total = useMemo(() => items.reduce((a, i) => a + (cart[i.id] ?? 0) * i.pricePaise, 0), [items, cart]);
-  const change = (i: MenuItem, d: number) => setCart((c) => { const n = Math.max(0, Math.min((c[i.id] ?? 0) + d, i.maxQty)); const { [i.id]: _, ...rest } = c; return n ? { ...rest, [i.id]: n } : rest; });
+  const change = (i: MenuItem, d: 1 | -1) => setPicks((p) => {
+    if (d > 0) return p.filter((id) => id === i.id).length < i.maxQty ? [...p, i.id] : p;
+    const at = p.lastIndexOf(i.id);
+    return at < 0 ? p : p.filter((_, n) => n !== at);
+  });
   const tableOk = menu?.tables ? menu.tables.includes(chosen) : true;
   const pick = (t: string) => { setChosen(t); try { localStorage.setItem(`cipl.table.${token}`, t); } catch { /* optional */ } };
   const phoneOk = /^[6-9]\d{9}$/.test(phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, ""));
@@ -69,7 +78,7 @@ export default function TableOrder() {
     try {
       const o = await api<Order>("POST", `/public/table/${token}/orders`, { table: menu?.tables ? chosen : undefined, phone, name: name || undefined, note: note || undefined, clientKey: key.current, lines: Object.entries(cart).map(([productId, qty]) => ({ productId, qty })) });
       try { localStorage.setItem(saved(token), JSON.stringify({ orderNo: o.orderNo, phone })); } catch { /* optional */ }
-      setOrder(o); setCart({}); key.current = newKey();
+      setOrder(o); setPicks([]); setStep("tray"); key.current = newKey();
     } catch (e) {
       setErr(e instanceof ApiError && e.status !== 0 ? e.message : "Could not reach the restaurant. Check your internet and press Place order again; it will not be sent twice.");
       if (e instanceof ApiError && (e.status === 409 || e.status === 403)) void loadMenu();
@@ -89,7 +98,7 @@ export default function TableOrder() {
     const dead = order.status === "rejected" || order.status === "cancelled";
     return (
       <main className="cust">
-        <header className="top"><div><h1>Table {order.table}</h1><p className="sub">Order <b>{order.orderNo}</b></p></div></header>
+        <header><h1>Table {order.table}</h1><p>Your order number</p><p className="order-no">{order.orderNo}</p></header>
         <div className="card" aria-label="Order status" aria-live="polite">
           {dead
             ? <p><span className="chip bad"><span aria-hidden="true">✕</span> {order.status === "rejected" ? "Sorry, we could not take this order" : "Order cancelled"}</span></p>
@@ -109,14 +118,27 @@ export default function TableOrder() {
   const cats = [...new Set(items.map((i) => i.category))];
   const heading = menu.table ? `Table ${menu.table}` : chosen && tableOk ? `Table ${chosen}` : "Order from your table";
   const gstNote = menu.gstMode === "inclusive" ? "Inclusive of GST" : menu.gstMode === "exclusive" ? `Prices exclude GST. ${menu.gstRateBp / 100}% GST is added to your bill` : null;
+  const names = picks.map((id) => items.find((i) => i.id === id)?.name ?? "");
+  const lines = items.filter((i) => cart[i.id]);
+  const open1 = section && cats.includes(section) ? section : cats[0];
+  const title = (c: string) => items.find((i) => i.category === c)?.categoryName ?? c;
+  const money = <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? <span className="sub"> + {menu.gstRateBp / 100}% GST = <b>{rupees(total + Math.round((total * menu.gstRateBp) / 10000))}</b></span> : null}</span>;
+  const top = (
+    <header className="tray-top">
+      {step === "tray" ? <img src="/moon11-logo.png" alt="Moon :11 Cafe" /> : <button type="button" onClick={() => setStep("tray")}>‹ Add more</button>}
+      {step === "tray" && <div className="row">
+        <button type="button" disabled={!count} onClick={() => setPicks((p) => p.slice(0, -1))}>↶ Undo</button>
+        <button type="button" disabled={!count} onClick={() => setPicks([])}>Clear</button>
+      </div>}
+    </header>
+  );
   return (
-    <main className="cust paper">
-      <header className="paper-head">
-        <img src="/moon11-logo.png" alt="Moon :11 Cafe: Where Taste Meets Moonlight" />
-        <h1>The food menu</h1>
+    <main className="cust paper build">
+      {top}
+      <div className="tray-title">
+        <h1>{step === "tray" ? "Build your tray" : "Your order"}</h1>
         <h2 className="paper-table">{heading}</h2>
-        <p className="sub">Choose what you would like. Pay at the counter or your table.</p>
-      </header>
+      </div>
       {offWifi && menu.wifi && (
         <section className="paper-box" aria-label="Connect to our Wi-Fi" role="alert">
           <h2>Connect to our Wi-Fi to order</h2>
@@ -130,45 +152,68 @@ export default function TableOrder() {
           <p className="sub">You can also order at the counter.</p>
         </section>
       )}
-      {menu.tables && (
-        <section className="paper-box" aria-label="Your table">
-          <h2>Which table are you at?</h2>
-          {menu.tables.length === 0 ? <p>No tables are open for ordering. Please ask the staff.</p>
-            : <div className="row" role="group" aria-label="Choose your table">{menu.tables.map((t) => <button key={t} type="button" className={chosen === t ? "btn-p" : undefined} aria-pressed={chosen === t} onClick={() => pick(t)}>{t}</button>)}</div>}
-        </section>
-      )}
       {menu.stopped && <div className="paper-box" role="alert"><span className="chip warn"><span aria-hidden="true">⚠</span> Some food is not available right now</span></div>}
-      <div className="paper-cols">
-        {cats.map((c) => (
-          <section key={c} className="paper-sec" aria-label={items.find((i) => i.category === c)?.categoryName ?? c}>
-            <h2>{items.find((i) => i.category === c)?.categoryName ?? c}</h2>
-            {items.filter((i) => i.category === c).map((i) => (
-              <div key={i.id} className="paper-item">
-                <div className="nm">{i.name}{i.unitLabel ? <span className="sub"> · {i.unitLabel}</span> : null}</div>
-                <div className="pr">{rupees(i.pricePaise)}</div>
-                {i.orderable
-                  ? <div className="row"><button type="button" aria-label={`Remove one ${i.name}`} disabled={!cart[i.id]} onClick={() => change(i, -1)}>−</button><span aria-live="polite">{cart[i.id] ?? 0}</span><button type="button" aria-label={`Add one ${i.name}`} disabled={(cart[i.id] ?? 0) >= i.maxQty} onClick={() => change(i, 1)}>+</button></div>
-                  : <span className="chip warn"><span aria-hidden="true">⊘</span> {i.reason}</span>}
+      {step === "tray" ? <>
+        <DishTray names={names} />
+        <nav className="tray-chips" aria-label="Menu sections">
+          {cats.map((c) => {
+            const n = items.reduce((a, i) => a + (i.category === c ? cart[i.id] ?? 0 : 0), 0);
+            return <button key={c} type="button" aria-pressed={c === open1} onClick={() => setSection(c)}>{title(c)}{n > 0 && <b>{n}</b>}</button>;
+          })}
+        </nav>
+        <div className="tray-grid">
+          {items.filter((i) => i.category === open1).map((i) => {
+            const src = dishPhoto(i.name), q = cart[i.id] ?? 0;
+            return (
+              <div key={i.id} className={q ? "tray-pick on" : "tray-pick"}>
+                <button type="button" className="add" aria-label={`Add one ${i.name}`} disabled={!i.orderable || q >= i.maxQty} onClick={() => change(i, 1)}>
+                  <span className="thumb">{src ? <img src={src} alt="" loading="lazy" /> : <i aria-hidden="true">{i.name[0]}</i>}</span>
+                  <span className="nm">{i.name}{i.unitLabel ? <span className="sub"> · {i.unitLabel}</span> : null}</span>
+                  <span className="pr">{rupees(i.pricePaise)}</span>
+                </button>
+                {q > 0 && <><span className="tray-count" aria-live="polite">{q}</span><button type="button" className="less" aria-label={`Remove one ${i.name}`} onClick={() => change(i, -1)}>−</button></>}
+                {!i.orderable && <span className="chip warn"><span aria-hidden="true">⊘</span> {i.reason}</span>}
               </div>
-            ))}
+            );
+          })}
+        </div>
+        <p className="paper-foot">All prices in INR{gstNote ? ` • ${gstNote}` : ""}<br />Pictures are for illustration, not our own dishes. <a href="/dishes/credits.html">Photo credits</a><br /><b>Moon :11 Cafe</b></p>
+        <div className="cust-bar">
+          {money}
+          <button type="button" className="btn-p" disabled={count === 0} onClick={() => { setStep("order"); window.scrollTo?.(0, 0); }}>Review order</button>
+        </div>
+      </> : <>
+        <section className="paper-box" aria-label="In your order">
+          {lines.map((i) => (
+            <div key={i.id} className="order-line">
+              <span>{i.name}<br /><b>{rupees(i.pricePaise * cart[i.id]!)}</b></span>
+              <div className="stepper"><button type="button" aria-label={`Remove one ${i.name}`} onClick={() => change(i, -1)}>−</button><span aria-live="polite">{cart[i.id]}</span><button type="button" aria-label={`Add one ${i.name}`} disabled={cart[i.id]! >= i.maxQty} onClick={() => change(i, 1)}>+</button></div>
+            </div>
+          ))}
+          {lines.length === 0 && <p>Your tray is empty.</p>}
+        </section>
+        {menu.tables && (
+          <section className="paper-box" aria-label="Your table">
+            <h2>Which table are you at?</h2>
+            {menu.tables.length === 0 ? <p>No tables are open for ordering. Please ask the staff.</p>
+              : <div className="row" role="group" aria-label="Choose your table">{menu.tables.map((t) => <button key={t} type="button" className={chosen === t ? "btn-p" : undefined} aria-pressed={chosen === t} onClick={() => pick(t)}>{t}</button>)}</div>}
           </section>
-        ))}
-      </div>
-      <p className="paper-foot">All prices in INR{gstNote ? ` • ${gstNote}` : ""}<br /><b>Moon :11 Cafe</b></p>
-      <section className="paper-box" aria-label="Your details">
-        <h2>Your details</h2>
-        <label className="field"><span>Mobile number (required)</span><input inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Mobile number" placeholder="10-digit number" /></label>
-        <label className="field"><span>Name (optional)</span><input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" maxLength={40} /></label>
-        <label className="field"><span>Note for the kitchen (optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note for the kitchen" maxLength={menu.limits.noteChars} /></label>
-        <p className="sub">We use your number only to identify this order and to reach you about it.</p>
-      </section>
-      {err && <div className="card" role="alert"><p>{err}</p></div>}
-      <div className="cust-bar">
-        <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? <span className="sub"> + {menu.gstRateBp / 100}% GST = <b>{rupees(total + Math.round((total * menu.gstRateBp) / 10000))}</b></span> : null}</span>
-        <button type="button" className="btn-p" disabled={busy || count === 0 || !phoneOk || !tableOk || offWifi} onClick={() => void send()}>{busy ? "Sending…" : "Place order"}</button>
-      </div>
-      {count > 0 && !tableOk && <p className="sub" style={{ textAlign: "center" }}>Choose your table above to place the order.</p>}
-      {count > 0 && tableOk && !phoneOk && <p className="sub" style={{ textAlign: "center" }}>Enter a valid 10-digit mobile number to place the order.</p>}
+        )}
+        <section className="paper-box" aria-label="Your details">
+          <h2>Your details</h2>
+          <label className="field"><span>Mobile number (required)</span><input inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Mobile number" placeholder="10-digit number" /></label>
+          <label className="field"><span>Name (optional)</span><input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" maxLength={40} /></label>
+          <label className="field"><span>Note for the kitchen (optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note for the kitchen" maxLength={menu.limits.noteChars} /></label>
+          <p className="sub">We use your number only to identify this order and to reach you about it.</p>
+        </section>
+        {err && <div className="card" role="alert"><p>{err}</p></div>}
+        <div className="cust-bar">
+          {money}
+          <button type="button" className="btn-p" disabled={busy || count === 0 || !phoneOk || !tableOk || offWifi} onClick={() => void send()}>{busy ? "Sending…" : "Place order"}</button>
+        </div>
+        {count > 0 && !tableOk && <p className="sub" style={{ textAlign: "center" }}>Choose your table above to place the order.</p>}
+        {count > 0 && tableOk && !phoneOk && <p className="sub" style={{ textAlign: "center" }}>Enter a valid 10-digit mobile number to place the order.</p>}
+      </>}
     </main>
   );
 }

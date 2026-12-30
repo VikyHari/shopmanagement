@@ -731,3 +731,50 @@ label:has(>input[type=checkbox]),label:has(>input[type=radio]),.row label.sub,la
 .cancelbill { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid currentColor; border-radius: 12px; }
 .cancelbill h3, .cancelbill p, .cancelbill > [role] { flex-basis: 100%; margin: 0; }
 #root td > button + button { margin-left: 8px; }
+
+/* customer ordering: build your tray. Cut-out food stands on a tilted steel tray */
+.paper.build{max-width:560px;padding:10px 14px 110px}
+.paper.build>*+*{margin-top:12px}
+.tray-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tray-top img{height:44px;width:auto}
+.tray-top .row{display:flex;flex-direction:row;gap:6px}
+.tray-top button{min-height:40px;border-radius:999px;font-size:14px;padding:0 14px;background:var(--card);color:var(--text);border:1px solid var(--border)}
+.build h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:20px}
+.build .tray-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.build .paper-table{font-size:14px;font-weight:800;border:1px solid var(--border);border-radius:999px;padding:4px 14px;background:var(--card)}
+.tray-stage{overflow:hidden;position:sticky;top:0;z-index:4;height:230px;perspective:800px;touch-action:pan-y;cursor:grab;user-select:none;background:var(--bg)}
+.tray-turn{position:relative;height:100%;transform-style:preserve-3d;max-width:420px;margin:0 auto}
+.tray-metal{position:absolute;left:1%;right:1%;bottom:12px;height:178px;transform-origin:50% 100%;transform:rotateX(42deg);border-radius:20px;background:linear-gradient(145deg,#f4f5f6,#a9adb1 45%,#e6e8ea 70%,#8f9398);box-shadow:0 5px 0 #84888c,0 9px 0 #6f7377,0 24px 26px rgba(0,0,0,.28)}
+.tray-metal::after{content:"";position:absolute;inset:12px;border-radius:10px;background:repeating-linear-gradient(115deg,rgba(0,0,0,.025) 0 3px,transparent 3px 11px),#ecebe7;box-shadow:inset 0 3px 10px rgba(0,0,0,.28)}
+.tray-food{position:absolute;margin:0;transform:translateX(-50%) translateZ(30px);filter:drop-shadow(0 8px 6px rgba(0,0,0,.38));pointer-events:none}
+.tray-food>*{width:100%;height:100%;animation:tray-drop .45s cubic-bezier(.3,1.5,.5,1)}
+.tray-food img{object-fit:contain;object-position:bottom;display:block}
+.tray-food span{display:flex;align-items:center;justify-content:center;text-align:center;border-radius:50%;background:#fff;border:6px solid #dedede;color:#121212;font-size:14px;font-weight:700;line-height:1.15;padding:4px;overflow:hidden}
+.tray-empty{position:absolute;left:0;right:0;bottom:80px;text-align:center;color:#333;font-size:14px;transform:translateZ(30px)}
+.tray-more{position:absolute;right:12px;bottom:14px;background:#121212;color:#fff;border-radius:999px;font-size:14px;padding:2px 10px;transform:translateZ(60px)}
+@keyframes tray-drop{from{transform:translateY(-70px) scale(1.2);opacity:0}}
+@media(prefers-reduced-motion:reduce){.tray-food>*{animation:none}}
+@media(max-height:640px){.tray-stage{position:static}}
+.tray-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.tray-chips button{flex:none;white-space:nowrap;min-height:40px;border-radius:999px;padding:0 16px;font-size:14px;font-weight:700;background:var(--card);color:var(--text);border:1px solid var(--border)}
+.tray-chips button[aria-pressed="true"]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.tray-chips b{margin-left:6px;background:var(--card);color:var(--text);border-radius:999px;padding:0 7px;border:1px solid var(--border)}
+.tray-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px}
+.tray-pick{position:relative;text-align:center}
+.tray-pick .add{width:100%;height:auto;white-space:normal;justify-content:flex-start;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;color:var(--text);min-height:0}
+.tray-pick .thumb{width:84px;height:84px;border-radius:50%;background:var(--card);border:2px solid var(--border);display:flex;align-items:center;justify-content:center;transition:transform .12s}
+.tray-pick .thumb img{width:74px;height:74px;object-fit:contain;filter:drop-shadow(0 4px 3px rgba(0,0,0,.3))}
+.tray-pick .thumb i{font:italic 32px Georgia,serif;color:var(--text-muted)}
+.tray-pick .add:active .thumb{transform:scale(.92)}
+.tray-pick.on .thumb{border-color:var(--primary)}
+.tray-pick .add:disabled{opacity:.45}
+.tray-pick .nm{font-size:14px;font-weight:600;line-height:1.2}
+.tray-pick .pr{font-size:14px;font-weight:800}
+.tray-pick .tray-count{display:block;width:auto;padding:0 6px;position:absolute;top:-2px;right:calc(50% - 48px);min-width:24px;height:24px;border-radius:999px;background:var(--primary);color:var(--on-primary);font-size:14px;font-weight:800;line-height:24px}
+.tray-pick .less{position:absolute;top:-4px;left:calc(50% - 52px);width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border-radius:50%;background:var(--card);color:var(--text);border:1px solid var(--primary);font-size:18px}
+.order-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.order-line .stepper{display:flex;flex:none;align-items:center;gap:8px}
+.order-line .stepper button{width:40px;min-width:40px;height:40px;min-height:40px;padding:0;border-radius:50%}
+.order-no{font-family:Georgia,serif;font-size:40px;letter-spacing:.04em}
+.build .cust-bar{padding:10px 14px}
+.build .cust-bar button{min-width:136px;flex:none;white-space:nowrap}

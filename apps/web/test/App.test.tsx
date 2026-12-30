@@ -772,12 +772,16 @@ describe("customer table ordering", () => {
     mockApi(null, { "GET /public/table/tok": MENU, "POST /public/table/tok/orders": ORDER });
     renderAt("/t/tok");
     expect(await screen.findByRole("heading", { name: "Table T5" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "snacks" }));
     expect(screen.getByText("Sold out")).toBeInTheDocument(); // not colour alone
-    const place = screen.getByRole("button", { name: "Place order" });
-    expect(place).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "drinks" }));
+    expect(screen.getByRole("button", { name: "Review order" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Add one Cola" }));
     await user.click(screen.getByRole("button", { name: "Add one Cola" }));
+    expect(screen.getByRole("img", { name: "Your tray: Cola, Cola" })).toBeInTheDocument();
     expect(screen.getByText(/₹80/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Review order" }));
+    const place = screen.getByRole("button", { name: "Place order" });
     expect(place).toBeDisabled(); // still no phone
     await user.type(screen.getByLabelText("Mobile number"), "12345");
     expect(place).toBeDisabled();
@@ -798,6 +802,7 @@ describe("customer table ordering", () => {
     renderAt("/t/shop");
     expect(await screen.findByRole("heading", { name: "Order from your table" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add one Cola" }));
+    await user.click(screen.getByRole("button", { name: "Review order" }));
     await user.type(screen.getByLabelText("Mobile number"), "9876543210");
     const place = screen.getByRole("button", { name: "Place order" });
     expect(place).toBeDisabled();
@@ -815,6 +820,7 @@ describe("customer table ordering", () => {
     expect(box).toHaveTextContent("Moon :11 Cafe Guest");
     expect(box).toHaveTextContent("playeat123");
     await user.click(screen.getByRole("button", { name: "Add one Cola" }));
+    await user.click(screen.getByRole("button", { name: "Review order" }));
     await user.type(screen.getByLabelText("Mobile number"), "9876543210");
     expect(screen.getByRole("button", { name: "Place order" })).toBeDisabled();
     mockApi(null, { "GET /public/table/tok": { ...MENU, wifi: { required: true, here: true, ssid: "", password: "" } } });
