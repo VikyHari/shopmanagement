@@ -187,7 +187,7 @@ export default function TableOrder() {
             );
           })}
         </div>
-        <p className="paper-foot">All prices in INR{gstNote ? ` • ${gstNote}` : ""}<br />Pictures are for illustration, not our own dishes. <a href="/dishes/credits.html">Photo credits</a><br /><b>Moon :11 Cafe</b></p>
+        <p className="paper-foot">All prices in INR{gstNote ? ` • ${gstNote}` : ""}<br />Pictures are for illustration, not our own dishes. <a href="/dishes/credits.html">Picture credits</a><br /><b>Moon :11 Cafe</b></p>
         <div className="cust-bar">
           {money}
           <button type="button" className="btn-p" disabled={count === 0} onClick={() => { setStep("order"); window.scrollTo?.(0, 0); }}>Review order</button>

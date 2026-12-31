@@ -1,27 +1,64 @@
-/** Illustration photos for the table ordering page (public/dishes, credits in credits.html).
- *  A dish only gets a picture when the picture cannot mislead: never chicken for a veg dish, never a different flavour. */
-const RULES: [RegExp, string][] = [
-  [/^(classic|cheese) veg burger/i, "veg-burger"],
-  [/^(bbq chicken|zinger|crispy strips) burger/i, "chicken-burger"],
-  [/^(salted|cheesy) fries/i, "fries"],
-  [/^peri peri fries/i, "peri-fries"],
-  [/^chicken nuggets/i, "nuggets"],
-  [/^chicken strips/i, "strips"],
-  [/popcorn(?!.*(wrap|maggi))/i, "popcorn"],
-  [/^fried chicken/i, "fried-chicken"],
-  [/^(veg|paneer) momos/i, "veg-momos"],
-  [/^chicken (schezwan )?momos/i, "chicken-momos"],
-  [/^cold coffee/i, "cold-coffee"],
-  [/^virgin mojito/i, "mojito"],
-  [/^(oreo|chocolate) shake/i, "shake"],
-  [/^chocolate waffle/i, "chocolate-waffle"],
-  [/^triple chocolate waffle/i, "triple-waffle"],
-];
+/** The cafe's own menu pictures (public/dishes), made with an AI image tool: illustrations, not photos of the food served.
+ *  Each file is named after its dish. A dish gets a picture only by its exact name, so it never shows another flavour or meat. */
+const OWN = new Set([
+  "classic-veg-burger",
+  "cheese-veg-burger",
+  "paneer-crunch-burger",
+  "bbq-chicken-burger",
+  "zinger-burger",
+  "crispy-strips-burger",
+  "peri-peri-fries",
+  "salted-fries",
+  "cheesy-fries",
+  "loaded-chicken-fries",
+  "chicken-popcorn-regular",
+  "peri-peri-popcorn",
+  "korean-popcorn",
+  "chilli-popcorn-indo-chinese",
+  "chicken-nuggets-6-pcs",
+  "chicken-strips-4-pcs",
+  "chicken-tikka-wrap",
+  "peri-peri-popcorn-wrap",
+  "vanilla-shake",
+  "chocolate-shake",
+  "oreo-shake",
+  "biscoff-shake",
+  "hazelnut-nutty-shake",
+  "strawberry-shake",
+  "mango-shake",
+  "cold-coffee",
+  "virgin-mojito",
+  "blue-lagoon",
+  "maggi",
+  "veg-corn-maggi",
+  "peri-peri-maggi",
+  "cheese-maggi",
+  "chicken-sausage-maggi",
+  "chicken-popcorn-maggi",
+  "veg-momos",
+  "chicken-momos",
+  "chicken-schezwan-momos",
+  "classic-belgian-waffle",
+  "chocolate-waffle",
+  "hot-chocolate",
+  "fried-chicken-2-pcs",
+  "fried-chicken-4-pcs",
+  "triple-chocolate-waffle",
+  "snack-duo",
+  "veg-meal",
+  "chicken-meal",
+  "player-pack-2",
+  "team-box-6-7",
+  "sweet-pair",
+]);
+/** Dishes that share a picture: the filling of a steamed momo cannot be seen, and both of these are vegetarian. */
+const SAME: Record<string, string> = { "paneer-momos": "veg-momos" };
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 export function dishPhoto(name: string): string | null {
-  const hit = RULES.find(([re]) => re.test(name));
-  return hit ? `/dishes/${hit[1]}.webp` : null;
+  const s = slug(name), file = SAME[s] ?? s;
+  return OWN.has(file) ? `/dishes/${file}.webp` : null;
 }
 
 /** Glasses stand at the back of the tray; everything else is heaped in front. */
-export const isDrink = (name: string) => /\/(cold-coffee|mojito|shake)\.webp$/.test(dishPhoto(name) ?? "") || /shake|mojito|coffee|tea|soda|juice|lassi|water|cola|chocolate \(hot\)|hot chocolate/i.test(name);
+export const isDrink = (name: string) => /shake|mojito|lagoon|coffee|\btea\b|soda|juice|lassi|water|cola|hot chocolate/i.test(name) && !/\+|pair/i.test(name);
