@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { FlowGuide } from "../components/FlowGuide";
 import { ItemForm, LINE_NAME, type ActFn, type MyApproval, type Prod as FullProd } from "../components/ItemForm";
 import { VoidGoods } from "../components/VoidGoods";
+import { InventoryScore, type Score } from "../components/InventoryScore";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 
 interface StockRow { product_id: string; sku: string; name: string; product_line: string; base_uom: string; balance_milli: number; min_stock_milli: number; storage_type: "dry" | "chiller" | "freezer" | null }
@@ -34,8 +35,9 @@ export default function Inventory() {
   const [editing, setEditing] = useState<FullProd | "new" | null>(null);
   const vars = useFetch<Variance[]>(can("stock.view") ? "/variances" : null, 20000);
   const [flash, setFlash] = useState<Flash>(null);
+  const score = useFetch<Score>(can("reports.business", "reports.finance", "reports.stock", "audit.view") ? "/reports/inventory-score" : null, 20000);
   const [store, setStore] = useState<"all" | "dry" | "chiller" | "freezer" | "unset">("all");
-  const refresh = () => Promise.all([stock.reload(), alerts.reload(), vars.reload(), prods.reload()]);
+  const refresh = () => Promise.all([stock.reload(), alerts.reload(), vars.reload(), prods.reload(), score.reload()]);
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); setFlash({ kind: "ok", text: ok }); await refresh(); } catch (e) { setFlash({ kind: "bad", text: errText(e) }); }
   };
@@ -54,6 +56,7 @@ export default function Inventory() {
       </PageHeader>
       <FlowGuide here="/inventory" />
       {flash && <Notice onClose={() => setFlash(null)} kind={flash.kind}>{flash.text}</Notice>}
+      {score.data?.waste && <InventoryScore s={score.data} />}
       {can("stock.view") && (
         <section className="grid cols">
           <div className="card">

@@ -17,6 +17,7 @@ import { moveReserve, partnerStatement, recordCapitalEntry } from "./partnercapi
 import { paySupplier, supplierBalances, listSupplierPayments } from "./supplierpay.js";
 import { cashCloseReport, closeShift, openShift, openShiftId, recordCashMovement, recordExpense, shiftSummary, verifyShift } from "./cash.js";
 import { canAny, userActivity, userAuditTrail, itemSales, stockLedgerReport, expenseReport, wastageAndFreeIssues, discountsAndCancellations, listGrns, listPurchaseOrders, listSuppliers, purchaseOrderDetail, purchaseRegister, stockValuation } from "./reports.js";
+import { inventoryScore } from "./score.js";
 import { dashboard, listApprovals, ordersNow, posCatalog, shortages } from "./views.js";
 import { dayStatus } from "./day.js";
 import { importUpiSettlement, upiReconciliation } from "./upi.js";
@@ -686,6 +687,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.get("/reports/discounts-cancellations", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "audit.view"]); const q = range.parse(req.query); return discountsAndCancellations(ctx, q.from, q.to); });
   app.get("/reports/expenses", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "audit.view"]); const q = range.parse(req.query); return expenseReport(ctx, q.from, q.to); });
   app.get("/reports/wastage", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.stock", "audit.view"]); const q = range.parse(req.query); return wastageAndFreeIssues(ctx, q.from, q.to); });
+  app.get("/reports/inventory-score", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.stock", "audit.view"]); return inventoryScore(ctx); });
   app.get("/reports/stock-valuation", async (req) => { canAny(me(req), ["reports.business", "reports.finance", "reports.stock"]); return stockValuation(ctx); });
 
   app.get("/reports/user-activity", async (req) => { canAny(me(req), ["reports.business", "audit.view"]); const q = range.parse(req.query); return userActivity(ctx, q.from, q.to); });
