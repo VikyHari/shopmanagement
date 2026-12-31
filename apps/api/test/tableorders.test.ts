@@ -116,6 +116,8 @@ describe("customer home screen", () => {
     const phone = (s.env.db.prepare("SELECT phone FROM table_order LIMIT 1").get() as { phone: string }).phone;
     expect(joinRewards(s.env.ctx, token, phone, "Ravi")).toMatchObject({ stamps: 0, needed: 9, reward: "Tea" });
     billOrder(s.env.ctx, s.cash, listOrders(s.env.ctx, s.cash)[0]!.id, [{ method: "cash", amountPaise: 8000 }]);
+    expect(stampCard(s.env.ctx, phone).stamps).toBe(0); // the bill is under the ₹99 smallest bill for a stamp
+    s.env.db.prepare("UPDATE guest_config SET min_bill_paise = 100").run();
     expect(stampCard(s.env.ctx, phone).stamps).toBe(1);
     expect(() => changeStamps(s.env.ctx, s.cash, phone, "redeem")).toThrow(/Needs 9 stamps/);
     for (let i = 0; i < 8; i++) changeStamps(s.env.ctx, s.cash, phone, "stamp");

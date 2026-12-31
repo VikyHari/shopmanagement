@@ -15,7 +15,7 @@ const ICONS = {
 type IconName = keyof typeof ICONS;
 const Icon = ({ name }: { name: IconName }) => <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[name]} /></svg>;
 
-interface Home { reviewUrl: string; instagramUrl: string; rewards: { needed: number; reward: string } | null; wifi: { ssid: string; password: string } | null }
+interface Home { reviewUrl: string; instagramUrl: string; rewards: { needed: number; reward: string; minBillPaise?: number } | null; wifi: { ssid: string; password: string } | null }
 interface Card { phone: string; name: string | null; stamps: number; needed: number; reward: string; freeReady: number }
 const KEY = "cipl.rewards.phone";
 const remembered = () => { try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; } };
@@ -50,6 +50,7 @@ export default function GuestHome({ token, onMenu, menuLabel = "View menu" }: { 
   const tile = (icon: IconName, label: string, onClick: () => void) => <button type="button" className="guest-tile" onClick={onClick}><Icon name={icon} /><b>{label}</b></button>;
   const link = (icon: IconName, label: string, url: string) => <a className="guest-tile" href={url} target="_blank" rel="noopener noreferrer"><Icon name={icon} /><b>{label}</b></a>;
   const rewards = home?.rewards;
+  const order = rewards?.minBillPaise ? `paid order of ₹${rewards.minBillPaise / 100} or more` : "paid order";
   const needed = card?.needed ?? rewards?.needed ?? 0, stamps = card?.stamps ?? 0;
   return (
     <main className="cust guest">
@@ -63,10 +64,10 @@ export default function GuestHome({ token, onMenu, menuLabel = "View menu" }: { 
           <ol className="stamps" aria-hidden="true">{Array.from({ length: needed }, (_, i) => <li key={i} className={i < stamps ? "on" : undefined}>{i < stamps ? "☾" : i + 1}</li>)}</ol>
           {card ? <>
             <p><b>{Math.min(stamps, needed)} / {needed}</b> stamps towards a free {card.reward}</p>
-            <p className="loyal-sub">{card.freeReady > 0 ? "Tell the counter your mobile number." : `One stamp for each paid order. Card for ${card.phone}.`}</p>
+            <p className="loyal-sub">{card.freeReady > 0 ? "Tell the counter your mobile number." : `One stamp for each ${order}. Card for ${card.phone}.`}</p>
             <button type="button" onClick={() => void loadCard()}>Refresh</button>
           </> : <>
-            <p className="loyal-sub">Collect {needed} stamps, one for each paid order.</p>
+            <p className="loyal-sub">Collect {needed} stamps, one for each {order}.</p>
             <button type="button" onClick={() => setPanel("join")}>Start earning rewards</button>
           </>}
         </section>

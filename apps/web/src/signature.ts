@@ -34,3 +34,7 @@ export const signatureName = (name: string): string | null => DISH[slug(name)] ?
 /** For the owner and staff screens: the plain name first, so the dish is recognised, then what customers call it. */
 export const bothNames = (name: string): string => (signatureName(name) ? `${name} · ${signatureName(name)}` : name);
 export const signatureSection = (code: string, plain: string): string => (SECTION[code] ? `${SECTION[code]} · ${plain}` : plain);
+
+/** The eleven dishes the cafe puts first, in the order they are shown. */
+const ELEVEN = ["loaded-chicken-fries", "korean-popcorn", "zinger-burger", "crispy-strips-burger", "peri-peri-popcorn-wrap", "oreo-shake", "biscoff-shake", "cold-coffee", "blue-lagoon", "triple-chocolate-waffle", "team-box-6-7"];
+export const moonEleven = <T extends { name: string }>(items: T[]): T[] => ELEVEN.flatMap((s) => items.filter((i) => slug(i.name) === s));

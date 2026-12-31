@@ -4,7 +4,7 @@ import { useParams } from "react-router-dom";
 import { ApiError, api, newKey } from "../api";
 import { rupees } from "../format";
 import { dishPhoto } from "../dishPhotos";
-import { signatureName, signatureSection } from "../signature";
+import { moonEleven, signatureName, signatureSection } from "../signature";
 import DishTray from "../components/DishTray";
 import GuestHome from "../components/GuestHome";
 import { useTheme } from "../useTheme";
@@ -125,13 +125,15 @@ export default function TableOrder() {
     );
   }
 
-  const cats = [...new Set(items.map((i) => i.category))];
+  const eleven = moonEleven(items);
+  const inSection = (c: string) => (c === "moon11" ? eleven : items.filter((i) => i.category === c));
+  const cats = [...(eleven.length ? ["moon11"] : []), ...new Set(items.map((i) => i.category))]; // the signature dishes come first
   const heading = menu.table ? `Table ${menu.table}` : chosen && tableOk ? `Table ${chosen}` : "Order from your table";
   const gstNote = menu.gstMode === "inclusive" ? "Inclusive of GST" : menu.gstMode === "exclusive" ? `Prices exclude GST. ${menu.gstRateBp / 100}% GST is added to your bill` : null;
   const names = picks.map((id) => items.find((i) => i.id === id)?.name ?? "");
   const lines = items.filter((i) => cart[i.id]);
   const open1 = section && cats.includes(section) ? section : cats[0];
-  const title = (c: string) => signatureSection(c, items.find((i) => i.category === c)?.categoryName ?? c);
+  const title = (c: string) => c === "moon11" ? "The Moon Eleven" : signatureSection(c, items.find((i) => i.category === c)?.categoryName ?? c);
   const money = <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? <span className="sub"> + {menu.gstRateBp / 100}% GST = <b>{rupees(total + Math.round((total * menu.gstRateBp) / 10000))}</b></span> : null}</span>;
   const top = (
     <header className="tray-top">
@@ -167,12 +169,12 @@ export default function TableOrder() {
         <DishTray names={names} />
         <nav className="tray-chips" aria-label="Menu sections">
           {cats.map((c) => {
-            const n = items.reduce((a, i) => a + (i.category === c ? cart[i.id] ?? 0 : 0), 0);
+            const n = inSection(c).reduce((a, i) => a + (cart[i.id] ?? 0), 0);
             return <button key={c} type="button" aria-pressed={c === open1} onClick={(e) => { setSection(c); e.currentTarget.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "center" }); }}>{title(c)}{n > 0 && <b>{n}</b>}</button>;
           })}
         </nav>
         <div className="tray-grid">
-          {items.filter((i) => i.category === open1).map((i) => {
+          {inSection(open1 ?? "").map((i) => {
             const src = dishPhoto(i.name), q = cart[i.id] ?? 0;
             return (
               <div key={i.id} className={q ? "tray-pick on" : "tray-pick"}>

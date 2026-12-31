@@ -548,7 +548,7 @@ export function buildApp(db: Db, opts: { now?: () => string; production?: boolea
   app.get("/rewards/:phone", { preHandler: need("pos.sell") }, async (req) => stampCard(ctx, z.object({ phone: z.string().max(20) }).parse(req.params).phone));
   app.post("/rewards/:phone/:action", async (req) => { const p = z.object({ phone: z.string().max(20), action: z.enum(["stamp", "redeem"]) }).parse(req.params); return changeStamps(ctx, me(req), p.phone, p.action); });
   app.get("/guest-settings", async (req) => guestSettings(ctx, me(req)));
-  app.post("/guest-settings", async (req) => setGuestSettings(ctx, me(req), z.object({ reviewUrl: z.string().max(300), instagramUrl: z.string().max(300), rewardsOn: z.boolean(), stampsNeeded: z.number().int().min(1).max(30), reward: z.string().max(60) }).parse(req.body)));
+  app.post("/guest-settings", async (req) => setGuestSettings(ctx, me(req), z.object({ reviewUrl: z.string().max(300), instagramUrl: z.string().max(300), rewardsOn: z.boolean(), stampsNeeded: z.number().int().min(1).max(30), reward: z.string().max(60), minBillPaise: z.number().int().min(0).max(1_000_000).optional() }).parse(req.body)));
   app.get("/order-wifi", async (req) => wifiStatus(ctx, me(req), req.ip));
   app.post("/order-wifi/register", async (req) => { registerCafeNetwork(ctx, me(req), req.ip); return wifiStatus(ctx, me(req), req.ip); });
   app.post("/order-wifi/enabled", async (req) => { setWifiCheck(ctx, me(req), z.object({ enabled: z.boolean() }).parse(req.body).enabled); return wifiStatus(ctx, me(req), req.ip); });
