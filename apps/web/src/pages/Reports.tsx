@@ -1,3 +1,4 @@
+import { bothNames } from "../signature";
 import { useEffect, useMemo, useState } from "react";
 import { fmtQty, useFetch } from "../api";
 import { useAuth } from "../auth";
@@ -28,7 +29,7 @@ const REPORTS: Def[] = [
     id: "item-sales", label: "Item-wise sales and margin", perms: ["reports.business", "reports.finance"], params: "range", url: ({ from, to }) => `/reports/item-sales?from=${from}&to=${to}`,
     table: (d) => ({
       columns: ["Item", "Line", "Quantity (milli-units)", "Sales", "Cost", "Margin"],
-      rows: d.items.map((i: { name: string; line: string; qtyMilli: number; revenueGrossPaise: number; cogsPaise: number; marginPaise: number }) => [i.name, i.line, i.qtyMilli, P(i.revenueGrossPaise), P(i.cogsPaise), P(i.marginPaise)]),
+      rows: d.items.map((i: { name: string; line: string; qtyMilli: number; revenueGrossPaise: number; cogsPaise: number; marginPaise: number }) => [bothNames(i.name), i.line, i.qtyMilli, P(i.revenueGrossPaise), P(i.cogsPaise), P(i.marginPaise)]),
       summary: [...Object.entries(d.byLine as Record<string, { revenueGrossPaise: number; marginPaise: number }>).map(([l, v]) => `${l}: sales ${rupees(v.revenueGrossPaise)}, margin ${rupees(v.marginPaise)}`), `Bill discounts (not in item figures): ${rupees(d.billDiscountsPaise)}`],
     }),
   },

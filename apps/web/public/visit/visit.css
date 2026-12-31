@@ -190,3 +190,4 @@ body{background:var(--cream) url(/visit/doodle.svg)}
   .plate{width:min(340px,86vw);margin:0 auto}
   .tiles{grid-template-columns:repeat(2,1fr);gap:12px}
 }
+.dish h4 small.plain,.dish b small.plain,.dish strong small.plain{display:block;font-size:13px;font-weight:400;opacity:.7}

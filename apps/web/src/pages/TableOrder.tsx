@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom";
 import { ApiError, api, newKey } from "../api";
 import { rupees } from "../format";
 import { dishPhoto } from "../dishPhotos";
+import { signatureName, signatureSection } from "../signature";
 import DishTray from "../components/DishTray";
 import GuestHome from "../components/GuestHome";
 import { useTheme } from "../useTheme";
@@ -112,7 +113,7 @@ export default function TableOrder() {
             ? <p><span className="chip bad"><span aria-hidden="true">✕</span> {order.status === "rejected" ? "Sorry, we could not take this order" : "Order cancelled"}</span></p>
             : <ol className="steps">{STEPS.map((l, i) => <li key={l} aria-current={i === at ? "step" : undefined}><span className={`chip ${done[i] ? "ok" : ""}`}><span aria-hidden="true">{done[i] ? "✓" : "○"}</span> {l}</span></li>)}</ol>}
           {order.reason && <p>{order.reason}</p>}
-          <ul>{order.lines.map((l, i) => <li key={i}>{l.qty} × {l.name} <span className="sub">{rupees(l.totalPaise)}</span></li>)}</ul>
+          <ul>{order.lines.map((l, i) => <li key={i}>{l.qty} × {signatureName(l.name) ?? l.name}{signatureName(l.name) && <span className="sub"> ({l.name})</span>} <span className="sub">{rupees(l.totalPaise)}</span></li>)}</ul>
           <p><b>Total {rupees(order.payablePaise)}</b></p>
           <p className="sub">{paid ? "Paid. Thank you." : dead ? "" : "Please pay at the counter, or tell the staff at your table. We do not take payment on this page."}</p>
           {order.status === "placed" && <button type="button" onClick={() => void cancel()}>Cancel this order</button>}
@@ -130,7 +131,7 @@ export default function TableOrder() {
   const names = picks.map((id) => items.find((i) => i.id === id)?.name ?? "");
   const lines = items.filter((i) => cart[i.id]);
   const open1 = section && cats.includes(section) ? section : cats[0];
-  const title = (c: string) => items.find((i) => i.category === c)?.categoryName ?? c;
+  const title = (c: string) => signatureSection(c, items.find((i) => i.category === c)?.categoryName ?? c);
   const money = <span><b>{count}</b> item(s) · <b>{rupees(total)}</b>{menu.gstMode === "exclusive" ? <span className="sub"> + {menu.gstRateBp / 100}% GST = <b>{rupees(total + Math.round((total * menu.gstRateBp) / 10000))}</b></span> : null}</span>;
   const top = (
     <header className="tray-top">
@@ -177,8 +178,8 @@ export default function TableOrder() {
               <div key={i.id} className={q ? "tray-pick on" : "tray-pick"}>
                 <button type="button" className="add" aria-label={`Add one ${i.name}`} disabled={!i.orderable || q >= i.maxQty} onClick={() => change(i, 1)}>
                   <span className="thumb">{src ? <img src={src} alt="" loading="lazy" /> : <i aria-hidden="true">{i.name[0]}</i>}</span>
-                  <span className="nm">{i.name}</span>
-                  <span className="unit">{i.unitLabel ?? "\u00a0"}</span>
+                  <span className="nm">{signatureName(i.name) ?? i.name}</span>
+                  <span className="unit plain">{[signatureName(i.name) && i.name, i.unitLabel].filter(Boolean).join(" · ") || "\u00a0"}</span>
                   <span className="buy"><span className="pr">{rupees(i.pricePaise)}</span><span className="plus" aria-hidden="true">+</span></span>
                 </button>
                 {q > 0 && <><span className="tray-count" aria-live="polite">{q}</span><button type="button" className="less" aria-label={`Remove one ${i.name}`} onClick={() => change(i, -1)}>−</button></>}
@@ -196,7 +197,7 @@ export default function TableOrder() {
         <section className="paper-box" aria-label="In your order">
           {lines.map((i) => (
             <div key={i.id} className="order-line">
-              <span>{i.name}<br /><b>{rupees(i.pricePaise * cart[i.id]!)}</b></span>
+              <span>{signatureName(i.name) ?? i.name}{signatureName(i.name) && <><br /><span className="sub">{i.name}</span></>}<br /><b>{rupees(i.pricePaise * cart[i.id]!)}</b></span>
               <div className="stepper"><button type="button" aria-label={`Remove one ${i.name}`} onClick={() => change(i, -1)}>−</button><span aria-live="polite">{cart[i.id]}</span><button type="button" aria-label={`Add one ${i.name}`} disabled={cart[i.id]! >= i.maxQty} onClick={() => change(i, 1)}>+</button></div>
             </div>
           ))}

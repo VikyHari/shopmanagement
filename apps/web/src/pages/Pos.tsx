@@ -8,6 +8,7 @@ import { enqueue, isNetworkError, loadCatalog, saveCatalog } from "../offlineQue
 import { useAuth } from "../auth";
 import { Field, Loading, Notice, PageHeader, errText } from "../components/ui";
 import { rupees } from "../format";
+import { bothNames, signatureName } from "../signature";
 import { businessDayNow } from "./Finance";
 
 interface Item { id: string; sku: string; name: string; category: string; line: string; pricePaise: number; availableMilli: number; unitMilli?: number; unitLabel?: string | null }
@@ -115,7 +116,7 @@ export default function Pos() {
   const serviceOk = service === "takeaway" || (service === "dine_in" && tableNo.trim().length > 0);
   const serviceBody = service ? { service, ...(service === "dine_in" ? { tableLabel: tableNo.trim() } : {}) } : {};
   const ready = lines.length > 0 && serviceOk && paid === payable && total >= 0 && (discount === 0 || approval?.status === "approved");
-  const matching = items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()));
+  const matching = items.filter((i) => `${i.name} ${signatureName(i.name) ?? ""}`.toLowerCase().includes(search.toLowerCase()));
   const cats = [...new Set(items.map((i) => i.category))].sort((a, b) => catRank(a) - catRank(b));
   // things that can be sold now come first; sold-out ones follow, dimmed
   const shown = matching.filter((i) => cat === "all" || i.category === cat).sort((a, b) => Number(b.availableMilli >= 1000) - Number(a.availableMilli >= 1000) || catRank(a.category) - catRank(b.category) || a.name.localeCompare(b.name));
@@ -237,6 +238,7 @@ export default function Pos() {
           <button key={i.id} type="button" className={`tile${out ? " out" : ""}`} disabled={out} onClick={() => add(i, 1)} aria-label={`Add ${i.name}`}>
             {(() => { const n = lines.find((l) => l.item.id === i.id)?.qty ?? 0; return n > 0 ? <span className="t-qty" aria-hidden="true">{n}</span> : null; })()}
             <span className="t-name">{i.name}</span>
+            {signatureName(i.name) && <span className="t-sub">{signatureName(i.name)}</span>}
             {i.unitLabel && <span className="t-sub">{i.unitLabel} per order</span>}
             <span className="t-foot">
               <span className="price">{rupees(i.pricePaise)}</span>
@@ -250,7 +252,7 @@ export default function Pos() {
   );
   const CartLine = ({ l }: { l: { item: Item; qty: number } }) => (
     <div className="cart-line">
-      <span>{l.item.name}{l.item.unitLabel ? ` (${l.item.unitLabel})` : ""}<br /><span className="sub">{rupees(l.item.pricePaise)} {l.item.unitLabel ? "per order" : "each"}</span></span>
+      <span>{bothNames(l.item.name)}{l.item.unitLabel ? ` (${l.item.unitLabel})` : ""}<br /><span className="sub">{rupees(l.item.pricePaise)} {l.item.unitLabel ? "per order" : "each"}</span></span>
       <span className="qty">
         <button type="button" aria-label={`Remove one ${l.item.name}`} onClick={() => add(l.item, -1)}>−</button>
         <b>{l.qty}</b>
@@ -366,7 +368,7 @@ export default function Pos() {
               <p className="sub">Type a change for an item (for example “no onion”), or add an extra below.</p>
               {lines.map((l) => (
                 <div className="cart-line noteline" key={l.item.id}>
-                  <span>{l.item.name}<br /><span className="sub">{l.qty} × {rupees(l.item.pricePaise)}</span></span>
+                  <span>{bothNames(l.item.name)}<br /><span className="sub">{l.qty} × {rupees(l.item.pricePaise)}</span></span>
                   <input aria-label={`Note for ${l.item.name}`} placeholder="Change or note" maxLength={80} value={notes[l.item.id] ?? ""} onChange={(e) => setNotes({ ...notes, [l.item.id]: e.target.value })} />
                   <span className="n">{rupees(l.item.pricePaise * l.qty)}</span>
                 </div>
@@ -389,7 +391,7 @@ export default function Pos() {
             <p><b>{serviceText}</b></p>
             {lines.map((l) => (
               <div className="cart-line confirm" key={l.item.id}>
-                <span>{l.qty} × {l.item.name}{notes[l.item.id]?.trim() ? <><br /><span className="sub">Note: {notes[l.item.id]!.trim()}</span></> : null}</span>
+                <span>{l.qty} × {bothNames(l.item.name)}{notes[l.item.id]?.trim() ? <><br /><span className="sub">Note: {notes[l.item.id]!.trim()}</span></> : null}</span>
                 <span className="n">{rupees(l.item.pricePaise * l.qty)}</span>
               </div>
             ))}

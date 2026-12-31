@@ -1,3 +1,4 @@
+import { bothNames } from "../signature";
 import { useState } from "react";
 import { useFetch } from "../api";
 import { ColumnBars, RankBars } from "../components/Bars";
@@ -157,8 +158,8 @@ function Sales({ d }: { d: Data }) {
       </section>
       <Card title="By category"><Tbl head={["Category", "Sales", "Margin", "Margin %"]} num={[1, 2, 3]} rows={d.sales.byCategory.map((c) => [c.category, rupees(c.revenuePaise), rupees(c.marginPaise), pct(c.marginPaise, c.revenuePaise)])} /></Card>
       <section className="grid cols3">
-        <Card title="Best sellers"><Tbl head={["Item", "Sales", "Margin"]} num={[1, 2]} rows={d.sales.topItems.map((i) => [i.name, rupees(i.revenueGrossPaise), rupees(i.marginPaise)])} /></Card>
-        <Card title="Slowest sellers"><Tbl head={["Item", "Sales"]} num={[1]} rows={d.sales.slowItems.map((i) => [i.name, rupees(i.revenueGrossPaise)])} /></Card>
+        <Card title="Best sellers"><Tbl head={["Item", "Sales", "Margin"]} num={[1, 2]} rows={d.sales.topItems.map((i) => [bothNames(i.name as string), rupees(i.revenueGrossPaise), rupees(i.marginPaise)])} /></Card>
+        <Card title="Slowest sellers"><Tbl head={["Item", "Sales"]} num={[1]} rows={d.sales.slowItems.map((i) => [bothNames(i.name as string), rupees(i.revenueGrossPaise)])} /></Card>
         <Card title="On the menu but not sold"><List items={d.pos.noSalesInPeriod} empty="Every item on the counter sold at least once." /></Card>
       </section>
       <Card title="By seller"><Tbl head={["Seller", "Bills", "Net sales", "Discounts given"]} num={[1, 2, 3]} rows={d.sales.bySeller.map((s) => [s.seller, s.bills, rupees(s.net as number), rupees(s.discounts as number)])} /></Card>

@@ -1,3 +1,4 @@
+import { bothNames } from "../signature";
 import { useEffect, useState } from "react";
 import { api, newKey, useFetch } from "../api";
 import { useAuth } from "../auth";
@@ -75,13 +76,13 @@ function Board() {
                 <span className="sub">{mins(o.placedAt)} min ago · {o.source === "qr" ? "customer QR" : o.source === "pos" ? `rung up by ${o.takenBy}` : o.source === "partner" ? `from ${o.partner}` : `taken by ${o.takenBy}`}{o.name ? ` · ${o.name}` : ""}{o.phone ? <> · <a href={`tel:${o.phone}`}>{o.phone}</a></> : null}</span>
                 <b style={{ marginLeft: "auto" }}>{rupees(o.payablePaise)}{o.billNo ? ` · ${o.billNo}` : ""}</b>
               </div>
-              <div>{o.lines.map((l, i) => <span key={i} className="sub">{i > 0 ? ", " : ""}{l.qty} × {l.name}{l.note ? ` (${l.note})` : ""}</span>)}{o.note ? <span> · <b>Note:</b> {o.note}</span> : null}</div>
+              <div>{o.lines.map((l, i) => <span key={i} className="sub">{i > 0 ? ", " : ""}{l.qty} × {bothNames(l.name)}{l.note ? ` (${l.note})` : ""}</span>)}{o.note ? <span> · <b>Note:</b> {o.note}</span> : null}</div>
               {unmatched.length > 0 && (
                 <div className="row" role="group" aria-label={`Match items for ${o.orderNo}`}>
                   {unmatched.map((l) => (
                     <span key={l.partnerItemId} className="row"><StatusChip tone="warn" icon="!" text={`${l.name} is not matched to one of our items`} />
                       {can("billing.config") || can("product.write")
-                        ? <><select aria-label={`Our item for ${l.name}`} value={match[l.partnerItemId!] ?? ""} onChange={(e) => setMatch({ ...match, [l.partnerItemId!]: e.target.value })}><option value="">Choose our item</option>{cat.data?.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
+                        ? <><select aria-label={`Our item for ${l.name}`} value={match[l.partnerItemId!] ?? ""} onChange={(e) => setMatch({ ...match, [l.partnerItemId!]: e.target.value })}><option value="">Choose our item</option>{cat.data?.map((i) => <option key={i.id} value={i.id}>{bothNames(i.name)}</option>)}</select>
                           <button type="button" disabled={!match[l.partnerItemId!]} onClick={() => void run(() => api("POST", "/delivery/map", { partnerCode: o.partner, partnerItemId: l.partnerItemId, productId: match[l.partnerItemId!] }), `${l.name} matched`)}>Match</button></>
                         : <span className="sub">An owner must match it.</span>}</span>
                   ))}

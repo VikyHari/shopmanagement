@@ -1,3 +1,4 @@
+import { bothNames } from "../signature";
 import { catName, catRank } from "../categories";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -40,7 +41,7 @@ export default function Menu() {
   const all = prods.data ?? [];
   // the menu is only what you SELL. Ingredients are bought, not sold, so they live on the Inventory screen.
   const selling = all.filter((p) => p.product_line !== "input");
-  const base = selling.filter((p) => (showRemoved || p.active === 1) && p.name.toLowerCase().includes(search.toLowerCase()));
+  const base = selling.filter((p) => (showRemoved || p.active === 1) && bothNames(p.name).toLowerCase().includes(search.toLowerCase()));
   const need = (p: Prod) => p.active === 1 && sellState(p) !== "ready";
   const count = (k: typeof kind) => base.filter((p) => (k === "all" ? true : k === "need" ? need(p) : p.product_line === k)).length;
   const ORDER = { prepared: 0, packaged: 1, input: 2 } as const;
@@ -100,7 +101,7 @@ export default function Menu() {
             const st = sellState(p);
             return (
               <tr key={p.id} className={p.active === 1 ? undefined : "removed"}>
-                <td><b>{p.name}</b><div className="sub">{catName(p.category_code)} · {p.sku}</div></td>
+                <td><b>{bothNames(p.name)}</b><div className="sub">{catName(p.category_code)} · {p.sku}</div></td>
                 <td>{LINE_NAME[p.product_line]}</td>
                 <td className="n">{p.price_paise === null ? <span className="sub">Not set</span> : rupees(p.price_paise)}</td>
                 <td>{p.sale_unit_label ?? (p.base_uom === "pcs" ? "1 pc" : p.base_uom === "g" ? "1 g" : "1 ml")}</td>
