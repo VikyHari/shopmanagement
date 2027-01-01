@@ -121,7 +121,7 @@ export class Outlet extends DurableObject<Env> {
     const actor = { id: u.id, username: u.username, fullName: u.full_name, roles: ["super_admin"], permissions: permissionsFor(["super_admin"]), sessionId: "setup" };
     try {
       const r = loadCatalog({ db: this.db as unknown as Db, now: defaultNow }, actor, cat, 12);
-      return json({ ok: true, complete: r.complete, added: { suppliers: r.suppliers, ingredients: r.ingredients, dishes: r.dishes, updated: r.updated, removed: r.removed, recipes: r.recipes, gst: r.gst } }, 200);
+      return json({ ok: true, complete: r.complete, added: { suppliers: r.suppliers, ingredients: r.ingredients, dishes: r.dishes, updated: r.updated, removed: r.removed, retired: r.retired, recipes: r.recipes, gst: r.gst } }, 200);
     } catch (e) { return json({ code: "load_failed", message: String((e as Error).message) }, 400); }
   }
 

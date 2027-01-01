@@ -28,4 +28,16 @@ describe("replacing the menu before opening (D-046)", () => {
     const clash = { ...file([]), ingredients: [{ ...ing, name: "Milo powder" }] };
     expect(() => loadCatalog(env.ctx, owner, clash)).toThrow(/ING-001 is already "Bun"/);
   });
+  it("takes ingredients no recipe uses off the stock lists, and brings them back when needed", async () => {
+    const env = await makeEnv();
+    const owner = await actor(env, "owner1");
+    const cheese = { ...ing, sku: "ING-002", name: "Cheese" };
+    const both = { ...file([dish("DSH-001", "Burger", 12500)]), ingredients: [ing, cheese] };
+    const active = () => (env.db.prepare("SELECT name FROM product WHERE product_line = 'input' AND active = 1 ORDER BY sku").all() as { name: string }[]).map((r) => r.name);
+    expect(loadCatalog(env.ctx, owner, both).retired).toBe(1);
+    expect(active()).toEqual(["Bun"]);
+    const toast = { ...dish("DSH-002", "Toast", 5000), recipe: { lines: [{ ingredient: "Cheese", qtyMilli: 1000 }], note: null } };
+    loadCatalog(env.ctx, owner, { ...both, dishes: [...both.dishes, toast] });
+    expect(active()).toEqual(["Bun", "Cheese"]);
+  });
 });

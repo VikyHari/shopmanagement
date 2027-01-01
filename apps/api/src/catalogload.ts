@@ -18,10 +18,11 @@ export const supplierFor = (source: string): string => (source.startsWith("Packa
 /** Loads the owner's own menu file: suppliers, ingredients (stocked inputs), dishes with their recipes and selling prices, and the GST on the bill.
  *  Already-present items (same SKU) are not added again, so running it twice adds nothing twice.
  *  Before the first bill only (D-046), the file also replaces the menu: changed prices, names, sections and recipes are applied and
- *  loaded dishes and combos that are no longer in the file are taken off the menu. Once anything has been sold, price changes need approval as usual. */
-export function loadCatalog(ctx: Ctx, actor: AuthUser, cat: CatalogFile, maxNew = Infinity): { suppliers: number; ingredients: number; dishes: number; recipes: number; updated: number; removed: number; gst: boolean; complete: boolean; ids: Record<string, string> } {
-  const out = { suppliers: 0, ingredients: 0, dishes: 0, recipes: 0, updated: 0, removed: 0, gst: false, complete: false, ids: {} as Record<string, string> };
-  const made = () => out.suppliers + out.ingredients + out.dishes + out.updated + out.removed;
+ *  loaded dishes and combos that are no longer in the file are taken off the menu,
+ *  and loaded ingredients that no recipe on the menu uses are taken off the stock lists unless some are in stock. Once anything has been sold, price changes need approval as usual. */
+export function loadCatalog(ctx: Ctx, actor: AuthUser, cat: CatalogFile, maxNew = Infinity): { suppliers: number; ingredients: number; dishes: number; recipes: number; updated: number; removed: number; retired: number; gst: boolean; complete: boolean; ids: Record<string, string> } {
+  const out = { suppliers: 0, ingredients: 0, dishes: 0, recipes: 0, updated: 0, removed: 0, retired: 0, gst: false, complete: false, ids: {} as Record<string, string> };
+  const made = () => out.suppliers + out.ingredients + out.dishes + out.updated + out.removed + out.retired;
   const preOpening = !ctx.db.prepare("SELECT 1 x FROM sale LIMIT 1").get();
   const have = new Set((ctx.db.prepare("SELECT name FROM supplier").all() as { name: string }[]).map((r) => r.name));
   for (const n of new Set(cat.ingredients.map((i) => supplierFor(i.source)))) {
@@ -78,6 +79,22 @@ export function loadCatalog(ctx: Ctx, actor: AuthUser, cat: CatalogFile, maxNew 
       if (made() >= maxNew) return out;
       updateProduct(ctx, actor, p.id, { active: false });
       out.removed++;
+    }
+    const used = new Set((ctx.db.prepare(
+      `SELECT DISTINCT l.input_product_id id FROM recipe_line l JOIN recipe_version v ON v.id = l.version_id JOIN recipe r ON r.id = v.recipe_id JOIN product p ON p.id = r.product_id
+       WHERE p.active = 1 AND v.version = (SELECT MAX(version) FROM recipe_version WHERE recipe_id = r.id)`,
+    ).all() as { id: string }[]).map((x) => x.id));
+    const inputs = ctx.db.prepare(
+      `SELECT p.id, p.active, COALESCE((SELECT balance_after_milli FROM stock_ledger g WHERE g.product_id = p.id ORDER BY g.seq DESC LIMIT 1), 0) onHand
+       FROM product p WHERE p.sku LIKE 'ING-%'`,
+    ).all() as { id: string; active: number; onHand: number }[];
+    for (const p of inputs) {
+      const back = used.has(p.id) && p.active !== 1; // an ingredient the menu needs again
+      const retire = !used.has(p.id) && p.active === 1 && p.onHand === 0;
+      if (!back && !retire) continue;
+      if (made() >= maxNew) return out;
+      updateProduct(ctx, actor, p.id, { active: back });
+      if (back) out.updated++; else out.retired++;
     }
   }
   if (!ctx.db.prepare("SELECT 1 x FROM billing_config").get()) {

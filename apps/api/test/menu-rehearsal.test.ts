@@ -79,7 +79,7 @@ run("one full trading day with the Moon :11 Cafe menu: buy, receive, sell, give 
     expect(bills.length).toBe(cat.dishes.length);
 
     const doc = (await J("inv", "POST", "/outward-docs", { docType: "wastage", reason: "Rehearsal: bun dropped", reasonCode: "accidental_damage", lines: [{ productId: loaded.ids["Burger Bun"], qtyMilli: 1000 }] })) as { id: string };
-    const meal = (await J("inv", "POST", "/outward-docs", { docType: "staff_meal", reason: "Rehearsal: staff meal", recipient: "Staff", lines: [{ productId: loaded.ids["Veeba Sugar Syrup"], qtyMilli: 100000 }] })) as { id: string };
+    const meal = (await J("inv", "POST", "/outward-docs", { docType: "staff_meal", reason: "Rehearsal: staff meal", recipient: "Staff", lines: [{ productId: loaded.ids["Veeba Eggless Professional Mayo"], qtyMilli: 100000 }] })) as { id: string };
     report.outward = [doc, meal];
     report.mealStatus = (await J("inv", "GET", `/outward-docs/${meal.id}`));
 
