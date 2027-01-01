@@ -41,3 +41,34 @@ export function clearTradingRecords(ctx: Ctx, userId: string): { removed: Record
   })();
   return { removed };
 }
+
+/** Ingredients from the menu file that no recipe on the menu uses. */
+const NOT_ON_MENU = `SELECT p.id, p.name, COALESCE((SELECT balance_after_milli FROM stock_ledger g WHERE g.product_id = p.id ORDER BY g.seq DESC LIMIT 1), 0) onHand
+  FROM product p WHERE p.sku LIKE 'ING-%' AND p.id NOT IN (
+    SELECT l.input_product_id FROM recipe_line l JOIN recipe_version v ON v.id = l.version_id JOIN recipe r ON r.id = v.recipe_id JOIN product d ON d.id = r.product_id
+    WHERE d.active = 1 AND v.version = (SELECT MAX(version) FROM recipe_version WHERE recipe_id = r.id))
+  AND (p.active = 1 OR EXISTS (SELECT 1 FROM stock_ledger g WHERE g.product_id = p.id)) ORDER BY p.name`;
+
+/** Removes the trial stock of ingredients that are not on the menu and takes them off the stock lists. Everything about
+ *  ingredients the menu uses is left as it is. With `apply` false it only says what would be cleared. It cannot be undone. */
+export function clearUnusedStock(ctx: Ctx, userId: string, apply: boolean): { items: { name: string; inStock: boolean }[]; stockRecords: number } {
+  const onMenu = (ctx.db.prepare("SELECT COUNT(*) c FROM product d JOIN recipe r ON r.product_id = d.id WHERE d.active = 1").get() as { c: number }).c;
+  if (!onMenu) throw new Error("No dish on the menu has a recipe, so every ingredient would count as unused. Load the menu first.");
+  const found = ctx.db.prepare(NOT_ON_MENU).all() as { id: string; name: string; onHand: number }[];
+  const items = found.map((f) => ({ name: f.name, inStock: f.onHand > 0 }));
+  let stockRecords = 0;
+  for (const f of found) stockRecords += (ctx.db.prepare("SELECT COUNT(*) c FROM stock_ledger WHERE product_id = ?").get(f.id) as { c: number }).c;
+  if (!apply || !found.length) return { items, stockRecords };
+  ctx.db.transaction(() => {
+    const triggers = ctx.db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ('stock_ledger','batch_balance')").all() as { name: string; sql: string }[];
+    for (const t of triggers) ctx.db.exec(`DROP TRIGGER "${t.name}"`);
+    for (const f of found) {
+      ctx.db.prepare("DELETE FROM stock_ledger WHERE product_id = ?").run(f.id);
+      ctx.db.prepare("DELETE FROM batch_balance WHERE product_id = ?").run(f.id);
+      ctx.db.prepare("UPDATE product SET active = 0 WHERE id = ?").run(f.id);
+    }
+    for (const t of triggers) ctx.db.exec(t.sql);
+    audit(ctx, { userId, action: "records.unused_cleared", entityType: "system", entityId: "unused_stock", newValue: { items, stockRecords } });
+  })();
+  return { items, stockRecords };
+}

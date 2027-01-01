@@ -6,7 +6,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { buildApp } from "../../api/src/app.js";
 import { createUser } from "../../api/src/auth.js";
-import { clearTradingRecords } from "../../api/src/cleartrade.js";
+import { clearTradingRecords, clearUnusedStock } from "../../api/src/cleartrade.js";
 import { loadCatalog, type CatalogFile } from "../../api/src/catalogload.js";
 import { permissionsFor } from "../../api/src/permissions.js";
 import { defaultNow } from "../../api/src/core.js";
@@ -149,9 +149,14 @@ export class Outlet extends DurableObject<Env> {
     if (!this.env.SETUP_TOKEN || request.headers.get("x-setup-token") !== this.env.SETUP_TOKEN) return json({ code: "forbidden", message: "Wrong or missing setup token" }, 403);
     if (request.method !== "POST") return json({ code: "method", message: "POST only" }, 405);
     const body = (await request.json().catch(() => ({}))) as { confirm?: string };
-    if (body.confirm !== "CLEAR RECORDS") return json({ code: "not_confirmed", message: "Send confirm: CLEAR RECORDS" }, 400);
+    const unused = body.confirm === "LIST UNUSED" || body.confirm === "CLEAR UNUSED"; // only ingredients the menu does not use
+    if (!unused && body.confirm !== "CLEAR RECORDS") return json({ code: "not_confirmed", message: "Send confirm: CLEAR RECORDS" }, 400);
     const u = this.ctx.storage.sql.exec("SELECT u.id FROM user u JOIN user_role r ON r.user_id = u.id WHERE r.role_code = 'super_admin' AND u.active = 1 ORDER BY u.created_at LIMIT 1").toArray()[0] as { id: string } | undefined;
     if (!u) return json({ code: "no_super_admin", message: "Create the super admin login first." }, 409);
+    if (unused) {
+      try { return json({ ok: true, ...clearUnusedStock({ db: this.db as unknown as Db, now: defaultNow }, u.id, body.confirm === "CLEAR UNUSED") }, 200); }
+      catch (e) { return json({ code: "clear_failed", message: String((e as Error).message) }, 400); }
+    }
     try { return json({ ok: true, ...clearTradingRecords({ db: this.db as unknown as Db, now: defaultNow }, u.id) }, 200); }
     catch (e) { return json({ code: "clear_failed", message: String((e as Error).message) }, 500); }
   }
