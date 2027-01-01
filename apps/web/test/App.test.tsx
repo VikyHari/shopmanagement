@@ -284,7 +284,7 @@ describe("menu and billing", () => {
       "POST /products": { id: "new1" },
     });
     renderAt("/menu");
-    expect(await screen.findByText("Chicken Nuggets")).toBeInTheDocument();
+    expect(await screen.findByText("Chicken Nuggets · Golden Moon Nuggets")).toBeInTheDocument();
     expect(screen.getByText("4 pcs")).toBeInTheDocument();
     expect(screen.getByText(/No GST on bills/)).toBeInTheDocument();
     // the menu only adds things you sell; ingredients are added from Inventory

@@ -11,13 +11,13 @@ describe("replacing the menu before opening (D-046)", () => {
   it("updates prices and recipes and takes dropped dishes off the menu, a few at a time", async () => {
     const env = await makeEnv();
     const owner = await actor(env, "owner1");
-    const first = loadCatalog(env.ctx, owner, file([dish("DSH-001", "Burger", 12500), dish("DSH-002", "Pasta", 9900)]));
+    const first = loadCatalog(env.ctx, owner, file([dish("DSH-001", "Burger", 12500), dish("DSH-002", "Pasta", 9900), dish("CMB-01", "Duo", 15900)]));
     const next = file([dish("DSH-001", "Burger", 10500, 2000), dish("DSH-003", "Waffle", 9900)]);
     let r, updated = 0, removed = 0;
     do { r = loadCatalog(env.ctx, owner, next, 1); updated += r.updated; removed += r.removed; } while (!r.complete);
-    expect({ updated, removed }).toEqual({ updated: 1, removed: 1 });
+    expect({ updated, removed }).toEqual({ updated: 1, removed: 2 });
     expect(currentPrice(env.ctx, first.ids["Burger"]!)).toBe(10500);
-    const active = env.db.prepare("SELECT name FROM product WHERE sku LIKE 'DSH-%' AND active = 1 ORDER BY sku").all() as { name: string }[];
+    const active = env.db.prepare("SELECT name FROM product WHERE active = 1 AND product_line = 'prepared' ORDER BY sku").all() as { name: string }[];
     expect(active.map((a) => a.name)).toEqual(["Burger", "Waffle"]);
     expect(loadCatalog(env.ctx, owner, next)).toMatchObject({ updated: 0, removed: 0, dishes: 0 });
   });

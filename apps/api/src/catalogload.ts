@@ -18,7 +18,7 @@ export const supplierFor = (source: string): string => (source.startsWith("Packa
 /** Loads the owner's own menu file: suppliers, ingredients (stocked inputs), dishes with their recipes and selling prices, and the GST on the bill.
  *  Already-present items (same SKU) are not added again, so running it twice adds nothing twice.
  *  Before the first bill only (D-046), the file also replaces the menu: changed prices, names, sections and recipes are applied and
- *  loaded dishes that are no longer in the file are taken off the menu. Once anything has been sold, price changes need approval as usual. */
+ *  loaded dishes and combos that are no longer in the file are taken off the menu. Once anything has been sold, price changes need approval as usual. */
 export function loadCatalog(ctx: Ctx, actor: AuthUser, cat: CatalogFile, maxNew = Infinity): { suppliers: number; ingredients: number; dishes: number; recipes: number; updated: number; removed: number; gst: boolean; complete: boolean; ids: Record<string, string> } {
   const out = { suppliers: 0, ingredients: 0, dishes: 0, recipes: 0, updated: 0, removed: 0, gst: false, complete: false, ids: {} as Record<string, string> };
   const made = () => out.suppliers + out.ingredients + out.dishes + out.updated + out.removed;
@@ -69,7 +69,7 @@ export function loadCatalog(ctx: Ctx, actor: AuthUser, cat: CatalogFile, maxNew 
   }
   if (preOpening) {
     const keep = new Set(cat.dishes.map((d) => d.sku));
-    const loaded = ctx.db.prepare("SELECT id, sku FROM product WHERE sku LIKE 'DSH-%' AND active = 1").all() as { id: string; sku: string }[];
+    const loaded = ctx.db.prepare("SELECT id, sku FROM product WHERE (sku LIKE 'DSH-%' OR sku LIKE 'CMB-%') AND active = 1").all() as { id: string; sku: string }[];
     for (const p of loaded.filter((x) => !keep.has(x.sku))) {
       if (made() >= maxNew) return out;
       updateProduct(ctx, actor, p.id, { active: false });
