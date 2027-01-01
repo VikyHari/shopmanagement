@@ -21,4 +21,11 @@ describe("replacing the menu before opening (D-046)", () => {
     expect(active.map((a) => a.name)).toEqual(["Burger", "Waffle"]);
     expect(loadCatalog(env.ctx, owner, next)).toMatchObject({ updated: 0, removed: 0, dishes: 0 });
   });
+  it("stops when a code already belongs to a different ingredient", async () => {
+    const env = await makeEnv();
+    const owner = await actor(env, "owner1");
+    loadCatalog(env.ctx, owner, file([dish("DSH-001", "Burger", 12500)]));
+    const clash = { ...file([]), ingredients: [{ ...ing, name: "Milo powder" }] };
+    expect(() => loadCatalog(env.ctx, owner, clash)).toThrow(/ING-001 is already "Bun"/);
+  });
 });

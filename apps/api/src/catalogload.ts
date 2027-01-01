@@ -31,6 +31,8 @@ export function loadCatalog(ctx: Ctx, actor: AuthUser, cat: CatalogFile, maxNew 
   const idOfSku = (sku: string) => (ctx.db.prepare("SELECT id FROM product WHERE sku = ?").get(sku) as { id: string } | undefined)?.id;
   for (const i of cat.ingredients) {
     let id = idOfSku(i.sku);
+    // a code already used by something else would silently put the wrong ingredient into recipes
+    if (id) sameItem(ctx, id, i.sku, i.name);
     if (!id) {
       if (made() >= maxNew) return out; // the live site does a few at a time; run it again for the rest
       id = createProduct(ctx, actor, { sku: i.sku, name: i.name, categoryCode: i.category, productLine: "input", baseUom: i.baseUom, packSizeMilli: i.packSizeMilli, packLabel: i.packText, perishable: i.category === "vegetables" || i.category === "dairy" });
@@ -46,7 +48,9 @@ export function loadCatalog(ctx: Ctx, actor: AuthUser, cat: CatalogFile, maxNew 
       setPrice(ctx, actor, id, d.pricePaise);
       createRecipeVersion(ctx, actor, id, { yieldQtyMilli: 1000, expectedWastageBp: cat.wastageBp, note: d.recipe.note ?? undefined, lines: d.recipe.lines.map((l) => ({ inputProductId: out.ids[l.ingredient]!, qtyMilli: l.qtyMilli })) });
       out.dishes++; out.recipes++;
-    } else if (preOpening) {
+    } else if (!preOpening) {
+      sameItem(ctx, id, d.sku, d.name);
+    } else {
       const p = getProduct(ctx, id);
       const lines = d.recipe.lines.map((l) => ({ inputProductId: out.ids[l.ingredient]!, qtyMilli: l.qtyMilli }));
       const key = (x: { inputProductId: string; qtyMilli: number }[]) => x.map((l) => `${l.inputProductId}:${l.qtyMilli}`).sort().join();
@@ -82,6 +86,11 @@ export function loadCatalog(ctx: Ctx, actor: AuthUser, cat: CatalogFile, maxNew 
   }
   out.complete = true;
   return out;
+}
+
+function sameItem(ctx: Ctx, id: string, sku: string, name: string): void {
+  const have = getProduct(ctx, id).name as string;
+  if (have.trim().toLowerCase() !== name.trim().toLowerCase()) throw new Error(`${sku} is already "${have}", so it cannot also be "${name}". Give the new item a code that has never been used.`);
 }
 
 /** A price correction from the owners' menu file before anything has been sold. It is recorded in the audit log like any price. */

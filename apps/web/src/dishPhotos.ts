@@ -53,7 +53,7 @@ const OWN = new Set([
 ]);
 /** Dishes that share a picture: the filling of a steamed momo cannot be seen; the others are the same food under the launch menu's names. */
 const SAME: Record<string, string> = { "paneer-momos": "veg-momos", "crispy-chicken-burger": "zinger-burger",
-  "chicken-nuggets": "chicken-nuggets-6-pcs", "chicken-popcorn": "chicken-popcorn-regular", "chocolate-milkshake": "chocolate-shake", "oreo-milkshake": "oreo-shake" };
+  "chicken-nuggets": "chicken-nuggets-6-pcs", "lunar-cheese-fries": "cheesy-fries", "chicken-eclipse-fries": "loaded-chicken-fries", "chicken-popcorn": "chicken-popcorn-regular", "chocolate-milkshake": "chocolate-shake", "oreo-milkshake": "oreo-shake" };
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 export function dishPhoto(name: string): string | null {

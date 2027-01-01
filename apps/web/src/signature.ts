@@ -4,7 +4,7 @@
 const DISH: Record<string, string> = {
   "crispy-chicken-burger": "Eclipse Zinger", "chicken-nuggets": "Golden Moon Nuggets", "chicken-popcorn": "Meteor Popcorn", "team-sharing-box": "Galaxy Squad Box", "veg-cheese-sandwich": "Moon Melt Sandwich", "chicken-sandwich": "Smoky Orbit Sandwich", "classic-veg-burger": "Moon Garden Burger", "cheese-veg-burger": "Golden Orbit Burger", "paneer-crunch-burger": "Lunar Paneer Crunch",
   "bbq-chicken-burger": "Dark Galaxy BBQ", "zinger-burger": "Eclipse Zinger", "crispy-strips-burger": "Meteor Crunch Burger",
-  "salted-fries": "Stardust Fries", "peri-peri-fries": "Solar Flare Fries", "cheesy-fries": "Golden Galaxy Fries", "loaded-chicken-fries": "Moon Crunch",
+  "salted-fries": "Stardust Fries", "cheesy-fries": "Golden Galaxy Fries", "loaded-chicken-fries": "Moon Crunch",
   "smileys-8-pcs": "Happy Moons", "potato-wedges": "Lunar Wedges",
   "chicken-popcorn-regular": "Meteor Popcorn", "peri-peri-popcorn": "Solar Popcorn", "korean-popcorn": "Seoul Eclipse", "chilli-popcorn-indo-chinese": "Cosmic Chilli Popcorn",
   "chicken-nuggets-6-pcs": "Golden Moon Nuggets", "chicken-strips-4-pcs": "Lunar Crunch Strips",
@@ -34,5 +34,5 @@ export const bothNames = (name: string): string => (signatureName(name) ? `${nam
 export const signatureSection = (code: string, plain: string): string => (SECTION[code] ? `${SECTION[code]} · ${plain}` : plain);
 
 /** The eleven dishes the cafe puts first, in the order they are shown. */
-const ELEVEN = ["chicken-popcorn", "crispy-chicken-burger", "chicken-nuggets", "peri-peri-fries", "chicken-sandwich", "veg-cheese-sandwich", "oreo-milkshake", "chocolate-milkshake", "cold-coffee", "cold-milo", "team-sharing-box"];
+const ELEVEN = ["moon-11-loaded-fries", "chicken-popcorn", "crispy-chicken-burger", "chicken-nuggets", "chicken-sandwich", "veg-cheese-sandwich", "oreo-milkshake", "chocolate-milkshake", "cold-coffee", "cold-milo", "team-sharing-box"];
 export const moonEleven = <T extends { name: string }>(items: T[]): T[] => ELEVEN.flatMap((s) => items.filter((i) => slug(i.name) === s));
