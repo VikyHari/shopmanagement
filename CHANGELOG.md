@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01: reduced launch menu, loaded fries, recipe SOPs
+
+- Menu cut to 25 items: 6 signature loaded fries, 4 fried snacks, 2 burgers, 2 sandwiches, 3 hot and 5 cold beverages, 3 combos (migrations 0038, 0039).
+- Loading the menu file stops if an item code already belongs to another item (a clash had linked the Milo drinks to the wrong ingredient; fixed on the live site).
+- Recipe SOPs and costing are generated from the menu file and kept outside git.
+
 ## 2026-12-29: hot drinks and buns
 
 - New sections Hot drinks and Buns (migration 0033), also on the public page.

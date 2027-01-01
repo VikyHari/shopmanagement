@@ -63,3 +63,5 @@ Visual check in the browser pane (dev server, both themes): renders as designed,
 **Not yet covered:** (TC-SAL), cash tests, concurrency under load, UI. Costs in tests are invented fixtures, not real supplier rates.
 ## 2026-12-08 Analysis page and storage types
 API 130 tests passed (14 files); web 23 tests passed; tsc clean; vite build OK.
+
+**Update (2027-01-01, launch menu):** API 233/233 and web 88/88 tests pass. All 25 costing rows agree with an independent recalculation from pack prices (largest difference under 1 paisa).
